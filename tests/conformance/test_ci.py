@@ -16,7 +16,7 @@ WORKFLOWS = sorted((REPO / ".github/workflows").glob("*.yml"))
 PACKAGES = sorted(p.name for p in (REPO / "packages").iterdir() if p.is_dir())
 EXPECTED_WORKFLOWS = {
     "pr", "integration", "nightly", "bench", "bench-runner", "pin-bump", "release", "docs",
-    "weekly",
+    "weekly", "enroll", "results",
 }  # fmt: skip
 
 
@@ -216,6 +216,11 @@ def test_ruleset_requires_a_pull_request_and_its_checks() -> None:
     }
     assert {"static", "traceability", "conformance"} <= checks
     assert "deletion" in rules and "non_fast_forward" in rules
+    # Each change is checked on top of the main branch as it will be, in the merge queue,
+    # so none is held back for being behind; the checks are the same (ADR 0057).
+    assert rules["merge_queue"]["grouping_strategy"] == "ALLGREEN"
+    assert rules["required_status_checks"]["strict_required_status_checks_policy"] is False
+    assert "merge_group" in yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text())[True]
 
 
 @pytest.mark.req("ADC-CI-005")

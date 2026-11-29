@@ -1,0 +1,158 @@
+"""Registering is all it takes: an entry is made from the form, only with consent.
+
+tools/enroll.py reads a registration issue as data. With "Listed by name" ticked it
+proposes an entry made only of what the form says; without it nothing is named; a
+closed or unticked registration proposes the entry's removal, and a registration of an
+earlier form, which consented in words, is never read as withdrawn.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.req("ADC-INT-016")
+sys.path.insert(0, str(REPO / "tools"))
+_spec = importlib.util.spec_from_file_location("enroll", REPO / "tools/enroll.py")
+assert _spec and _spec.loader
+enroll = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(enroll)
+_p = importlib.util.spec_from_file_location("participants", REPO / "tools/participants.py")
+assert _p and _p.loader
+participants = importlib.util.module_from_spec(_p)
+_p.loader.exec_module(participants)
+
+SHA = "a" * 40
+
+
+def _form(listed: bool = True, version: str = SHA, independent: bool = True) -> str:
+    box = "x" if listed else " "
+    return f"""### 01 · Project / gate name
+
+Acme Gate
+
+### 02 · Exact version (must be fixed)
+
+{version}
+
+### 03 · How will you connect it?
+
+HTTP service (http_gate)
+
+### Project URL (optional)
+
+https://github.com/acme/gate
+
+### Repository that runs the workflow (optional)
+
+acme/gate
+
+### Name on the card (optional)
+
+_No response_
+
+### What it checks itself (optional)
+
+- [x] Signed mandates: who may act, from signed statements (ADC_GATE_VERIFIES_MANDATES=1).
+- [ ] Signed exact steps only: one person's signature of one exact action.
+
+### What does your system bring? (optional)
+
+- [x] Decisions: it decides on each proposed action.
+- [ ] Findings: it states what it found, such as whether a mandate holds, without deciding.
+
+### Listed by name (optional)
+
+- [{box}] List this system by name in docs/bench/participants.md, with its results and findings.
+
+### Independent gate (optional)
+
+- [{"x" if independent else " "}] The people who wrote this gate did not write its contracts.
+"""
+
+
+def _issue(number: int = 500, state: str = "open", **form: Any) -> dict[str, Any]:
+    return {"number": number, "state": state, "body": _form(**form),
+            "created_at": "2026-12-01T10:00:00Z"}  # fmt: skip
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    (tmp_path / "docs/bench/participants").mkdir(parents=True)
+    seen: dict[str, Any] = {"proposed": [], "told": []}
+
+    def propose(repo: Path, branch: str, paths: Any, title: str, body: str, dry: bool) -> str:
+        seen["proposed"].append((branch, title))
+        return f"https://github.com/x/pull/{len(seen['proposed'])}"
+
+    monkeypatch.setattr(enroll.github_api, "propose", propose)
+    monkeypatch.setattr(enroll, "_page", lambda repo: None)
+    monkeypatch.setattr(enroll, "_told", lambda number: False)
+    monkeypatch.setattr(enroll, "_tell", lambda n, e, p: seen["told"].append(n))
+    seen["root"] = tmp_path
+    return seen
+
+
+def test_a_registration_with_consent_gets_its_entry_from_the_form_alone(repo: dict) -> None:
+    assert enroll.sync([_issue()], repo["root"]) == [
+        "enroll acme-gate: https://github.com/x/pull/1"
+    ]
+    path = repo["root"] / "docs/bench/participants/acme-gate.yaml"
+    entry = yaml.safe_load(path.read_text())
+    assert entry["name"] == "Acme Gate" and entry["gate"] == "acme_gate" and entry["version"] == SHA
+    assert entry["connection"] == "http_gate" and entry["relation"] == "independent"
+    assert entry["provides"] == ["decisions"]
+    assert entry["capabilities"] == {"verifies_mandates": "uses"}
+    assert entry["ci"] == {"repository": "acme/gate", "workflow": "agentic-datacenter.yml"}
+    assert entry["enrolled"]["listing_consent"] is True and entry["results"] == []
+    assert participants._problems(entry, "acme-gate", repo["root"]) == []
+    assert repo["told"] == [500], "the registration is told once what happens next"
+
+
+def test_without_consent_nothing_is_named(repo: dict) -> None:
+    assert enroll.sync([_issue(listed=False)], repo["root"]) == []
+    assert not list((repo["root"] / "docs/bench/participants").iterdir())
+    assert repo["told"] == []
+
+
+def test_a_version_that_is_not_exact_gives_no_entry(repo: dict, capsys: Any) -> None:
+    assert enroll.sync([_issue(version="main")], repo["root"]) == []
+    assert "exact version" in capsys.readouterr().out
+
+
+def test_unstated_independence_is_said_as_not_stated(repo: dict) -> None:
+    enroll.sync([_issue(independent=False)], repo["root"])
+    entry = yaml.safe_load((repo["root"] / "docs/bench/participants/acme-gate.yaml").read_text())
+    assert entry["relation"] == "not_stated"
+
+
+def test_an_entry_is_left_alone_and_removed_only_when_the_registration_withdraws(
+    repo: dict,
+) -> None:
+    enroll.sync([_issue()], repo["root"])
+    path = repo["root"] / "docs/bench/participants/acme-gate.yaml"
+    path.write_text(path.read_text().replace("acme_gate", "their_own_name"))
+    assert enroll.sync([_issue()], repo["root"]) == [], "from then on it is theirs"
+    assert "their_own_name" in path.read_text()
+    assert enroll.sync([_issue(listed=False)], repo["root"])[0].startswith("remove acme-gate")
+    assert not path.exists()
+
+
+def test_a_closed_registration_removes_and_an_earlier_form_never_does(repo: dict) -> None:
+    enroll.sync([_issue()], repo["root"])
+    earlier = {"number": 500, "state": "open", "body": "### Listing\n\nI agree that this "
+               "system is listed by name in the table of enrolled systems.\n"}  # fmt: skip
+    assert enroll.sync([earlier], repo["root"]) == []
+    assert enroll.sync([_issue(state="closed")], repo["root"])[0].startswith("remove")
+
+
+def test_a_name_already_taken_is_left_to_a_maintainer(repo: dict, capsys: Any) -> None:
+    enroll.sync([_issue()], repo["root"])
+    assert enroll.sync([_issue(number=501)], repo["root"]) == []
+    assert "taken" in capsys.readouterr().out

@@ -1,0 +1,44 @@
+# Nothing to send: each enrolled system's newest result is read from its own run.
+# Daily, tools/fetch_results.py reads, for each entry that names where its workflow runs,
+# the result its run attested, checks it again as every published result is checked, and
+# proposes it as a pull request for a maintainer to merge. A participant's files are read
+# as data and never run; nothing is written to main here.
+name: results
+on:
+  schedule:
+    - cron: "11 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: results
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+    timeout-minutes: 30
+    # To push a branch of its own and open its pull request, to start the required checks
+    # on it, and to tell a registration once why a result was not taken. Never main.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: The GitHub CLI, checked against the hash its release publishes
+        run: |
+          curl -fsSLo /tmp/gh.tgz https://github.com/cli/cli/releases/download/v2.82.1/gh_2.82.1_linux_amd64.tar.gz
+          echo "afada88676dfccea384e6cc28ae990b3e31bbc55f9d75c4697f902c757fa462b  /tmp/gh.tgz" | sha256sum -c -
+          tar -xzf /tmp/gh.tgz -C /tmp && install /tmp/gh_2.82.1_linux_amd64/bin/gh /usr/local/bin/gh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: uv sync --frozen
+      - name: Read, check and propose each system's newest result
+        run: uv run python tools/fetch_results.py sync
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          ADC_SEALS_TOKEN: ${{ secrets.ADC_SEALS_TOKEN }}

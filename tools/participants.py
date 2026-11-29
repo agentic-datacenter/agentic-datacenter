@@ -32,8 +32,11 @@ REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
 PAGE = REPO / "docs/bench/participants.md"
 ISSUE = re.compile(r"https://github\.com/agentic-datacenter/agentic-datacenter/issues/\d+")
-RELATIONS = ("independent", "benchmark_authors")
-CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member")
+#: not_stated: the registration did not say; an entry made from it says no more.
+RELATIONS = ("independent", "benchmark_authors", "not_stated")
+REPOSITORY = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
+WORKFLOW = re.compile(r"[A-Za-z0-9._-]{1,100}\.ya?ml")
+CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member", "not_yet")
 #: How far a result has been checked (ADR 0050). The same four for every system.
 KINDS = ("self_reported", "attested", "independently_verified", "independently_reproduced")
 STATUSES = ("reported_privately", "open", "fixed", "wont_fix")
@@ -91,8 +94,15 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
     if entry.get("connection") not in CONNECTIONS:
         out.append(f"{name}: connection must be one of {', '.join(CONNECTIONS)}")
     brings = entry.get("provides")
-    if not isinstance(brings, list) or not brings or not set(brings) <= set(PROVIDES):
-        out.append(f"{name}: provides must list one or more of {', '.join(PROVIDES)}")
+    if not isinstance(brings, list) or not set(brings) <= set(PROVIDES):
+        out.append(f"{name}: provides lists what of {', '.join(PROVIDES)} it brings, or nothing")
+    ci = entry.get("ci")
+    if ci is not None and (
+        not isinstance(ci, Mapping)
+        or not REPOSITORY.fullmatch(str(ci.get("repository", "")))
+        or not WORKFLOW.fullmatch(str(ci.get("workflow", "")))
+    ):
+        out.append(f"{name}: ci is {{repository: owner/name, workflow: <file>.yml}}")
     stated = entry.get("capabilities") or {}
     if not isinstance(stated, Mapping) or not set(stated) <= set(CAPABILITIES):
         out.append(f"{name}: capabilities may name only {', '.join(CAPABILITIES)}")
@@ -336,7 +346,8 @@ def _matrix(entries: Sequence[Mapping[str, Any]]) -> list[str]:
     lines += ["| System | Relation | Brings |", "| --- | --- | --- |"]
     for entry in entries:
         name = f"[{entry['name']}]({entry['enrolled']['issue']})"
-        lines.append(f"| {name} | {entry['relation']} | {', '.join(entry['provides'])} |")
+        brings = ", ".join(entry["provides"]) or "not stated"
+        lines.append(f"| {name} | {entry['relation']} | {brings} |")
     lines += [
         "",
         "## What of the interface each system uses",
