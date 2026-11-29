@@ -27,7 +27,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-AUT-010` | 20 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py` |
 | `ADC-AUT-011` | 25 | no | none | `tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-012` | 26 | no | none | `tests/scenario/test_declared_model.py` |
-| `ADC-AUT-013` | 28 | no | none | `tests/scenario/test_action_authorizations.py` |
+| `ADC-AUT-013` | 28 | no | none | `packages/agentic-datacenter-remora/tests/test_binding.py`<br>`tests/scenario/test_action_authorizations.py` |
 | `ADC-AUT-014` | 29 | no | none | `tests/scenario/test_action_authorizations.py` |
 | `ADC-BEN-001` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_heldout_and_freeze.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-002` | 9 | yes | `agentic-datacenter-scenarios` | `tests/scenario/test_op03_op10_ad01_ad03.py` |
