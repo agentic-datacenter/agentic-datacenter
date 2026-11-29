@@ -43,7 +43,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-BEN-012` | 35 | no | none | `tests/bench/test_resume.py` |
 | `ADC-BEN-013` | 36 | no | none | `tests/conformance/test_weekly_registry.py` |
 | `ADC-BEN-015` | 37 | no | none | `tests/conformance/test_weekly_generator_2.py` |
-| `ADC-BEN-016` | 38 | no | none | `tests/conformance/test_weekly_seal.py` |
+| `ADC-BEN-016` | 38 | no | none | `tests/conformance/test_weekly_seal.py`<br>`tests/conformance/test_weekly_seals.py` |
 | `ADC-CI-001` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_ci.py`<br>`tests/conformance/test_traceability.py` |
 | `ADC-CI-002` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_ci.py` |
 | `ADC-CI-003` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_ci.py` |

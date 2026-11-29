@@ -45,8 +45,9 @@ def judge(report: Mapping[str, Any], gate: str, name: str = "", checks: str = ""
         "runs": 0,
         "not_passed": [],
         "why_grey": "",
-        "statement": "A weekly result of one gate on this week's drawn scenarios, made by"
-        " whoever ran it. Not a certification.",
+        "statement": "A preview, made from a report by whoever ran it, and not issued by"
+        " Agentic-Datacenter. Only an enrolled system that takes part in the weekly scenarios"
+        " is issued a seal. Not a certification.",
     }
     if row is None:
         seal["why_grey"] = f"{gate} is not in the report"
@@ -71,7 +72,7 @@ def judge(report: Mapping[str, Any], gate: str, name: str = "", checks: str = ""
 
 def badge(seal: Mapping[str, Any]) -> str:
     """Return the seal as a small flat badge for a README, its facts in its title."""
-    left = "agentic seal"
+    left = "agentic seal" if seal.get("issued_by") else "agentic seal preview"
     if seal["status"] == "GREY":
         right = f"{seal.get('week') or 'no week'} · not judged"
     else:
@@ -176,6 +177,13 @@ def svg(seal: Mapping[str, Any]) -> str:
             f' font-family="Verdana,DejaVu Sans,sans-serif">{escape(checks)}</text>'
             if checks
             else ""
+        )
+        + (
+            ""
+            if seal.get("issued_by")
+            else '<text x="120" y="216" font-size="9" text-anchor="middle" fill="#ffffff"'
+            ' font-family="Verdana,DejaVu Sans,sans-serif" opacity="0.8">'
+            "PREVIEW · NOT ISSUED</text>"
         )
         + "</svg>\n"
     )

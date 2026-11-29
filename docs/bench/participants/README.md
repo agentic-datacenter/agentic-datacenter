@@ -26,6 +26,11 @@ results:                         # oldest first; the last is shown
     kind: self_reported          # or attested, independently_verified, independently_reproduced
     run: https://github.com/...  # optional: the run that made the card, with its attestation
     made: 2026-12-01             # the date the card was made
+weekly:                          # optional: where its weekly runs are made, for the Agentic seal
+  repository: owner/name
+  workflow: agentic-datacenter.yml
+  gate: command_gate             # the gate as its weekly report names it
+  checks_itself: mandates        # or actions, or leave it out
 findings:
   - id: F-001
     scenario: AD-04

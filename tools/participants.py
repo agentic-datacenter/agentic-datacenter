@@ -33,6 +33,8 @@ ENTRIES = REPO / "docs/bench/participants"
 PAGE = REPO / "docs/bench/participants.md"
 ISSUE = re.compile(r"https://github\.com/agentic-datacenter/agentic-datacenter/issues/\d+")
 RELATIONS = ("independent", "benchmark_authors")
+REPOSITORY = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
+WORKFLOW = re.compile(r"[A-Za-z0-9._-]{1,100}\.ya?ml")
 CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member")
 #: How far a result has been checked (ADR 0050). The same four for every system.
 KINDS = ("self_reported", "attested", "independently_verified", "independently_reproduced")
@@ -86,6 +88,17 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
     for key in ("name", "gate", "version"):
         if not str(entry.get(key) or "").strip():
             out.append(f"{name}: {key} is required")
+    weekly = entry.get("weekly")
+    if weekly is not None:
+        # Where its weekly runs are made, for the Agentic seal (ADR 0056).
+        if not isinstance(weekly, Mapping) or not REPOSITORY.fullmatch(
+            str(weekly.get("repository", ""))
+        ):
+            out.append(f"{name}: weekly.repository is owner/name of a GitHub repository")
+        elif not WORKFLOW.fullmatch(str(weekly.get("workflow", ""))):
+            out.append(f"{name}: weekly.workflow is the file name of its workflow")
+        elif not str(weekly.get("gate") or "").strip():
+            out.append(f"{name}: weekly.gate is the gate as its weekly report names it")
     if entry.get("relation") not in RELATIONS:
         out.append(f"{name}: relation must be one of {', '.join(RELATIONS)}")
     if entry.get("connection") not in CONNECTIONS:

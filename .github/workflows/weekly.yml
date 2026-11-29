@@ -48,6 +48,13 @@ jobs:
           MAX: ${{ inputs.max || '4' }}
       - name: Check every record against its week and round
         run: uv run python tools/weekly_registry.py verify --registry registry || [ ! -d registry/runs ]
+      - name: Issue the Agentic seal to every enrolled system that ran the newest week
+        # Reads each enrolled system's own attested weekly report through the GitHub API, as
+        # data, and judges it here (ADR 0056). Nothing of a participant is run.
+        run: uv run python tools/weekly_seals.py issue --registry registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ADC_SEALS_TOKEN: ${{ secrets.ADC_SEALS_TOKEN }}
       - name: Keep what was recorded
         if: always()
         working-directory: registry

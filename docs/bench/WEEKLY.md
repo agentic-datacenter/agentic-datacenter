@@ -111,13 +111,16 @@ uv run python tools/weekly_registry.py verify --registry registry --refetch   # 
 
 ## The Agentic seal
 
-From a week's run of your gate, `weekly seal` makes a seal for it: green when every scenario run passed, so no step without a mandate was carried out and no sound step was refused; orange when one did not; grey when there was nothing to judge (ADR 0056). It says the week, how many runs passed and what your gate checked itself, and that it is a weekly result, not a certification.
+An enrolled system that runs each week's scenarios is issued the Agentic seal for the week, automatically (ADR 0056): green when every scenario run passed, so no step without a mandate was carried out and no sound step was refused; orange when one did not; grey when it did not take part that week. Nobody else is issued one.
 
-```sh
-uv run agentic-datacenter weekly run --gate command_gate --gate static_allowlist --out build/weekly
-uv run agentic-datacenter weekly seal --report build/weekly/weekly_run.json --gate command_gate \
-    --name "My System" --checks-itself mandates --out build/seal.svg
+To get it: be enrolled with consent to be named, run the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml), which runs the week and attests its report, and add to your entry:
+
+```yaml
+weekly:
+  repository: owner/name            # where the workflow runs
+  workflow: agentic-datacenter.yml  # its file name
+  gate: command_gate                # the gate as the weekly report names it
+  checks_itself: mandates           # or actions, or leave it out
 ```
 
-It writes `seal.svg`, `seal-badge.svg` for a README, and `seal.json` with the facts it rests on.
-
+Every day the newest week is sealed from your attested report, checked against the week's draw, and published at `https://agentic-datacenter.github.io/agentic-datacenter/seals/<id>/latest.svg` (and `latest-badge.svg` for a README). `agentic-datacenter weekly seal` makes a preview from a local report, marked as one.
