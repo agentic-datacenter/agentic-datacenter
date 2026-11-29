@@ -70,7 +70,8 @@ def render(drawn: Sequence[Drawn]) -> str:
     lines += [
         f"## This week: {week}, from Monday {weekly.monday_of(week)}",
         "",
-        f"Drawn by generator {weekly.GENERATOR} from round {round_number} of the drand quicknet"
+        f"Drawn by generator {weekly.generator_for(week)} from round {round_number} of the"
+        " drand quicknet"
         " beacon.",
         "",
         "```sh",

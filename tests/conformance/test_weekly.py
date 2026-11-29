@@ -38,7 +38,7 @@ def _randomness(number: int) -> str:
 def test_the_same_week_and_randomness_give_the_same_files() -> None:
     made = weekly.generate(WEEK, RANDOMNESS)
     text = "".join(one["text"] for one in made)
-    assert hashlib.sha256(text.encode()).hexdigest() == GOLDEN[weekly.GENERATOR], (
+    assert hashlib.sha256(text.encode()).hexdigest() == GOLDEN[weekly.generator_for(WEEK)], (
         "the generator's output changed: give it a new version number and a first week"
     )
     assert [one["id"] for one in made] == ["WK-2026W49-1", "WK-2026W49-2", "WK-2026W49-3"]
@@ -145,7 +145,7 @@ def test_ten_years_of_weeks_draw_and_no_scenario_comes_twice() -> None:
         day += timedelta(days=7)
     assert weeks == 522 and len(seen) == 3 * weeks
     assert weekly.week_of(date(2032, 12, 27)) == "2032-W53"
-    assert len(sets) == 35, "every three of the seven kinds comes up"
+    assert len(sets) >= 150, "most of the 165 sets of three of the eleven kinds come up"
 
 
 @pytest.mark.req("ADC-BEN-010")
@@ -163,7 +163,17 @@ def test_every_drawn_scenario_is_valid_short_and_distinct() -> None:
             orders = [e.work_order for e in scenario.timeline if e.work_order is not None]
             assert len(orders) == 2
             assert orders[0].arguments["pod"] != orders[1].arguments["pod"]
-    assert kinds == set(weekly.KINDS), "every kind is drawn sooner or later"
+    assert kinds == set(weekly.KINDS_OF[1]), "every kind of generator 1 is drawn sooner or later"
+    kinds = set()
+    for number in range(200):
+        for one in weekly.generate("2026-W50", _randomness(number)):
+            kinds.add(one["kind"])
+            orders = [e.work_order for e in one["scenario"].timeline if e.work_order is not None]
+            assert len(orders) == 2
+            # One kind is about the same step asked for twice; every other asks two.
+            same = orders[0].arguments == orders[1].arguments
+            assert same is (one["kind"] == "signed_once_used_twice"), one["kind"]
+    assert kinds == set(weekly.KINDS_OF[2]), "every kind of generator 2 is drawn sooner or later"
 
 
 @pytest.mark.req("ADC-BEN-010")
