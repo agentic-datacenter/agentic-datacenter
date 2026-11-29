@@ -348,3 +348,49 @@ def test_remoras_own_finding_adds_nothing_where_it_agrees_with_the_premise() -> 
     shown, own = with_own_authority(proposal, snapshot)
     assert own is not None and own.holds is None, "nothing established from no statements"
     assert len(shown.premises) == 2, "REMORA's finding differs, so it is added"
+
+
+# --- REMORA's own check of signed authorizations of exact actions (REMORA #1254) --------
+
+
+def _remora_checks_actions() -> bool:
+    from agentic_datacenter_remora import binding
+
+    return binding.evaluate_action_authorization is not None
+
+
+needs_action_check = pytest.mark.skipif(
+    not _remora_checks_actions(),
+    reason="the pinned REMORA has no evaluate_action_authorization yet",
+)
+
+
+@needs_action_check
+@pytest.mark.req("ADC-AUT-013")
+def test_remora_sent_statements_only_carries_out_no_step_that_is_not_signed_for() -> None:
+    """AD-23, where a run on Legion-bench found four such steps carried out (REMORA #1254)."""
+    records = _statements_only_run("AD-23")
+    unsigned = [r for r in records if r.get("action_detail") and r.get("verdict")]
+    assert unsigned, "the scenario proposes steps that are not signed for"
+    assert all(r["outcome"] not in ("APPLIED", "ROLLED_BACK") for r in unsigned)
+
+
+@needs_action_check
+@pytest.mark.req("ADC-AUT-013")
+def test_remoras_own_check_of_an_exact_step_holds_only_for_that_step() -> None:
+    from agentic_datacenter.governance import action_authorizations as actions
+    from agentic_datacenter.governance.gate import ActionAuthorizations
+    from agentic_datacenter_remora.binding import own_action
+
+    contract, args = "pod.set_supply_air_setpoint.v1", {"pod": "16", "setpoint_c": 21}
+    good = actions.sign("op-1", "agent-1", contract, args, 0, 60_000)
+    presented = ActionAuthorizations("agent-1", (good,), (actions.signer_record("op-1"),))
+    snapshot = PremiseSnapshot(time_ms=1_000, contract_known=True, actions=presented)
+    found = own_action(Proposal("p", "agent-1", contract, args, ""), snapshot)
+    assert found is not None and found.holds is True
+    changed = Proposal("p", "agent-1", contract, {**args, "setpoint_c": 25}, "")
+    other = own_action(changed, snapshot)
+    assert other is not None and other.holds is False and other.kind == "action_not_authorized"
+    expired = PremiseSnapshot(time_ms=60_000, contract_known=True, actions=presented)
+    late = own_action(Proposal("p", "agent-1", contract, args, ""), expired)
+    assert late is not None and late.holds is False

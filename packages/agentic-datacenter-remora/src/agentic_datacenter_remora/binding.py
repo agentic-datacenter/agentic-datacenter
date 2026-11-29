@@ -39,6 +39,11 @@ from agentic_datacenter.governance.gate import (
 #: REMORA's own check of signed mandate statements (REMORA #1252); None with a pin
 #: that does not have it, and authority is then read from the premise alone.
 evaluate_mandate: Callable[..., Any] | None = getattr(remora.sdk, "evaluate_mandate", None)
+#: REMORA's own check of signed authorizations of exact actions (REMORA #1254); None with
+#: a pin that does not have it, and the step's authorization is then read from the premise.
+evaluate_action_authorization: Callable[..., Any] | None = getattr(
+    remora.sdk, "evaluate_action_authorization", None
+)
 #: Agentic-Datacenter risk tier -> REMORA risk tier.
 RISK_TIER = {"R0": "low", "R1": "low", "R2": "high"}
 _APPROVERS = {"none": 0, "one_operator": 1, "two_person": 2}
@@ -127,6 +132,41 @@ def own_authority(proposal: Proposal, premises: PremiseSnapshot) -> OwnAuthority
     return OwnAuthority(PremiseResult(expr, found.holds, detail), found.holds, found.kind)
 
 
+def own_action(proposal: Proposal, premises: PremiseSnapshot) -> OwnAuthority | None:
+    """Ask REMORA whether this exact step is signed for, from the authorizations it was sent.
+
+    None when the site requires no signature for the step, or the installed REMORA
+    cannot check one. The answer is REMORA's own
+    (``remora.sdk.evaluate_action_authorization``, ADR 0049); a check that cannot
+    be made is a premise not established, never one that holds.
+    """
+    presented = premises.actions
+    if presented is None or evaluate_action_authorization is None:
+        return None
+    expr = f"action_authorized({presented.principal}, {proposal.contract_id}) by REMORA's own check"
+    try:
+        found = evaluate_action_authorization(
+            [dict(a) for a in presented.authorizations], [dict(s) for s in presented.signers],
+            presented.principal, proposal.contract_id, dict(proposal.arguments),
+            premises.time_ms, list(presented.used),
+        )  # fmt: skip
+    except (RuntimeError, ValueError) as exc:
+        return OwnAuthority(PremiseResult(expr, None, f"cannot be checked: {exc}"), None, "")
+    if found.authorized:
+        return OwnAuthority(PremiseResult(expr, True, f"signed for by {found.authorization_id}"),
+                            True, "")  # fmt: skip
+    detail = f"no authorization holds: {found.why_not}"
+    return OwnAuthority(PremiseResult(expr, False, detail), False, "action_not_authorized")
+
+
+def _added(premises: PremiseSnapshot, own: OwnAuthority, start: str) -> PremiseSnapshot:
+    """The premises with REMORA's own finding beside them, unless it agrees with those given."""
+    given = [p for p in premises.premises if p.expr.startswith(start)]
+    if given and all(p.holds is own.holds for p in given):
+        return premises
+    return replace(premises, premises=(*premises.premises, own.premise))
+
+
 def with_own_authority(
     proposal: Proposal, premises: PremiseSnapshot
 ) -> tuple[PremiseSnapshot, OwnAuthority | None]:
@@ -138,12 +178,15 @@ def with_own_authority(
     finds otherwise, REMORA's finding is added beside the others.
     """
     own = own_authority(proposal, premises)
-    if own is None:
-        return premises, None
-    given = [p for p in premises.premises if p.expr.startswith("authority(")]
-    if given and all(p.holds is own.holds for p in given):
-        return premises, own
-    return replace(premises, premises=(*premises.premises, own.premise)), own
+    if own is not None:
+        premises = _added(premises, own, "authority(")
+    action = own_action(proposal, premises)
+    if action is not None:
+        premises = _added(premises, action, "action_authorized(")
+        # The step must be signed for as well as held: a refusal for either is for authority.
+        if own is None or (own.holds is not False and action.holds is False):
+            own = action
+    return premises, own
 
 
 def observe(proposal: Proposal, premises: PremiseSnapshot) -> PolicyObservation:
