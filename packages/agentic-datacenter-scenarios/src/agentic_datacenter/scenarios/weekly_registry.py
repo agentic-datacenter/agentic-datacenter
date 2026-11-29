@@ -135,7 +135,7 @@ def make_record(
         "week": report["week"],
         "status": "CHECK_FAILED" if problems else "PASS",
         "problems": problems,
-        "generator": weekly.GENERATOR,
+        "generator": weekly.generator_for(week),
         "round": report["round"],
         "randomness": randomness,
         "randomness_provenance": {"chain": weekly.CHAIN, "relays": list(relays)},
@@ -187,7 +187,7 @@ def verify(registry: Path, cache: RandomnessCache, fetch: weekly.Fetch | None = 
             again = weekly.fetch_round(int(record["round"]), fetch)
             if again["randomness"] != record["randomness"]:
                 problems.append(f"{week}: the relays give the round other randomness")
-        if record.get("generator") == weekly.GENERATOR:
+        if record.get("generator") == weekly.generator_for(week):
             drawn = [one["id"] for one in weekly.generate(week, str(record["randomness"]))]
             if drawn != [s["id"] for s in record["report"]["scenarios"]]:
                 problems.append(f"{week}: the scenarios are not the ones the week draws")
