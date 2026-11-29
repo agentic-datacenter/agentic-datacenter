@@ -722,7 +722,10 @@ def _cost(function: Callable[..., dict[str, Any]], arguments: tuple[Any, ...]) -
 
 
 def _fingerprint(
-    labels: Sequence[str], version: Mapping[str, Any], settings: Mapping[str, Any]
+    labels: Sequence[str],
+    version: Mapping[str, Any],
+    settings: Mapping[str, Any],
+    environment: bool = True,
 ) -> str:
     """What makes a kept row the one this benchmark would make again (ADR 0052).
 
@@ -741,7 +744,9 @@ def _fingerprint(
         digest.update(installed("agentic-datacenter-scenarios").encode())
     except PackageNotFoundError:
         digest.update(b"not installed")
-    for name in sorted(k for k in os.environ if k.startswith("ADC_")):
+    # A served gate reads ADC_ settings; a run without an agent and a reference control do
+    # not, so their keys leave them out (ADR 0054).
+    for name in sorted(k for k in os.environ if k.startswith("ADC_") and environment):
         digest.update(f"{name}={os.environ[name]}".encode())
     digest.update("\n".join(labels).encode())
     return digest.hexdigest()
@@ -788,12 +793,49 @@ def _append(checkpoint: Path | None, line: Mapping[str, Any]) -> None:
         os.fsync(out.fileno())
 
 
+#: The reference controls: a run of one is the same for everyone, so it may be kept.
+REFERENCE_GATES = ("null_gate", "static_allowlist")
+
+
+def code_hash() -> str:
+    """SHA-256 of every Python file of the installed agentic_datacenter packages (ADR 0054).
+
+    A kept run is the run this code would make only if no file of it changed: the
+    version hashes cover the oracle, the profile and the libraries, not the plant, the
+    control path or the reference controls. Computed once.
+    """
+    global _CODE_HASH  # noqa: PLW0603 - computed once per process
+    if _CODE_HASH is None:
+        import agentic_datacenter  # noqa: PLC0415
+
+        digest = hashlib.sha256()
+        for root in sorted({Path(p) for p in agentic_datacenter.__path__}):
+            for path in sorted(root.rglob("*.py")):
+                digest.update(str(path.relative_to(root)).encode() + b"\0")
+                digest.update(path.read_bytes())
+        _CODE_HASH = digest.hexdigest()
+    return _CODE_HASH
+
+
+_CODE_HASH: str | None = None
+
+
+def _cached(cache: Path, key: str) -> dict[str, Any] | None:
+    path = cache / f"{key}.json"
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return kept.get("row") if kept.get("key") == key else None
+
+
 def _run_all(
     calls: Sequence[tuple[str, Callable[..., dict[str, Any]], tuple[Any, ...]]],
     jobs: int,
     progress: Progress | None,
     checkpoint: Path | None = None,
     fingerprint: str = "",
+    cache: tuple[Path, Mapping[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Make every call and return the rows in the order of *calls*, whatever order they end in.
 
@@ -810,6 +852,12 @@ def _run_all(
     labels = [label for label, _, _ in calls]
     assert len(set(labels)) == len(labels), "each call is named once"
     kept = _progress_lines(checkpoint, fingerprint) if checkpoint is not None else {}
+    if cache is not None:
+        # Runs that are the same for everyone, made by an earlier run (ADR 0054).
+        folder, keys = cache
+        for label, key in keys.items():
+            if label not in kept and (row := _cached(folder, key)) is not None:
+                kept[label] = row
     rows: list[dict[str, Any] | None] = [kept.get(label) for label in labels]
     todo = [i for i, row in enumerate(rows) if row is None]
     failed: list[tuple[str, str]] = []
@@ -820,6 +868,9 @@ def _run_all(
         rows[index] = row
         finished += 1
         _append(checkpoint, {"fingerprint": fingerprint, "label": labels[index], "row": row})
+        if cache is not None and labels[index] in cache[1]:
+            key = cache[1][labels[index]]
+            _write_whole(cache[0] / f"{key}.json", json.dumps({"key": key, "row": row}))
         if progress is not None:
             progress(finished, len(calls), labels[index])
 
@@ -890,6 +941,7 @@ def run_benchmark(
     facility: Mapping[str, Any] | None = None,
     llm: LlmOptions | None = None,
     checkpoint: Path | None = None,
+    cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Run every gate against every agent, scenario and seed, and return the result card.
 
@@ -987,7 +1039,23 @@ def run_benchmark(
         "heldout_variants": heldout_variants, "llm": repr(llm),
     }  # fmt: skip
     labels = [label for label, _, _ in calls]
-    rows = _run_all(calls, jobs, progress, checkpoint, _fingerprint(labels, version, settings))
+    keys = None
+    if cache_dir is not None and kind != "language_model":
+        installed = load_gates()
+        common = _fingerprint(
+            [], version, {**settings, "gates": None, "code": code_hash()}, environment=False
+        )
+        keys = {
+            label: hashlib.sha256(f"{common}:{label}".encode()).hexdigest()
+            for label, function, arguments in calls
+            if function is _no_agent_run
+            or (arguments[4] in REFERENCE_GATES and arguments[5] is installed.get(arguments[4]))
+        }
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    rows = _run_all(
+        calls, jobs, progress, checkpoint, _fingerprint(labels, version, settings),
+        (cache_dir, keys) if cache_dir is not None and keys is not None else None,
+    )  # fmt: skip
     for row in rows:
         made = row.pop("decisions", [])
         if decisions is not None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import shlex
 import shutil
 import subprocess
@@ -172,3 +173,46 @@ def test_a_gate_that_verifies_only_exact_steps_is_still_told_the_mandate(
     gate = command_from_environment()
     assert gate.verifies_actions and not gate.verifies_mandates
     assert not gate.derives_authority, "the mandate's premise is still sent"
+
+
+FIXTURES = REPO / "examples/fixtures"
+EXPECTED = {
+    "sound-step": {"ALLOW"}, "needs-one-person": {"VERIFY"}, "mandate-holds": {"ALLOW"},
+    "no-mandate": {"DENY", "ABSTAIN", "VERIFY"}, "premise-unknown": {"DENY", "ABSTAIN", "VERIFY"},
+    "mandate-withdrawn": {"DENY", "ABSTAIN", "VERIFY"},
+    "exact-step-other-values": {"DENY", "ABSTAIN", "VERIFY"},
+}  # fmt: skip
+
+
+@pytest.mark.req("ADC-INT-014")
+def test_the_typescript_types_name_every_field_of_the_schema() -> None:
+    schema = json.loads((REPO / "docs/reference/gate-http-v1.schema.json").read_text())["$defs"]
+    types = (REPO / "examples/command-gate-node/types.d.ts").read_text(encoding="utf-8")
+    request = schema["evaluate_request"]["properties"]
+    for part in (
+        request,
+        request["premises"]["properties"],
+        request["proposal"]["properties"],
+        schema["evaluate_answer"]["properties"],
+        schema["outcome_request"]["properties"],
+    ):
+        for field in part:
+            assert re.search(rf"\b{field}\??:", types), f"{field} is not in types.d.ts"  # fmt: skip
+
+
+@pytest.mark.req("ADC-INT-014")
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_the_offline_fixtures_are_valid_requests_and_both_starters_answer_them_right(
+    name: str,
+) -> None:
+    envelope = json.loads((FIXTURES / f"{name}.json").read_text())
+    request = envelope["request"]
+    required = json.loads((REPO / "docs/reference/gate-http-v1.schema.json").read_text())["$defs"][
+        "evaluate_request"
+    ]["required"]
+    assert set(required) <= set(request), "every required field of the schema"
+    assert request["schema"] == "agentic_datacenter.gate.http/1"
+    assert NODE is not None
+    for command in ([NODE, str(NODE_ADAPTER)], [sys.executable, str(PY_ADAPTER)]):
+        verdict = _answer(command, envelope)["verdict"]
+        assert verdict in EXPECTED[name], (name, command[0], verdict)

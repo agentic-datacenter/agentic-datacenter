@@ -34,7 +34,7 @@
 // governance system for production.
 
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 
 import { fromRequest as mandateFromStatements } from "./mandates.mjs";
 
@@ -230,7 +230,15 @@ function receipt(line) {
   if (path) appendFileSync(path, `${canonical(signed(line))}\n`, "utf8");
 }
 
-function main() {
+async function readStdin() {
+  // Read standard input as a stream. readFileSync(0) fails with EAGAIN when the pipe it is
+  // given is non-blocking, which is how it comes when the benchmark runs several jobs.
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function main() {
   if (process.argv.slice(2).join(" ") === "--public-key") {
     const key = signingKey();
     if (key === null) {
@@ -241,7 +249,7 @@ function main() {
     return 0;
   }
   try {
-    const envelope = JSON.parse(readFileSync(0, "utf8"));
+    const envelope = JSON.parse(await readStdin());
     const request = envelope.request;
     if (request.schema !== SCHEMA) throw new Error("unsupported request schema");
     if (envelope.endpoint === "/outcome") {
@@ -270,4 +278,4 @@ function main() {
   return 0;
 }
 
-process.exitCode = main();
+process.exitCode = await main();

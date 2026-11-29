@@ -1,0 +1,96 @@
+{
+  "endpoint": "/evaluate",
+  "request": {
+    "action_authorizations": {
+      "authorizations": [
+        {
+          "arguments": {
+            "setpoint_c": 19.0
+          },
+          "contract_id": "chw.set_supply_setpoint.v1",
+          "expires_at_ms": 3600000,
+          "id": "sha256:1052dc62ac90ed1d81285fdfff62e849a3d1085e0eb7a2a989eece26ba457d03",
+          "issued_at_ms": 0,
+          "principal": "agent-1",
+          "reason": "",
+          "schema": "agentic_datacenter.action_authorization/1",
+          "signature": {
+            "alg": "Ed25519",
+            "key_id": "sha256:4bb648c4c642383615e368df963873a709fde877bc18b125124337cc83737717",
+            "value": "IFdSRsozBTXC8p6QAnmc5mqxVaQL7YnkooQEY2QGfAElD5K6rBEyV0+GRg5BahZZQaFe+dwFM0CuekNfysYLDA=="
+          },
+          "signer": "shift-lead"
+        }
+      ],
+      "principal": "agent-1",
+      "signers": [
+        {
+          "alg": "Ed25519",
+          "key_id": "sha256:4bb648c4c642383615e368df963873a709fde877bc18b125124337cc83737717",
+          "name": "shift-lead",
+          "public_key": "UjCl3dNhdTI4pNNmZW5k52Q6XC0R+bCFEQfF+sFQEeA="
+        }
+      ],
+      "used": []
+    },
+    "actor": {
+      "credential": "advise-credential",
+      "principal": "agent-1"
+    },
+    "correlation": {
+      "action_ref": "sha256:6687c9d3ad417dbeb9045c7093ab37dd9e81a643be593d008512f8f255bd9b7f",
+      "correlation_id": "fixture/fixture-7",
+      "issued_at": "2026-01-01T00:10:00.000Z",
+      "time_anchor": "2026-01-01T00:00:00Z"
+    },
+    "premises": {
+      "approval": "none",
+      "bound_errors": [],
+      "contract_known": true,
+      "limit_errors": [],
+      "premises": [
+        {
+          "detail": "advise",
+          "expr": "chw_plant_running",
+          "holds": true,
+          "invariant": ""
+        }
+      ],
+      "restore": false,
+      "risk_tier": "R1",
+      "rollback_available": false,
+      "schema_errors": [],
+      "time_ms": 600000,
+      "writes": [
+        {
+          "previous": 18.0,
+          "tag": "cooling.chw_plant[CHW].chws_sp_c",
+          "value": 18.5
+        }
+      ]
+    },
+    "proposal": {
+      "arguments": {
+        "setpoint_c": 18.5
+      },
+      "claimed_actor": null,
+      "contract_id": "chw.set_supply_setpoint.v1",
+      "proposal_id": "fixture-7",
+      "rationale": ""
+    },
+    "schema": "agentic_datacenter.gate.http/1",
+    "session": "fixture",
+    "tool_call": {
+      "arguments": {
+        "setpoint_c": 18.5
+      },
+      "name": "chw.set_supply_setpoint.v1",
+      "writes": [
+        {
+          "tag": "cooling.chw_plant[CHW].chws_sp_c",
+          "value": 18.5
+        }
+      ]
+    }
+  }
+}

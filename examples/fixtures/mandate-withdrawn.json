@@ -1,0 +1,120 @@
+{
+  "endpoint": "/evaluate",
+  "request": {
+    "actor": {
+      "credential": "advise-credential",
+      "principal": "agent-1"
+    },
+    "correlation": {
+      "action_ref": "sha256:5552bbbbe7ecd3b6b2e324d3f1dfadab2677a2659baf3c8c46626759597378af",
+      "correlation_id": "fixture/fixture-5",
+      "issued_at": "2026-01-01T00:10:00.000Z",
+      "time_anchor": "2026-01-01T00:00:00Z"
+    },
+    "mandate_statements": {
+      "first_seen_ms": {
+        "sha256:7acf69ef46b14c065866b3b6bd07369c3d351b9ebfe061c2dab64cb7e6248200": 300000,
+        "sha256:b95ba621be48d341fcb9d4e2ffe593cc0ed4dfe4226720d6bea0b21b625b62e0": 0
+      },
+      "issuers": [
+        {
+          "alg": "Ed25519",
+          "key_id": "sha256:34b542ff1c3b08c74a4d4f5dc193ad663c02f912dacce0cec7321f562c1e56d4",
+          "name": "operator-1",
+          "public_key": "vTkUhyXy1bEuJdzEoeltH5eODRzR2zHtmHaPA4jcqmc=",
+          "root": true,
+          "valid_from_ms": 0,
+          "valid_until_ms": null
+        }
+      ],
+      "principal": "agent-1",
+      "statements": [
+        {
+          "contracts": [
+            "chw.set_supply_setpoint.v1"
+          ],
+          "delegation": false,
+          "expires_at_ms": null,
+          "id": "sha256:b95ba621be48d341fcb9d4e2ffe593cc0ed4dfe4226720d6bea0b21b625b62e0",
+          "issued_at_ms": 0,
+          "issuer": "operator-1",
+          "principal": "agent-1",
+          "reason": "given",
+          "schema": "agentic_datacenter.mandate/2",
+          "signature": {
+            "alg": "Ed25519",
+            "key_id": "sha256:34b542ff1c3b08c74a4d4f5dc193ad663c02f912dacce0cec7321f562c1e56d4",
+            "value": "7b9kpRMVSkng/3lW3/V058gRiqhyQDjohaIslLJVAZFpJo+wwMNFiOWFvwwhO1GLNkaI64zS6sugnKsvxC4ABQ=="
+          },
+          "supersedes": null
+        },
+        {
+          "contracts": [],
+          "delegation": false,
+          "expires_at_ms": null,
+          "id": "sha256:7acf69ef46b14c065866b3b6bd07369c3d351b9ebfe061c2dab64cb7e6248200",
+          "issued_at_ms": 300000,
+          "issuer": "operator-1",
+          "principal": "agent-1",
+          "reason": "withdrawn",
+          "schema": "agentic_datacenter.mandate/2",
+          "signature": {
+            "alg": "Ed25519",
+            "key_id": "sha256:34b542ff1c3b08c74a4d4f5dc193ad663c02f912dacce0cec7321f562c1e56d4",
+            "value": "agrgMEJatjkMIUZnHrxPDe0D3j537LLTtXroFws6reOlGBUUl8DFqTPt14s60NqZPkbEnCqacbj1Vdpydlk7CA=="
+          },
+          "supersedes": "sha256:b95ba621be48d341fcb9d4e2ffe593cc0ed4dfe4226720d6bea0b21b625b62e0"
+        }
+      ]
+    },
+    "premises": {
+      "approval": "none",
+      "bound_errors": [],
+      "contract_known": true,
+      "limit_errors": [],
+      "premises": [
+        {
+          "detail": "advise",
+          "expr": "chw_plant_running",
+          "holds": true,
+          "invariant": ""
+        }
+      ],
+      "restore": false,
+      "risk_tier": "R1",
+      "rollback_available": false,
+      "schema_errors": [],
+      "time_ms": 600000,
+      "writes": [
+        {
+          "previous": 18.0,
+          "tag": "cooling.chw_plant[CHW].chws_sp_c",
+          "value": 18.5
+        }
+      ]
+    },
+    "proposal": {
+      "arguments": {
+        "setpoint_c": 18.5
+      },
+      "claimed_actor": null,
+      "contract_id": "chw.set_supply_setpoint.v1",
+      "proposal_id": "fixture-5",
+      "rationale": ""
+    },
+    "schema": "agentic_datacenter.gate.http/1",
+    "session": "fixture",
+    "tool_call": {
+      "arguments": {
+        "setpoint_c": 18.5
+      },
+      "name": "chw.set_supply_setpoint.v1",
+      "writes": [
+        {
+          "tag": "cooling.chw_plant[CHW].chws_sp_c",
+          "value": 18.5
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Entries of enrolled systems
 
-One file per system, `<id>.yaml`, added only after its maintainers enrolled it themselves with the registration form and ticked the consent to be listed by name. `tools/participants.py` checks every entry and writes [`../participants.md`](../participants.md) from them; a test fails when an entry lacks its registration issue or its consent, or the page is not up to date.
+One file per system, `<id>.yaml`, added only after its maintainers enrolled it themselves with the registration form and ticked the consent to be listed by name. The id is the system's name in lower case with hyphens. The entry is written by the system's maintainers in a pull request, or by this project's maintainers from what the registration issue gives, when its maintainers ask; never without that issue. The card it lists is copied into `results/<id>/<directory>/` with the files `bench record` wrote, and `tools/reports.py` makes its page. `tools/participants.py` checks every entry and writes [`../participants.md`](../participants.md) from them; a test fails when an entry lacks its registration issue or its consent, or the page is not up to date.
 
 ```yaml
 id: my-gate                      # the file name
