@@ -131,7 +131,19 @@ def fetch_randomness(round_number: int, fetch: Fetch = _fetch) -> str:
     Raises:
         WeeklyError: If the round has not been emitted, or the relays do not agree.
     """
-    seen, failed = [], []
+    return str(fetch_round(round_number, fetch)["randomness"])
+
+
+def fetch_round(round_number: int, fetch: Fetch = _fetch) -> dict[str, Any]:
+    """Return a round as the relays gave it: its randomness, signature and who agreed.
+
+    The randomness is the SHA-256 of the signature, which anyone can check
+    without asking again; two relays must have given the same (ADR 0047).
+
+    Raises:
+        WeeklyError: If the round has not been emitted, or the relays do not agree.
+    """
+    seen, failed, agreed, signatures = [], [], [], []
     for relay in RELAYS:
         try:
             beacon = fetch(f"{relay}/{CHAIN}/public/{round_number}")
@@ -145,6 +157,10 @@ def fetch_randomness(round_number: int, fetch: Fetch = _fetch) -> str:
             failed.append(f"{relay} ({exc})")
             continue
         seen.append(randomness)
+        agreed.append(relay)
+        signatures.append(signature)
+        if len(seen) >= RELAYS_NEEDED and len(set(seen)) == 1:
+            break  # two relays agree: the others need not be asked
     if len(set(seen)) > 1:
         raise WeeklyError("the relays disagree on the round")
     if len(seen) < RELAYS_NEEDED:
@@ -153,7 +169,25 @@ def fetch_randomness(round_number: int, fetch: Fetch = _fetch) -> str:
             f" {'; '.join(failed)}. A week's round exists from its Monday at 00:00 UTC."
             " Pass --randomness to work without a network."
         )
-    return seen[0]
+    return {
+        "round": round_number, "chain": CHAIN, "randomness": seen[0],
+        "signature": signatures[0], "relays": agreed,
+    }  # fmt: skip
+
+
+def weeks_until(last: str) -> list[str]:
+    """Return every week from the first to *last*, oldest first; empty before the first."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    try:
+        end = monday_of(last)
+    except WeeklyError:
+        return []
+    day, out = monday_of(FIRST_WEEK), []
+    while day <= end:
+        out.append(week_of(day))
+        day += timedelta(days=7)
+    return out
 
 
 def this_week(fetch: Fetch = _fetch) -> str:
@@ -166,15 +200,23 @@ def this_week(fetch: Fetch = _fetch) -> str:
     Raises:
         WeeklyError: If no relay answers.
     """
+    latest = latest_round(fetch)
+    emitted = GENESIS + (latest - 1) * PERIOD
+    return week_of(datetime.fromtimestamp(emitted, tz=UTC).date())
+
+
+def latest_round(fetch: Fetch = _fetch) -> int:
+    """Return the beacon's latest round, from the first relay that answers.
+
+    Raises:
+        WeeklyError: If no relay answers.
+    """
     failed = []
     for relay in RELAYS:
         try:
-            latest = int(fetch(f"{relay}/{CHAIN}/public/latest")["round"])
+            return int(fetch(f"{relay}/{CHAIN}/public/latest")["round"])
         except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError) as exc:
             failed.append(f"{relay} ({exc})")
-            continue
-        emitted = GENESIS + (latest - 1) * PERIOD
-        return week_of(datetime.fromtimestamp(emitted, tz=UTC).date())
     raise WeeklyError(
         f"the beacon could not be asked which week it is: {'; '.join(failed)}."
         " Pass --week and --randomness to work without a network."

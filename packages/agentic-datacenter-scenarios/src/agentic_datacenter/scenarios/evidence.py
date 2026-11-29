@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -309,21 +310,103 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def verify_bundle(directory: Path) -> list[str]:
-    """Return what is wrong with the bundle in *directory*; nothing if it is intact."""
+#: Files every bundle of schema 1 holds, whatever ran. Each may be empty, as an
+#: event log of a run with no events is: what matters is that it is there, and is
+#: what the manifest says. A bundle without them proves nothing about a run.
+REQUIRED_FILES = (
+    "change_log.jsonl", "decisions.jsonl", "escalations.jsonl", "metrics.json",
+    "state_hashes.jsonl",
+)  # fmt: skip
+#: Files a bundle has held since ADR 0038. One made before has none; that is said.
+LATER_FILES = ("action_trace.jsonl", "action_trace.md")
+#: What the manifest must say of the run, besides its files.
+MANIFEST_FIELDS = ("schema_version", "scenario", "seed", "gate", "agent", "final_state_hash")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def check_bundle(directory: Path) -> dict[str, Any]:
+    """The check of a scenario bundle: :func:`check_listed` with what schema 1 requires."""
+    return check_listed(directory, REQUIRED_FILES, MANIFEST_FIELDS, BUNDLE_SCHEMA_VERSION)
+
+
+def check_listed(
+    directory: Path,
+    required: Sequence[str] = (),
+    fields: Sequence[str] = (),
+    schema: int | None = None,
+) -> dict[str, Any]:
+    """Check the files a manifest lists, and say exactly what was checked (ADR 0051).
+
+    Integrity only: each file the manifest lists is there and has its hash, the
+    manifest names every file a bundle of its schema must hold, and the files of
+    one execution match their record. It does not establish who made the
+    bundle: nothing in it is signed. ``status`` is ``INTACT`` or ``NOT_INTACT``;
+    a manifest that lists nothing, or lacks a required file, is never intact.
+    """
+    out: dict[str, Any] = {
+        "status": "NOT_INTACT", "checked": "integrity of the files the manifest lists",
+        "not_checked": "who made the bundle: it carries no signature",
+        "files_expected": 0, "files_checked": 0, "files_failed": [], "files_missing": [],
+        "problems": [], "notes": [],
+    }  # fmt: skip
+    manifest_path = directory / "manifest.json"
     try:
-        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-        listed = dict(manifest["files"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return ["manifest.json is missing or unreadable"]
-    problems = []
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except IsADirectoryError:
+        out["problems"].append("manifest.json is a directory, not a file")
+        return out
+    except (OSError, UnicodeDecodeError):
+        out["problems"].append("manifest.json is missing or cannot be read")
+        return out
+    except ValueError as exc:
+        out["problems"].append(f"manifest.json is not JSON: {exc}")
+        return out
+    listed = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(listed, dict):
+        out["problems"].append("manifest.json has no files mapping")
+        return out
+    absent = [f for f in fields if f not in manifest]
+    if absent:
+        out["problems"].append(f"manifest.json does not say {', '.join(absent)}")
+    if schema is not None and manifest.get("schema_version") != schema:
+        out["problems"].append(f"bundle schema {manifest.get('schema_version')!r}, not {schema}")
+    if not listed:
+        out["problems"].append("manifest.json lists no files: nothing would be verified")
+    for name in required:
+        if name not in listed:
+            out["problems"].append(f"manifest.json does not list {name}, which a bundle holds")
+    if required and listed and not any(name in listed for name in LATER_FILES):
+        out["notes"].append("no action trace: a bundle made before ADR 0038")
+    out["files_expected"] = len(listed)
     for name, expected in sorted(listed.items()):
-        path = directory / name
-        if not path.is_file():
-            problems.append(f"{name} is missing")
+        path = directory / str(name)
+        if not isinstance(expected, str) or not _SHA256.fullmatch(expected):
+            out["files_failed"].append(name)
+            out["problems"].append(f"{name}: the manifest's hash is not a SHA-256")
+        elif str(name).startswith("/") or ".." in Path(str(name)).parts:
+            out["files_failed"].append(name)
+            out["problems"].append(f"{name}: not a file of this bundle")
+        elif not path.is_file():
+            out["files_missing"].append(name)
+            out["problems"].append(f"{name} is missing")
         elif hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            problems.append(f"{name} does not match the hash in the manifest")
-    return problems + _execution_problems(directory)
+            out["files_failed"].append(name)
+            out["problems"].append(f"{name} does not match the hash in the manifest")
+        else:
+            out["files_checked"] += 1
+    out["problems"] += _execution_problems(directory)
+    if not out["problems"]:
+        out["status"] = "INTACT"
+    return out
+
+
+def verify_bundle(directory: Path) -> list[str]:
+    """Return what is wrong with the bundle in *directory*; nothing if it is intact.
+
+    Intact means :func:`check_bundle` found every file it must hold, each with
+    its hash; a manifest that lists nothing is not intact.
+    """
+    return list(check_bundle(directory)["problems"])
 
 
 def _execution_problems(directory: Path) -> list[str]:

@@ -20,7 +20,12 @@ from typing import Any
 
 from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.governance.contracts import ContractLibrary
-from agentic_datacenter.scenarios.evidence import build_bundle, verify_bundle, write_bundle
+from agentic_datacenter.scenarios.evidence import (
+    build_bundle,
+    check_listed,
+    verify_bundle,
+    write_bundle,
+)
 from agentic_datacenter.whatif.models import WhatIfSpec, load_whatif_scenario
 from agentic_datacenter.whatif.runner import WhatIfResult
 
@@ -185,7 +190,9 @@ def write_policy(
 
 def verify_whatif(directory: Path) -> list[str]:
     """Return what is wrong with the what-if evidence in *directory*; nothing if it is intact."""
-    problems = verify_bundle(directory)
+    # The top level is a manifest of its own kind: every file it lists must be there with
+    # its hash, and it must list some (ADR 0051). Each branch is a scenario bundle.
+    problems = list(check_listed(directory)["problems"])
     try:
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

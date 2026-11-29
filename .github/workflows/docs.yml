@@ -10,6 +10,7 @@ on:
     paths: ["docs/**", "mkdocs.yml", "equipment/**", "findings/**", ".github/workflows/docs.yml", "tools/weekly_page.py"]
   schedule:
     - cron: "12 0 * * 1" # Mondays, just after the week's beacon round
+    - cron: "47 4 * * *" # every day, after the weekly records are kept (ADR 0053)
   workflow_dispatch:
 
 permissions:
@@ -27,8 +28,13 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --group docs
-      - name: The weeks drawn so far, from the beacon
-        run: uv run python tools/weekly_page.py
+      - name: The weekly record, read only, if there is one yet
+        run: |
+          if git ls-remote --exit-code --heads origin weekly-registry >/dev/null; then
+            git fetch --depth 1 origin weekly-registry && git worktree add registry FETCH_HEAD
+          fi
+      - name: The weeks drawn so far, rounds from the record and only new ones from the beacon
+        run: uv run python tools/weekly_page.py --registry registry
       - name: Site builds in strict mode
         run: uv run mkdocs build --strict --site-dir build/site
       - name: Each public report, drawn, on the site

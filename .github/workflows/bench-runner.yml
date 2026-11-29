@@ -45,7 +45,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: bench-runner-${{ github.ref }}
+  # One queue for the one machine with the bench label, whatever ref a run is from: two
+  # standard runs at once would each take twice as long, and their timings mean nothing.
+  group: bench-runner
   cancel-in-progress: false
 
 jobs:

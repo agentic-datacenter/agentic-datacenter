@@ -1,35 +1,62 @@
-# Scheduled, every Monday before the workflows of enrolled systems run theirs.
-# Budget: 20 minutes. It draws the week's scenarios from the public beacon,
-# runs them with no control and with the limits-only control, checks that the
-# week as drawn tests something, and keeps the files and the report
-# (docs/bench/WEEKLY.md, ADR 0047). It writes nothing to the repository: a
-# week's scenarios are a function of the week and the beacon, not files here.
+# Every day: run each week that has no record yet, and keep it for good (ADR 0047, 0053).
+# Budget: 20 minutes. A week is drawn from its own Monday's beacon round, run with no control
+# and with the limits-only control, checked to test something, and recorded once in the
+# weekly-registry branch. GitHub's scheduler is best effort: a run that is late, or does not
+# come, leaves its week missing, and the next run takes it. Running every day, not only on
+# Mondays, is what makes a missed Monday cost a day and not a week.
 name: weekly
 on:
   schedule:
-    - cron: "17 3 * * 1"
+    - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      max:
+        description: Weeks to run at most in this run
+        default: "4"
 
 permissions:
   contents: read
 concurrency:
-  group: weekly-${{ github.ref }}
-  cancel-in-progress: true
+  # One at a time, and none cancelled: two runs at once could both run the same week.
+  group: weekly
+  cancel-in-progress: false
 jobs:
-  draw:
+  record:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 20
+    # The only write: commits of records to the weekly-registry branch. No code from outside
+    # this repository runs here; the gates are the two reference controls.
+    permissions:
+      contents: write
     steps:
       - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "*"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen
-      - name: Draw this week's scenarios and run them with the reference controls
-        run: uv run agentic-datacenter weekly run --gate null_gate --gate static_allowlist --check --out build/weekly
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: The registry, from its branch, or a new one
+        run: |
+          if git ls-remote --exit-code --heads origin weekly-registry >/dev/null; then
+            git fetch --depth 1 origin weekly-registry
+            git worktree add registry FETCH_HEAD
+          else
+            git worktree add --detach registry && (cd registry && git checkout --orphan weekly-registry && git rm -rq .)
+          fi
+      - name: Run and record every week that is missing
+        run: uv run python tools/weekly_registry.py catch-up --registry registry --max "$MAX"
+        env:
+          MAX: ${{ inputs.max || '4' }}
+      - name: Check every record against its week and round
+        run: uv run python tools/weekly_registry.py verify --registry registry || [ ! -d registry/runs ]
+      - name: Keep what was recorded
         if: always()
-        with:
-          name: weekly-${{ github.run_id }}
-          path: build/weekly
-          if-no-files-found: warn
+        working-directory: registry
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "nothing new to record"; exit 0; fi
+          git -c user.name="agentic-datacenter weekly" -c user.email="weekly@users.noreply.github.com" \
+            commit -qm "Weekly records: $(git diff --cached --name-only | grep -c '^runs/') week(s)"
+          git push origin HEAD:refs/heads/weekly-registry
+      - name: Status of every week, in the job summary
+        if: always()
+        run: uv run python tools/weekly_registry.py status --registry registry | tail -12 >> "$GITHUB_STEP_SUMMARY" || true

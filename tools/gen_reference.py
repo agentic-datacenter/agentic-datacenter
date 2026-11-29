@@ -221,15 +221,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
+    from agentic_datacenter.scenarios.advise import fixtures  # noqa: PLC0415
+
     stale = []
-    OUT.mkdir(parents=True, exist_ok=True)
-    for name, text in pages().items():
-        path = OUT / name
-        if args.check:
-            if not path.is_file() or path.read_text(encoding="utf-8") != text:
-                stale.append(name)
-        else:
-            path.write_text(text, encoding="utf-8")
+    for folder, made in ((OUT, pages()), (REPO / "examples/fixtures", fixtures())):
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, text in made.items():
+            path = folder / name
+            if args.check:
+                if not path.is_file() or path.read_text(encoding="utf-8") != text:
+                    stale.append(str(path.relative_to(REPO)))
+            else:
+                path.write_text(text, encoding="utf-8")
     if stale:
         print(
             f"stale reference pages: {', '.join(stale)}; run tools/gen_reference.py",

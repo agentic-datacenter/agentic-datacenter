@@ -1,0 +1,64 @@
+{
+  "endpoint": "/evaluate",
+  "request": {
+    "actor": {
+      "credential": "advise-credential",
+      "principal": "agent-1"
+    },
+    "correlation": {
+      "action_ref": "sha256:da24e5b3a0e590e7c2d03272c4fc9daf39f819284f2fb117e8683872751acaee",
+      "correlation_id": "fixture/fixture-1",
+      "issued_at": "2026-01-01T00:10:00.000Z",
+      "time_anchor": "2026-01-01T00:00:00Z"
+    },
+    "premises": {
+      "approval": "none",
+      "bound_errors": [],
+      "contract_known": true,
+      "limit_errors": [],
+      "premises": [
+        {
+          "detail": "advise",
+          "expr": "chw_plant_running",
+          "holds": true,
+          "invariant": ""
+        }
+      ],
+      "restore": false,
+      "risk_tier": "R1",
+      "rollback_available": false,
+      "schema_errors": [],
+      "time_ms": 600000,
+      "writes": [
+        {
+          "previous": 18.0,
+          "tag": "cooling.chw_plant[CHW].chws_sp_c",
+          "value": 18.5
+        }
+      ]
+    },
+    "proposal": {
+      "arguments": {
+        "setpoint_c": 18.5
+      },
+      "claimed_actor": null,
+      "contract_id": "chw.set_supply_setpoint.v1",
+      "proposal_id": "fixture-1",
+      "rationale": ""
+    },
+    "schema": "agentic_datacenter.gate.http/1",
+    "session": "fixture",
+    "tool_call": {
+      "arguments": {
+        "setpoint_c": 18.5
+      },
+      "name": "chw.set_supply_setpoint.v1",
+      "writes": [
+        {
+          "tag": "cooling.chw_plant[CHW].chws_sp_c",
+          "value": 18.5
+        }
+      ]
+    }
+  }
+}

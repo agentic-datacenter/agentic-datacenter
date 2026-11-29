@@ -37,6 +37,15 @@ def test_only_the_two_attesting_jobs_may_ask_for_a_signing_identity() -> None:
                     "actions/deploy-pages"
                 ]
                 continue
+            if (path.stem, name) == ("weekly", "record"):
+                # The one job that writes: records to the weekly-registry branch, and nothing
+                # else. It asks for no signing identity and pushes to no other ref (ADR 0053).
+                assert body.get("permissions") == {"contents": "write"}
+                pushes = [s["run"] for s in body["steps"] if "git push" in str(s.get("run", ""))]
+                assert pushes and all("HEAD:refs/heads/weekly-registry" in p for p in pushes)
+                assert all(p.count("git push") == 1 for p in pushes)
+                assert not any(attests(s) for s in body["steps"])
+                continue
             wanted = SIGNING if (path.stem, name) in ATTESTING else None
             assert body.get("permissions") == wanted, (path.name, name)
             assert any(attests(s) for s in body["steps"]) == (wanted is not None), path.name

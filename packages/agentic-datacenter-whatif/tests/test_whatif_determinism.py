@@ -9,7 +9,7 @@ import pytest
 
 from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.governance.contracts import ContractLibrary
-from agentic_datacenter.scenarios.evidence import verify_bundle
+from agentic_datacenter.scenarios.evidence import check_listed, verify_bundle
 from agentic_datacenter.whatif.evidence import verify_whatif, write_whatif
 from agentic_datacenter.whatif.models import WhatIfSpec
 from agentic_datacenter.whatif.runner import run_whatif
@@ -55,7 +55,7 @@ def test_the_evidence_verifies_branch_by_branch_and_as_a_whole(
         assert verify_bundle(bundle) == []
         branch_manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
         assert {"series.json", "branch.json"} <= set(branch_manifest["files"])
-    assert verify_bundle(out) == [] and verify_whatif(out) == []
+    assert check_listed(out)["problems"] == [] and verify_whatif(out) == []
     (out / manifest["branches"]["physical"]["bundle"] / "series.json").write_text("[]\n")
     problems = verify_whatif(out)
     assert any("series.json" in p for p in problems)

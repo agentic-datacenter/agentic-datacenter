@@ -1,0 +1,31 @@
+# NTI TrustEngine, enrolled in issue 89 and listed by name there. It decides, states
+# its own finding about authority, and signs a receipt that commits to the decision
+# it reached. The conformance evidence quoted in the pull request is not a benchmark
+# result, so no card is claimed in `results`.
+id: nti
+name: NTI TrustEngine
+gate: nti
+version: 3559406b20cfbac0e64cc2a554562f550f31ce5b
+connection: http_gate
+relation: independent
+provides: [decisions, findings, evidence, verification]
+capabilities:
+  allow_deny: uses
+  asks_a_person: uses
+  abstains: uses
+  reason_codes: uses
+  reads_premises: uses
+  authority_from_record: uses       # the default path reads the record
+  verifies_mandates: uses           # with ADC_GATE_VERIFIES_MANDATES=1 it verifies the statements
+  verifies_readings: not_used
+  states_findings: uses             # authority_holds, and which kind of no mandate
+  signs_receipts: uses
+  keeps_state: partial              # single-use action authorizations only
+  executes_itself: not_used
+enrolled:
+  issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/89
+  date: 2026-11-29
+  listing_consent: true
+project_url: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/integrations/agentic-datacenter
+results: []
+findings: []

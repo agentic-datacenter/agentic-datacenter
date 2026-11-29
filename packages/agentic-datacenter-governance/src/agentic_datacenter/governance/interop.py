@@ -207,6 +207,71 @@ class ReceiptReport:
     unsigned: list[str] = field(default_factory=list)
     bad_signature: list[str] = field(default_factory=list)
     signatures_checked: bool = False
+    #: How many receipt lines were read, how many decisions on record carry a
+    #: correlation, and how signatures were checked: ``none``, ``keys`` or
+    #: ``verifier`` (with how many times the verifier was run).
+    receipts_read: int = 0
+    correlated: int = 0
+    signature_check: str = "none"
+    verifier_runs: int = 0
+
+    def verification(self) -> dict[str, JsonValue]:
+        """What was checked, and how much of it, in fields a machine reads (ADR 0051).
+
+        ``status`` is ``FAILED`` when a receipt contradicts the record or a
+        signature does not verify; ``NO_EVIDENCE`` when no receipt was read;
+        ``NO_COVERAGE`` when none matched a decision; ``PARTIAL_COVERAGE`` when some
+        decisions have none; ``COMPLETE`` when every decision has one. Matching a
+        receipt to a decision checks what it says, not who said it: that is
+        ``authenticity``, and only signatures checked with keys or a verifier
+        establish it.
+        """
+        failed = len(self.mismatched) + len(self.unbound_records) + len(self.bad_signature)
+        if not self.receipts_read:
+            status = "NO_EVIDENCE"
+        elif not self.matched:
+            status = "NO_COVERAGE"
+        elif self.without_receipt:
+            status = "PARTIAL_COVERAGE"
+        else:
+            status = "COMPLETE"
+        if failed:
+            # A contradiction or a failed signature outweighs any coverage.
+            status = "FAILED"
+        reasons = [
+            code
+            for code, applies in (
+                ("no_receipt_read", not self.receipts_read),
+                ("none_matched", self.receipts_read > 0 and not self.matched),
+                ("decisions_without_receipt", bool(self.without_receipt)),
+                ("receipt_contradicts_record", bool(self.mismatched)),
+                ("record_action_ref_does_not_hold", bool(self.unbound_records)),
+                ("unknown_correlation_id", bool(self.unknown)),
+                ("signature_failed", bool(self.bad_signature)),
+                ("not_signed", bool(self.unsigned)),
+                ("authenticity_not_checked", self.signature_check == "none"),
+            )
+            if applies
+        ]
+        return {
+            "status": status,
+            "checked": "each receipt against the decision on record with its correlation_id",
+            "expected_records": self.correlated,
+            "records_read": self.receipts_read,
+            "records_matched": len(self.matched),
+            "records_failed": failed,
+            "records_missing": len(self.without_receipt),
+            "records_unknown": len(self.unknown),
+            "coverage": round(len(self.matched) / self.correlated, 4) if self.correlated else 0.0,
+            "authenticity": {
+                "checked_with": self.signature_check,
+                "verifier_runs": self.verifier_runs,
+                "verified": len(self.signed),
+                "failed": len(self.bad_signature),
+                "not_signed": len(self.unsigned),
+            },
+            "reason_codes": reasons,
+        }
 
     @property
     def ok(self) -> bool:
@@ -222,6 +287,7 @@ class ReceiptReport:
             "unknown_correlation_ids": list(self.unknown),
             "decisions_without_receipt": list(self.without_receipt),
             "records_whose_action_ref_does_not_hold": list(self.unbound_records),
+            "verification": self.verification(),
             **(
                 {
                     "signatures": {
@@ -304,14 +370,18 @@ def verify_receipts(
 
     report = ReceiptReport()
     receipts = list(receipts)
+    report.receipts_read = len(receipts)
     if verifier is not None:
         report.signatures_checked = True
+        report.signature_check = "verifier"
+        report.verifier_runs = len(receipts)
         refused = [str(line.get("correlation_id", "")) for line in receipts if not verifier(line)]
         every = {str(line.get("correlation_id", "")) for line in receipts}
         report.bad_signature = sorted(set(refused))
         report.signed = sorted(every - set(refused))
     elif public_keys:
         report.signatures_checked = True
+        report.signature_check = "keys"
         found: dict[str, set[str]] = {}
         for line in receipts:
             state = attest.receipt_signature(line, public_keys)
@@ -327,6 +397,7 @@ def verify_receipts(
     details: dict[str, Mapping[str, Any]] = {}
     for record in records:
         for detail in _correlated(record):
+            report.correlated += 1
             cid = str(detail["correlation_id"])
             if cid in by_id:
                 report.mismatched.setdefault(cid, []).append("correlation_id on two records")

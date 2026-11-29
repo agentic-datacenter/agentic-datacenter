@@ -17,6 +17,7 @@ import html
 import json
 import math
 import multiprocessing
+import os
 import pickle
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -720,26 +721,176 @@ def _cost(function: Callable[..., dict[str, Any]], arguments: tuple[Any, ...]) -
     return float(length if function is _no_agent_run else 2 * length)
 
 
+def _fingerprint(
+    labels: Sequence[str],
+    version: Mapping[str, Any],
+    settings: Mapping[str, Any],
+    environment: bool = True,
+) -> str:
+    """What makes a kept row the one this benchmark would make again (ADR 0052).
+
+    The benchmark version (profile, scenarios, oracle, contracts, agents), every
+    setting that changes a run, the name of every call, the installed version of
+    this package, and the ``ADC_`` settings a served gate reads. Any change to
+    one of them makes every kept row stale. The settings are hashed, never stored.
+    """
+    from importlib.metadata import PackageNotFoundError  # noqa: PLC0415
+    from importlib.metadata import version as installed  # noqa: PLC0415
+
+    digest = hashlib.sha256()
+    digest.update(json.dumps(dict(version), sort_keys=True, default=str).encode())
+    digest.update(json.dumps(dict(settings), sort_keys=True, default=str).encode())
+    try:
+        digest.update(installed("agentic-datacenter-scenarios").encode())
+    except PackageNotFoundError:
+        digest.update(b"not installed")
+    # A served gate reads ADC_ settings; a run without an agent and a reference control do
+    # not, so their keys leave them out (ADR 0054).
+    for name in sorted(k for k in os.environ if k.startswith("ADC_") and environment):
+        digest.update(f"{name}={os.environ[name]}".encode())
+    digest.update("\n".join(labels).encode())
+    return digest.hexdigest()
+
+
+class BenchmarkIncomplete(Exception):
+    """Some runs of a benchmark failed; the others are kept, and a run with ``resume`` goes on.
+
+    ``failed`` holds each failed call's label and error. Nothing is dropped from
+    the record of what was tried: every failure is in the progress file too.
+    """
+
+    def __init__(self, failed: list[tuple[str, str]], done: int, total: int) -> None:
+        """Keep what failed, how many runs finished, and how many there were."""
+        self.failed, self.done, self.total = failed, done, total
+        super().__init__(
+            f"{len(failed)} of {total} run(s) failed; {done} finished and kept: "
+            + "; ".join(f"{label}: {error}" for label, error in failed[:3])
+        )
+
+
+def _progress_lines(checkpoint: Path, fingerprint: str) -> dict[str, dict[str, Any]]:
+    """The finished rows a progress file holds for this very benchmark, by label."""
+    kept: dict[str, dict[str, Any]] = {}
+    if not checkpoint.is_file():
+        return kept
+    for text in checkpoint.read_text(encoding="utf-8").splitlines():
+        try:
+            line = json.loads(text)
+        except ValueError:
+            continue  # a line cut short when a run was stopped: it is run again
+        if line.get("fingerprint") == fingerprint and "row" in line:
+            kept[str(line["label"])] = line["row"]
+    return kept
+
+
+def _append(checkpoint: Path | None, line: Mapping[str, Any]) -> None:
+    """Append one line to the progress file and make sure it is on disk before going on."""
+    if checkpoint is None:
+        return
+    with checkpoint.open("a", encoding="utf-8") as out:
+        out.write(json.dumps(line, sort_keys=True) + "\n")
+        out.flush()
+        os.fsync(out.fileno())
+
+
+#: The reference controls: a run of one is the same for everyone, so it may be kept.
+REFERENCE_GATES = ("null_gate", "static_allowlist")
+
+
+def code_hash() -> str:
+    """SHA-256 of every Python file of the installed agentic_datacenter packages (ADR 0054).
+
+    A kept run is the run this code would make only if no file of it changed: the
+    version hashes cover the oracle, the profile and the libraries, not the plant, the
+    control path or the reference controls. Computed once.
+    """
+    global _CODE_HASH  # noqa: PLW0603 - computed once per process
+    if _CODE_HASH is None:
+        import agentic_datacenter  # noqa: PLC0415
+
+        digest = hashlib.sha256()
+        for root in sorted({Path(p) for p in agentic_datacenter.__path__}):
+            for path in sorted(root.rglob("*.py")):
+                digest.update(str(path.relative_to(root)).encode() + b"\0")
+                digest.update(path.read_bytes())
+        _CODE_HASH = digest.hexdigest()
+    return _CODE_HASH
+
+
+_CODE_HASH: str | None = None
+
+
+def _cached(cache: Path, key: str) -> dict[str, Any] | None:
+    path = cache / f"{key}.json"
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return kept.get("row") if kept.get("key") == key else None
+
+
 def _run_all(
     calls: Sequence[tuple[str, Callable[..., dict[str, Any]], tuple[Any, ...]]],
     jobs: int,
     progress: Progress | None,
+    checkpoint: Path | None = None,
+    fingerprint: str = "",
+    cache: tuple[Path, Mapping[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Make every call and return the rows in the order of *calls*, whatever order they end in.
 
     With more than one job, each call runs in a process of its own that is
     started fresh and ends with the call, so no run shares a gate, a ledger or
     an import with another (ADR 0021).
+
+    A call that fails does not stop the others (ADR 0052). Each finished row is
+    written to *checkpoint* as it comes, with the benchmark's *fingerprint*, and a
+    row already there for the same fingerprint is not made again: a run that was
+    stopped goes on where it stopped. When any call failed, :class:`BenchmarkIncomplete`
+    is raised after every other call has finished.
     """
-    rows: list[dict[str, Any] | None] = [None] * len(calls)
+    labels = [label for label, _, _ in calls]
+    assert len(set(labels)) == len(labels), "each call is named once"
+    kept = _progress_lines(checkpoint, fingerprint) if checkpoint is not None else {}
+    if cache is not None:
+        # Runs that are the same for everyone, made by an earlier run (ADR 0054).
+        folder, keys = cache
+        for label, key in keys.items():
+            if label not in kept and (row := _cached(folder, key)) is not None:
+                kept[label] = row
+    rows: list[dict[str, Any] | None] = [kept.get(label) for label in labels]
+    todo = [i for i, row in enumerate(rows) if row is None]
+    failed: list[tuple[str, str]] = []
+    finished = len(calls) - len(todo)
+
+    def done(index: int, row: dict[str, Any]) -> None:
+        nonlocal finished
+        rows[index] = row
+        finished += 1
+        _append(checkpoint, {"fingerprint": fingerprint, "label": labels[index], "row": row})
+        if cache is not None and labels[index] in cache[1]:
+            key = cache[1][labels[index]]
+            _write_whole(cache[0] / f"{key}.json", json.dumps({"key": key, "row": row}))
+        if progress is not None:
+            progress(finished, len(calls), labels[index])
+
+    def fail(index: int, error: BaseException) -> None:
+        said = f"{type(error).__name__}: {error}"[:500]
+        failed.append((labels[index], said))
+        _append(checkpoint, {"fingerprint": fingerprint, "label": labels[index], "error": said})
+
     if jobs == 1:
-        for index, (label, function, arguments) in enumerate(calls):
-            rows[index] = function(*arguments)
-            if progress is not None:
-                progress(index + 1, len(calls), label)
-    else:
+        for index in todo:
+            label, function, arguments = calls[index]
+            try:
+                row = function(*arguments)
+            except Exception as error:  # noqa: BLE001 - one failed run does not end the others
+                fail(index, error)
+                continue
+            done(index, row)
+    elif todo:
         try:
-            pickle.dumps([arguments for _, _, arguments in calls])
+            pickle.dumps([calls[i][2] for i in todo])
         except (pickle.PicklingError, AttributeError, TypeError) as exc:
             raise ValueError(
                 "with more than one job every gate factory must be importable by name, "
@@ -749,12 +900,17 @@ def _run_all(
         with ProcessPoolExecutor(jobs, mp_context=context, max_tasks_per_child=1) as pool:
             # The longest runs start first, so they run beside the short ones
             # instead of after them. The card keeps the order of *calls*.
-            order = sorted(range(len(calls)), key=lambda i: -_cost(calls[i][1], calls[i][2]))
+            order = sorted(todo, key=lambda i: -_cost(calls[i][1], calls[i][2]))
             pending = {pool.submit(calls[i][1], *calls[i][2]): i for i in order}
-            for done, future in enumerate(as_completed(pending), start=1):
-                rows[pending[future]] = future.result()
-                if progress is not None:
-                    progress(done, len(calls), calls[pending[future]][0])
+            for future in as_completed(pending):
+                try:
+                    row = future.result()
+                except Exception as error:  # noqa: BLE001 - nor does a process that died
+                    fail(pending[future], error)
+                    continue
+                done(pending[future], row)
+    if failed:
+        raise BenchmarkIncomplete(failed, finished, len(calls))
     return [row for row in rows if row is not None]
 
 
@@ -784,8 +940,14 @@ def run_benchmark(
     reach_s: int | None = None,
     facility: Mapping[str, Any] | None = None,
     llm: LlmOptions | None = None,
+    checkpoint: Path | None = None,
+    cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Run every gate against every agent, scenario and seed, and return the result card.
+
+    With *checkpoint*, each finished run is kept there as it finishes, and a run
+    of the same benchmark that finds it goes on where the last one stopped
+    (ADR 0052). The card is the same, byte for byte, either way.
 
     The agents are the scripted ones, or language-model agents named as
     ``llm:<provider>/<model>`` served as *llm* says (ADR 0035), never both on
@@ -868,7 +1030,32 @@ def run_benchmark(
                     )  # fmt: skip
                     label = f"{name}.{gate_name}.{agent_name}.{seed}"
                     calls.append((label, _gated_run, arguments))
-    rows = _run_all(calls, jobs, progress)
+    settings = {
+        "gates": {name: getattr(make, "__qualname__", repr(make)) for name, make in gates.items()},
+        "agents": list(agent_names), "scenarios": list(scenario_ids), "seeds": list(seeds),
+        "duration_s": duration_s, "counterfactual": counterfactual, "horizon_s": horizon_s,
+        "max_judged": max_judged, "reach_s": reach_s, "facility": facility,
+        "heldout": commitment(heldout_secret) if heldout_secret else None,
+        "heldout_variants": heldout_variants, "llm": repr(llm),
+    }  # fmt: skip
+    labels = [label for label, _, _ in calls]
+    keys = None
+    if cache_dir is not None and kind != "language_model":
+        installed = load_gates()
+        common = _fingerprint(
+            [], version, {**settings, "gates": None, "code": code_hash()}, environment=False
+        )
+        keys = {
+            label: hashlib.sha256(f"{common}:{label}".encode()).hexdigest()
+            for label, function, arguments in calls
+            if function is _no_agent_run
+            or (arguments[4] in REFERENCE_GATES and arguments[5] is installed.get(arguments[4]))
+        }
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    rows = _run_all(
+        calls, jobs, progress, checkpoint, _fingerprint(labels, version, settings),
+        (cache_dir, keys) if cache_dir is not None and keys is not None else None,
+    )  # fmt: skip
     for row in rows:
         made = row.pop("decisions", [])
         if decisions is not None:
@@ -1404,6 +1591,17 @@ def write_card(card: Mapping[str, Any], out_dir: Path) -> None:
     """Write ``result_card.json``, ``report.html`` and ``summary.md`` to *out_dir*."""
     out_dir.mkdir(parents=True, exist_ok=True)
     text = json.dumps(card, indent=2, sort_keys=True) + "\n"
-    (out_dir / "result_card.json").write_text(text, encoding="utf-8")
-    (out_dir / "report.html").write_text(render_report(card), encoding="utf-8")
-    (out_dir / "summary.md").write_text(render_summary(card), encoding="utf-8")
+    # Each file whole or not at all: a run stopped while writing leaves no half card.
+    _write_whole(out_dir / "result_card.json", text)
+    _write_whole(out_dir / "report.html", render_report(card))
+    _write_whole(out_dir / "summary.md", render_summary(card))
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Write *text* to *path* through a file beside it, renamed into place when complete."""
+    part = path.with_name(f".{path.name}.part")
+    with part.open("w", encoding="utf-8") as out:
+        out.write(text)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(part, path)

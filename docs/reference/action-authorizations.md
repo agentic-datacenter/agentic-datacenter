@@ -12,6 +12,16 @@ uv run python examples/action-verifier/verify.py docs/reference/action-authoriza
 
 `AD-23` and `OP-21` are the scenarios that test it. A system that authorizes exact actions can find how its parts meet the benchmark in [Which way in](../guides/which-way-in.md#if-your-system-authorizes-exact-actions-and-proves-them).
 
+## Implementations of the rule
+
+Passing the vectors says an implementation follows the rule, and nothing about the rest of the system.
+
+| Implementation | Version | Who ran the vectors | Result |
+| --- | --- | --- | --- |
+| Python, `examples/action-verifier/verify.py` (this project's reference) | `main` | every pull request, in CI | 14/14 |
+| JavaScript, `actionNotSigned()` in `examples/command-gate-node/adapter.mjs` | `main` | through `AD-23` and `OP-21`, in CI | every step as the control path |
+| [NTI](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) `integrations/agentic-datacenter/authorizations.py`, by its maintainer | `3559406` | NTI's maintainer, and this project's maintainers again on 2026-11-29 with NTI's own `authorizations_vectors.py`, vectors at `19392c3` | 14/14 |
+
 ## When a site requires one
 
 A scenario names the contracts whose every step needs a signed authorization, and who may sign (`exact_actions`). For a step of any other contract nothing on this page applies, and the request carries nothing of it.

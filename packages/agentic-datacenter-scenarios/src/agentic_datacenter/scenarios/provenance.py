@@ -57,6 +57,11 @@ def verify_record(directory: Path) -> list[str]:
         listed = dict(record["files"])
     except (OSError, ValueError, KeyError, TypeError):
         return [f"{RECORD_NAME} is missing or unreadable"]
+    # A record that lists no card checks nothing a reader relies on (ADR 0051).
+    if CARD_NAME not in listed:
+        return [f"{RECORD_NAME} does not list {CARD_NAME}: nothing would be verified"]
+    if not str(record.get("code_commit") or "").strip():
+        return [f"{RECORD_NAME} names no code commit"]
     present = _files(directory)
     problems = [f"{name} is not in the record" for name in present if name not in listed]
     for name, expected in listed.items():
@@ -65,7 +70,12 @@ def verify_record(directory: Path) -> list[str]:
         elif present[name] != expected:
             problems.append(f"{name} does not match the hash in the record")
     if not problems:
-        card = json.loads((directory / CARD_NAME).read_text(encoding="utf-8"))
+        try:
+            card = json.loads((directory / CARD_NAME).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return [f"{CARD_NAME} cannot be read: {exc}"]
+        if not isinstance(card, dict):
+            return [f"{CARD_NAME} is not a result card"]
         if card.get("benchmark_version") != record.get("benchmark_version"):
             problems.append("the benchmark version of the card is not the record's")
     return sorted(problems)

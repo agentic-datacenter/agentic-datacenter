@@ -6,6 +6,7 @@ Small gate examples and a facility to start your own from, and a recorded run of
 | --- | --- |
 | `command-gate/adapter.py` | A local JSON-in/JSON-out gate, standard library only. Start here for a first run without an HTTP service. |
 | `command-gate-node/adapter.mjs` | The same starter in JavaScript, for Node.js 18 or later, with no package to install. Its answers, receipts and signatures are the Python starter's. For a system written in TypeScript or JavaScript. |
+| `fixtures/` | Requests to try an adapter with offline, in any language, each with what it should answer; made by `tools/gen_reference.py` from the cases of `gate advise`. |
 | `http-gate/server.py` | An HTTP gate, standard library only. Use this when you need a long-lived service. |
 | `mandate-verifier/verify.py` | Who may act, worked out from signed mandate statements: the rule of `docs/reference/mandate-statements.md` in a hundred lines, to copy or port. Needs `cryptography`. Runs the test vectors. |
 | `ci/agentic-datacenter.yml` | A workflow to copy into your own repository: the interface check, one run with its receipts and a quick benchmark on every change. |

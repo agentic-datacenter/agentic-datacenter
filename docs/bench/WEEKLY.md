@@ -92,3 +92,14 @@ A kind lasts at most two simulated hours. One that needs a day belongs in a seas
 ## What keeps it running
 
 Nothing needs a person. A workflow in this repository draws each week's scenarios on Monday, runs them with no control and with the limits-only control, and fails if the week as drawn tests nothing: a scenario whose own two work orders do not have the standing its kind intends, one with no sound step, or one that should have a step without a mandate and has none. The files and the report of each week are kept with that run. A nightly job plays ten made-up draws the same way.
+
+## The record of each week
+
+Every week is run with no control and with the limits-only control, and kept for good in the `weekly-registry` branch of this repository: one file per week in `runs/`, never overwritten, and every beacon round read in `randomness.json` (ADR 0053). A week is run from its own Monday's round even when it is run late, so a week the scheduler missed is drawn exactly as it was. The page of [the weeks drawn so far](weekly-drawn.md) shows each week's status, and `MISSING` for one not run yet.
+
+```sh
+git fetch origin weekly-registry && git worktree add registry FETCH_HEAD
+uv run python tools/weekly_registry.py status --registry registry
+uv run python tools/weekly_registry.py verify --registry registry --refetch   # ask the relays again
+```
+

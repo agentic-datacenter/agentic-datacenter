@@ -51,7 +51,16 @@ jobs:
           fetch-depth: 0
       - run: uv sync --frozen
       - name: Scan every file and message of every commit (ADC-PRV-002)
-        run: uv run python tools/forbidden_terms.py scan-history
+        # Without the owner's key there is nothing to scan with. That is said, loudly, and
+        # is not a failure that would hide every other job's: the scan is SKIPPED, and
+        # ADC-PRV-002 stays unverified until the key is set (ADR 0052).
+        run: |
+          if [ -z "$ADC_TERMS_KEY" ]; then
+            echo "::warning title=forbidden-terms SKIPPED::ADC_TERMS_KEY is not set; the history was not scanned and ADC-PRV-002 is unverified"
+            echo "### forbidden-terms: SKIPPED (ADC_TERMS_KEY is not set; ADC-PRV-002 unverified)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          uv run python tools/forbidden_terms.py scan-history
         env:
           ADC_TERMS_KEY: ${{ secrets.ADC_TERMS_KEY }}
   performance:

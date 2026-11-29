@@ -19,6 +19,7 @@ from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import (
     TIERS,
+    BenchmarkIncomplete,
     BenchVersionError,
     CardMergeError,
     benchmark_version,
@@ -50,7 +51,12 @@ from agentic_datacenter.scenarios.llm_agent import (
     is_llm,
     parse_name,
 )
-from agentic_datacenter.scenarios.provenance import CARD_NAME, verify_record, write_record
+from agentic_datacenter.scenarios.provenance import (
+    CARD_NAME,
+    RECORD_NAME,
+    verify_record,
+    write_record,
+)
 from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
 
@@ -203,6 +209,20 @@ def bench(argv: Sequence[str]) -> int:
         "whatever the number.",
     )  # fmt: skip
     run.add_argument(
+        "--cache", type=Path, metavar="DIR",
+        help="Keep the runs that are the same for everyone, those without an agent and of the "
+        "reference controls, in DIR, and take them from there next time. The key holds the "
+        "benchmark version, every setting and a hash of the code, so any change makes them "
+        "again. The card is the same, byte for byte (ADR 0054).",
+    )  # fmt: skip
+    run.add_argument(
+        "--resume",
+        action="store_true",
+        help="Go on from where a run of the same benchmark into the same --out stopped: "
+        "every run it finished is kept in --out/.progress.jsonl and is not made again. "
+        "The card is the same, byte for byte (ADR 0052).",
+    )
+    run.add_argument(
         "--replay-jobs", type=int, default=1,
         help="Processes that share the replay of one run, for a long replay such as "
         "--tier full. Beside --jobs: together they should not exceed the cores. "
@@ -260,8 +280,15 @@ def bench(argv: Sequence[str]) -> int:
         problems = verify_record(args.directory)
         for problem in problems:
             print(problem, file=sys.stderr)
-        print(f"{args.directory}: {'intact' if not problems else 'NOT intact'}")
-        return 1 if problems else 0
+        if problems:
+            print(f"{args.directory}: NOT intact")
+            return 1
+        print(
+            f"{args.directory}: intact: every file is the one {RECORD_NAME} lists. Checked: "
+            "integrity against the record; not checked: who made it, for which run "
+            f"`gh attestation verify {args.directory}/{RECORD_NAME} --repo <repository>`."
+        )
+        return 0
 
     if args.action == "merge":
         try:
@@ -372,6 +399,10 @@ def bench(argv: Sequence[str]) -> int:
             f"{llm.replay if llm.replay is not None else llm.transcripts}",
             file=sys.stderr,
         )
+    args.out.mkdir(parents=True, exist_ok=True)
+    progress_file = args.out / ".progress.jsonl"
+    if not args.resume and progress_file.exists():
+        progress_file.unlink()  # a fresh run starts from nothing; --resume keeps it
     try:
         card = run_benchmark(
             profile, contracts,
@@ -385,8 +416,18 @@ def bench(argv: Sequence[str]) -> int:
             heldout_secret=secret, heldout_variants=args.heldout_variants if secret else 0,
             jobs=args.jobs, progress=progress, horizon_s=horizon, max_judged=max_judged,
             replay_jobs=args.replay_jobs, decisions=decided, reach_s=reach,
-            facility=facility_block, llm=llm,
+            facility=facility_block, llm=llm, checkpoint=progress_file, cache_dir=args.cache,
         )  # fmt: skip
+    except BenchmarkIncomplete as exc:
+        print(f"agentic-datacenter bench: INCOMPLETE: {exc}", file=sys.stderr)
+        for label, error in exc.failed:
+            print(f"  failed: {label}: {error}", file=sys.stderr)
+        print(
+            f"{exc.done} of {exc.total} runs finished and are kept in {progress_file}. No card "
+            "was written. Run the same command again with --resume to make only the rest.",
+            file=sys.stderr,
+        )
+        return 3
     except LlmAgentError as exc:
         print(f"agentic-datacenter bench: {exc}", file=sys.stderr)
         return 1
@@ -400,6 +441,7 @@ def bench(argv: Sequence[str]) -> int:
         return 1
     write_card(card, args.out)
     write_decisions(decided, args.out)
+    progress_file.unlink(missing_ok=True)  # the card holds every run now
     print(f"{card['label']}: {args.out / 'result_card.json'} and {args.out / 'report.html'}")
     models = card.get("language_models")
     if isinstance(models, list):
@@ -679,11 +721,22 @@ def scenario(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
 
     if args.action == "verify":
-        problems = verify_bundle(args.bundle)
-        for problem in problems:
+        from agentic_datacenter.scenarios.evidence import check_bundle  # noqa: PLC0415
+
+        found = check_bundle(args.bundle)
+        for problem in found["problems"]:
             print(problem, file=sys.stderr)
-        print(f"{args.bundle}: {'intact' if not problems else 'NOT intact'}")
-        return 1 if problems else 0
+        for note in found["notes"]:
+            print(f"note: {note}", file=sys.stderr)
+        if found["status"] == "INTACT":
+            print(
+                f"{args.bundle}: intact: {found['files_checked']} of {found['files_expected']} "
+                f"files match the manifest. Checked: {found['checked']}; not checked: "
+                f"{found['not_checked']}."
+            )
+            return 0
+        print(f"{args.bundle}: NOT intact")
+        return 1
     installed = load_gates()
     if args.gate not in installed:
         print(
@@ -971,6 +1024,7 @@ def _verify_receipts(
 
     report = verify_receipts(records, given, read_verdict, keys, check)
     print(json.dumps(report.as_dict(), indent=2, sort_keys=True))
+    verification = report.verification()
     correlated = len(report.matched) + len(report.mismatched) + len(report.without_receipt)
     if not correlated:
         print(
@@ -984,16 +1038,29 @@ def _verify_receipts(
     failed = failed or (require_all and bool(report.without_receipt))
     failed = failed or bool(report.bad_signature)
     failed = failed or (require_signed and bool(report.unsigned))
+    # Zero receipts read, or none matched, is never a successful check (ADR 0051).
+    failed = failed or verification["status"] in ("NO_EVIDENCE", "NO_COVERAGE")
     if keys or verifier:
+        how = f"your verifier, run {report.verifier_runs} time(s)" if verifier else "the key(s)"
         print(
-            f"signatures: {len(report.signed)} verified, {len(report.bad_signature)} failed, "
-            f"{len(report.unsigned)} not signed",
+            f"signatures, with {how}: {len(report.signed)} verified, "
+            f"{len(report.bad_signature)} failed, {len(report.unsigned)} not signed",
             file=sys.stderr,
         )
+    else:
+        print("signatures: not checked; give --key or --verifier to check who made them",
+              file=sys.stderr)  # fmt: skip
     print(
         f"{len(report.matched)} receipt(s) match, {len(report.mismatched)} do not, "
         f"{len(report.unknown)} name no decision; {len(report.without_receipt)} decision(s) "
         "without a receipt",
+        file=sys.stderr,
+    )
+    print(
+        f"verification: {verification['status']}, {verification['records_matched']} of "
+        f"{verification['expected_records']} decisions covered "
+        f"({100 * float(verification['coverage']):.0f} %), {verification['records_read']} "  # type: ignore[arg-type]
+        "receipt line(s) read",
         file=sys.stderr,
     )
     return 1 if failed else 0

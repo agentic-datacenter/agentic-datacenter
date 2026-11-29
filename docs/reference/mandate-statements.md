@@ -155,6 +155,16 @@ The rest needs no translation. A delegation that lists more than its grant gives
 
 The unresolved query is the one at 150 ms in `passed on before anything was held`, which the vectors mark as not established. The six differences under `holdings` are where the two models part by design. What the comparison covers, in its author's words: `holds` only, not `established` or `kind`; the signatures of the original statements were not verified; and some choices are the replay script's and not the SDK's, listed in its README. It is a comparison of the rule's answers on its vectors, not a run of a gate in the benchmark.
 
+## Implementations of the rule
+
+Implementations of their own, written from this page and its vectors, that pass every vector. A system is listed here on the same terms as on the [page of enrolled systems](../bench/participants.md): it enrolled itself and asked to be named. Passing the vectors says the implementation follows the rule; it says nothing about the rest of the system, and is not a certification.
+
+| Implementation | Version | Vectors | Who ran them | Result |
+| --- | --- | --- | --- | --- |
+| Python, `examples/mandate-verifier/verify.py` (this project's reference) | `main` | both files | every pull request, in CI | 45/45, 30/30 |
+| JavaScript, `examples/command-gate-node/mandates.mjs` (this project's port) | `main` | both files | every pull request, in CI | 45/45, 30/30 |
+| [NTI](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) `integrations/agentic-datacenter/mandates.py`, by its maintainer | `3559406` | both files at `19392c3` | NTI's maintainer, and this project's maintainers again on 2026-11-29 with NTI's own `mandates_vectors.py` | 45/45, 30/30 |
+
 ## What a run is judged by
 
 The register, as before. The premise `authority(<principal>, <contract>)` is established from it, kept on the record of every proposal, and never read from a statement. The register's changes are issued as statements, so a gate that follows the rule arrives at the premise every time. A forged statement is put before the gate and never into the register.

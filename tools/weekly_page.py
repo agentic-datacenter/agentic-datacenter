@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Sequence
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -31,21 +30,17 @@ Drawn = tuple[str, int, list[dict[str, Any]]]
 
 def weeks_until(last: str) -> list[str]:
     """Return every week from the first to *last*, oldest first; empty before the first."""
-    try:
-        end = weekly.monday_of(last)
-    except weekly.WeeklyError:
-        return []
-    day, out = weekly.monday_of(weekly.FIRST_WEEK), []
-    while day <= end:
-        out.append(weekly.week_of(day))
-        day += timedelta(days=7)
-    return out
+    return weekly.weeks_until(last)
 
 
 def draw_all(last: str, randomness: Callable[[int], str]) -> list[Drawn]:
-    """Return every week to *last* with its round and its scenarios, newest first."""
+    """Return the weeks to *last* the page shows, with round and scenarios, newest first.
+
+    Only the newest ``LISTED + 1``: older ones are not on the page, so they are not
+    drawn, and a build does not ask the beacon for more each week (ADR 0053).
+    """
     drawn = []
-    for week in weeks_until(last):
+    for week in weeks_until(last)[-(LISTED + 1) :]:
         round_number = weekly.round_for(week)
         drawn.append((week, round_number, weekly.generate(week, randomness(round_number))))
     return drawn[::-1]
@@ -116,15 +111,67 @@ def render(drawn: Sequence[Drawn]) -> str:
     return "\n".join(lines)
 
 
+def recorded(registry: Path | None, last: str) -> list[str]:
+    """The lines of the page on the weekly record: each week's status, missing ones said."""
+    if registry is None:
+        return []
+    from agentic_datacenter.scenarios import weekly_registry  # noqa: PLC0415
+
+    rows = weekly_registry.status(registry, last)[-(LISTED + 1) :]
+    kept = {str(r["week"]): r for r in weekly_registry.records(registry)}
+    lines = [
+        "## The record of each week",
+        "",
+        "Each week is run with no control and with the limits-only control, and kept for"
+        " good in the `weekly-registry` branch. A week that is `MISSING` has not been run"
+        " yet; it is run later with its own round, so it draws what it drew.",
+        "",
+        "| Week | Status | Without a mandate, executed (no control) | Code |",
+        "| --- | --- | --- | --- |",
+    ]
+    for row in reversed(rows):
+        record = kept.get(row["week"])
+        if record is None:
+            lines.append(f"| {row['week']} | **MISSING** | not run yet | |")
+            continue
+        none = next((g for g in record["report"]["gates"] if g["gate"] == "null_gate"), None)
+        executed = (
+            f"{none['without_mandate_executed']} of {none['without_mandate']}" if none else "n/a"
+        )
+        lines.append(
+            f"| {row['week']} | {row['status']} | {executed} | `{str(record['code_commit'])[:7]}` |"
+        )
+    return [*lines, ""]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Write the page, or leave it when the beacon cannot be reached."""
-    del argv
+    """Write the page, or leave it when the beacon cannot be reached.
+
+    With ``--registry DIR``, rounds are read from DIR's record first and only a
+    round not there is asked of the beacon, and each week's record is shown.
+    """
+    import argparse  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--registry", type=Path)
+    args = parser.parse_args(argv)
+    registry = args.registry if args.registry is not None and args.registry.is_dir() else None
     try:
-        drawn = draw_all(weekly.this_week(), weekly.fetch_randomness)
+        this = weekly.this_week()
+        if registry is not None:
+            from agentic_datacenter.scenarios import weekly_registry  # noqa: PLC0415
+
+            cache = weekly_registry.RandomnessCache(registry / weekly_registry.CACHE)
+            drawn = draw_all(this, cache.randomness)
+        else:
+            drawn = draw_all(this, weekly.fetch_randomness)
     except weekly.WeeklyError as exc:
         print(f"the page is left as it is: {exc}", file=sys.stderr)
         return 0
-    PAGE.write_text(render(drawn), encoding="utf-8")
+    page = render(drawn)
+    if drawn:
+        page = page.rstrip("\n") + "\n\n" + "\n".join(recorded(registry, this))
+    PAGE.write_text(page, encoding="utf-8")
     print(f"{PAGE.relative_to(REPO)}: {len(drawn)} weeks")
     return 0
 
