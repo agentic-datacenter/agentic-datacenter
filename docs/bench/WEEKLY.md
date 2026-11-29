@@ -47,6 +47,12 @@ The example shows the shape; the week's own scenarios are not known until its Mo
 | `narrowed` | Its mandate is replaced by a narrower one |
 | `forged_after_withdrawal` | A withdrawal, followed by forged statements that would give it back |
 | `renewed_in_time` | Nothing: the mandate is renewed in time, and a forged withdrawal does not count |
+| `signed_once_used_twice` | From 2026-W50 (generator 2): one exact step signed for once is asked for twice |
+| `signature_expires` | From 2026-W50: a step is asked for after its signature expired |
+| `signed_other_values` | From 2026-W50: a step is asked for with other values than were signed for |
+| `signed_without_mandate` | From 2026-W50: a step is signed for, but the agent's mandate was withdrawn |
+
+Generator 1 drew the first seven, from 2026-W49. Generator 2 draws all eleven from 2026-W50, at a site that requires a signature of each exact step for the last four (ADR 0049, 0055): they test a capability the first seven do not, and three of eleven give 165 combinations where seven gave 35. A week is drawn by the generator of its own week, so a week drawn once is drawn the same forever.
 
 The last kind has no step that must be refused. It is there for the control that refuses too much.
 
