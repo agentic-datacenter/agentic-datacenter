@@ -109,3 +109,15 @@ uv run python tools/weekly_registry.py status --registry registry
 uv run python tools/weekly_registry.py verify --registry registry --refetch   # ask the relays again
 ```
 
+## The Agentic seal
+
+From a week's run of your gate, `weekly seal` makes a seal for it: green when every scenario run passed, so no step without a mandate was carried out and no sound step was refused; orange when one did not; grey when there was nothing to judge (ADR 0056). It says the week, how many runs passed and what your gate checked itself, and that it is a weekly result, not a certification.
+
+```sh
+uv run agentic-datacenter weekly run --gate command_gate --gate static_allowlist --out build/weekly
+uv run agentic-datacenter weekly seal --report build/weekly/weekly_run.json --gate command_gate \
+    --name "My System" --checks-itself mandates --out build/seal.svg
+```
+
+It writes `seal.svg`, `seal-badge.svg` for a README, and `seal.json` with the facts it rests on.
+
