@@ -1,0 +1,43 @@
+# Registering is all it takes: an entry is made from a registration issue by itself.
+# On each change of a registration, and daily to catch up, tools/enroll.py proposes as a
+# pull request the entry of a system that asked to be listed by name, and the removal of
+# one whose registration was closed or unticked. A maintainer merges it; nothing is
+# written to main here. The issue's text is read as data and never run.
+name: enroll
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled]
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: enroll
+  cancel-in-progress: false
+jobs:
+  enroll:
+    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'gate-registration')
+    runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+    timeout-minutes: 10
+    # To push a branch of its own and open its pull request, to start the required checks
+    # on it, and to tell the registration once. Never to write to main.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: uv sync --frozen
+      - name: Propose the entries the registrations ask for
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          if [ -n "$ISSUE" ]; then uv run python tools/enroll.py sync --issue "$ISSUE"
+          else uv run python tools/enroll.py sync; fi

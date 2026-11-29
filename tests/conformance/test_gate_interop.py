@@ -384,13 +384,24 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
         and set(short) <= set(library_ids())
         and "schedule" in job["env"]["ADC_SCOPE"]
     )
-    assert any('"$ADC_SCOPE" = "full"' in c for c in commands)
+    assert any('"$ADC_SCOPE" = "short"' in c for c in commands)
     # The interface check writes receipts too; the file is emptied before the run they
     # are checked against, or its decisions would be reported as naming none of the run's.
     run_at = next(i for i, c in enumerate(commands) if "scenario run" in c)
     assert commands[run_at - 1].startswith(': > "$ADC_RECEIPTS_FILE"')
     # As given it runs the starter, so a copy is green before anything is changed.
-    assert "adc/examples/command-gate/adapter.py" in flow["env"]["ADC_GATE_COMMAND"]
+    assert "adc/examples/command-gate/adapter.py" in flow["env"]["ADC_GATE"]
+    # One thing to set: the gate. How it is reached is worked out from it, and every
+    # other setting is optional with a default that works.
+    yours = [k for k in flow["env"] if k != "ADC_GATE"]
+    assert all(
+        str(flow["env"][k]) in ("", "1") or "workspace" in str(flow["env"][k]) for k in yours
+    )
+    reached = next(s for s in steps if s.get("name", "").startswith("How your gate is reached"))
+    assert "http_gate" in reached["run"] and "command_gate" in reached["run"]
+    # A month's result is the standard benchmark on the stable track, by itself.
+    assert any("tier=standard" in c for c in commands)
+    assert "17 2 1 * *" in text and "result" in flow[True]["workflow_dispatch"]["inputs"]
     assert (REPO / "examples/command-gate/adapter.py").is_file()
 
 

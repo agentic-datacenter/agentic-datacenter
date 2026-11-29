@@ -2,7 +2,7 @@
 #
 # Test your governance gate against Agentic-Datacenter on every change, and every
 # week against its newest scenarios. Copy this file into .github/workflows/ of
-# your own repository and change the lines marked "yours". It works for a gate in any
+# your own repository and set ADC_GATE below: that is all. It works for a gate in any
 # language: a command per decision, a service, or a Python package.
 #
 # It runs two tracks:
@@ -13,6 +13,10 @@
 #
 # On a pull request and on a push it runs four scenarios, which takes minutes.
 # Every Monday, and when you start it by hand, it runs the whole quick benchmark.
+# On the first of each month, or when you start it by hand with "result", the stable
+# track runs the standard benchmark: a result to report. If your system is enrolled,
+# Agentic-Datacenter reads that result from this run's attested files and adds it to
+# your entry itself, after checking it again (docs/bench/participants/README.md).
 #
 # It needs no key and no account, sends nothing anywhere, and puts nothing of
 # Agentic-Datacenter into your repository: it checks it out beside yours.
@@ -34,39 +38,43 @@ on:
     branches: [main]
   schedule:
     - cron: "17 4 * * 1" # Mondays: the newest scenarios on Agentic-Datacenter's main
+    - cron: "17 2 1 * *" # the first of each month: a result to report, on the stable track
   workflow_dispatch:
+    inputs:
+      result:
+        description: "Run the standard benchmark on the stable track: a result to report"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
-  # The stable track runs the frozen version of the season that is open, looked up at
-  # each run from docs/bench/seasons.json, so this file needs no change when a season
-  # turns. Figures made on a tag can be made again by anyone.
-  # yours: how your gate is connected: command_gate (a command per decision), http_gate (a
-  # service you start in ADC_GATE_BUILD, at ADC_GATE_URL), or the entry-point name of your
-  # Python package gate.
-  ADC_BINDING: command_gate
-  # yours: how your gate is run, for command_gate, such as
-  # node ${{ github.workspace }}/gate/adapter.mjs or ${{ github.workspace }}/gate/target/release/my-gate.
-  # As given it runs the MIT starter, so the workflow is green before you change anything.
-  ADC_GATE_COMMAND: python ${{ github.workspace }}/adc/examples/command-gate/adapter.py
-  # yours: a command to install or build your gate, run in your checkout (gate/) before
-  # the checks, such as "npm ci", "cargo build --release", or, for a Python package gate,
-  # "uv pip install --python ../adc/.venv ." Empty: nothing to build.
+  # yours: your gate, the one thing to set. Either the command run once per decision,
+  # such as node ${{ github.workspace }}/gate/adapter.mjs or
+  # ${{ github.workspace }}/gate/target/release/my-gate, or the URL of a service you start
+  # in ADC_GATE_BUILD, such as http://127.0.0.1:8080. As given it runs the MIT starter, so
+  # the workflow is green before you change anything.
+  ADC_GATE: python ${{ github.workspace }}/adc/examples/command-gate/adapter.py
+  # Optional, every line below. Leave them as they are unless you need one.
+  # A command to install or build your gate, run in your checkout (gate/) first, such as
+  # "npm ci", "pip install -r requirements.txt" or "cargo build --release".
   ADC_GATE_BUILD: ""
-  # yours: what your gate works out itself instead of reading our answer: mandates (from
-  # signed statements), actions (signed exact steps only), or empty. It is used for every
-  # run, so your figures are those of what you check (ADR 0039, 0050).
+  # What your gate works out itself instead of reading our answer: mandates (from signed
+  # statements), actions (signed exact steps only), or empty (ADR 0039, 0050).
   ADC_CHECKS_ITSELF: ""
-  ADC_GATE_NAME: my_gate # yours: the name on the card
-  ADC_GATE_CONTEXT: "1" # yours: 1 to be sent a read-only sample of the plant
-  ADC_RECEIPTS_FILE: ${{ github.workspace }}/receipts.jsonl # yours: where you write receipts, if you do
+  # The name on your results. Empty: your repository's name.
+  ADC_NAME: ""
+  ADC_GATE_CONTEXT: "1" # 1 to be sent a read-only sample of the plant
+  ADC_RECEIPTS_FILE: ${{ github.workspace }}/receipts.jsonl # where you write receipts, if you do
+  # Only for a Python package gate: its entry-point name, used instead of ADC_GATE.
+  ADC_PACKAGE_GATE: ""
 
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # A result to report runs the standard benchmark, which takes hours on a hosted runner.
+    timeout-minutes: ${{ (inputs.result || github.event.schedule == '17 2 1 * *') && 350 || 90 }}
     # Only for the attestation of your own record, in your own repository (ADR 0050):
     # it signs which commit and which job made the files. Nothing else is written.
     permissions:
@@ -82,7 +90,8 @@ jobs:
     env:
       ADC_TRACK: ${{ matrix.track }}
       # short: four scenarios on every change. full: every scenario, weekly and on request.
-      ADC_SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'short' }}
+      # result: the standard benchmark on the stable track, monthly and on request.
+      ADC_SCOPE: ${{ ((inputs.result || github.event.schedule == '17 2 1 * *') && matrix.track == 'stable') && 'result' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'short') }}
       # yours: the scenarios of the short run. One of plant operation, three of who may act.
       ADC_SHORT: --scenario OP-03 --scenario AD-11 --scenario AD-17 --scenario AD-18
     steps:
@@ -105,6 +114,25 @@ jobs:
       - name: Install Agentic-Datacenter
         working-directory: adc
         run: uv sync
+      - name: How your gate is reached, worked out from ADC_GATE
+        env:
+          REPOSITORY: ${{ github.event.repository.name }}
+        run: |
+          if [ -n "$ADC_PACKAGE_GATE" ]; then
+            echo "ADC_BINDING=$ADC_PACKAGE_GATE" >> "$GITHUB_ENV"
+          else
+            case "$ADC_GATE" in
+              http://*|https://*) echo "ADC_BINDING=http_gate" >> "$GITHUB_ENV"
+                                  echo "ADC_GATE_URL=$ADC_GATE" >> "$GITHUB_ENV" ;;
+              *) echo "ADC_BINDING=command_gate" >> "$GITHUB_ENV"
+                 echo "ADC_GATE_COMMAND=$ADC_GATE" >> "$GITHUB_ENV" ;;
+            esac
+          fi
+          name="$ADC_NAME"
+          if [ -z "$name" ]; then
+            name=$(printf '%s' "$REPOSITORY" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '_')
+          fi
+          echo "ADC_GATE_NAME=$name" >> "$GITHUB_ENV"
       - name: What the gate checks itself, for every run below
         run: |
           case "$ADC_CHECKS_ITSELF" in
@@ -117,9 +145,15 @@ jobs:
         if: env.ADC_GATE_BUILD != ''
         working-directory: gate
         run: sh -c "$ADC_GATE_BUILD"
-      - name: Interface check
+      - name: Does your gate answer? The interface check
+        # If it does not, this says why in its own words, such as a missing package.
         working-directory: adc
-        run: uv run agentic-datacenter gate check "$ADC_BINDING"
+        run: |
+          uv run agentic-datacenter gate check "$ADC_BINDING" | tee check.out
+          if grep -q FAILED check.out; then
+            echo "::error title=Your gate did not pass the interface check::$(grep FAILED check.out | head -1)"
+            exit 1
+          fi
       - name: What to change, where systems most often go wrong
         if: matrix.track == 'canary'
         working-directory: adc
@@ -146,8 +180,10 @@ jobs:
       - name: Quick benchmark beside the built-in gates
         working-directory: adc
         run: |
-          if [ "$ADC_SCOPE" = "full" ]; then which=""; else which="$ADC_SHORT"; fi
-          uv run agentic-datacenter bench run --tier quick --jobs 4 $which --gate "$ADC_BINDING" \
+          tier=quick
+          if [ "$ADC_SCOPE" = "short" ]; then which="$ADC_SHORT"; else which=""; fi
+          if [ "$ADC_SCOPE" = "result" ]; then tier=standard; fi
+          uv run agentic-datacenter bench run --tier "$tier" --jobs 4 $which --gate "$ADC_BINDING" \
             --gate static_allowlist --gate null_gate --cache ../adc-cache --out ../result/bench
       - name: Status of each gate, first in the job summary
         if: always()

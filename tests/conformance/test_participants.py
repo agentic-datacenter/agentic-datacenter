@@ -147,8 +147,8 @@ def test_every_system_says_what_it_brings_and_uses_and_the_page_shows_it(tmp_pat
     entry = _entry()
     assert participants._problems(entry, "their-gate", tmp_path) == []
     for changes, problem in (
-        ({"provides": []}, "provides must list"),
-        ({"provides": ["opinions"]}, "provides must list"),
+        ({"provides": ["opinions"]}, "provides lists"),
+        ({"provides": "decisions"}, "provides lists"),
         ({"capabilities": {"reads_minds": "uses"}}, "capabilities may name only"),
         ({"capabilities": {"allow_deny": "sometimes"}}, "a capability is one of"),
     ):
@@ -159,6 +159,9 @@ def test_every_system_says_what_it_brings_and_uses_and_the_page_shows_it(tmp_pat
     assert "| Verifies signed mandates | partly |" in page and "| Allows and denies | yes |" in page
     assert "| Signs its receipts |  |" in page  # not stated is not a no
     assert "(reference control)" in page and "remora" not in page.lower()
+    # The form leaves it optional; an entry made from it may not say yet, and says so.
+    assert participants._problems(_entry(provides=[]), "their-gate", tmp_path) == []
+    assert "| independent | not stated |" in participants.render([_entry(provides=[])], tmp_path)
 
 
 @pytest.mark.req("ADC-INT-010")

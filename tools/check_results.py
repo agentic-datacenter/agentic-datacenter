@@ -36,6 +36,7 @@ from agentic_datacenter.scenarios.release_gate import status
 
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
+SELF = "agentic-datacenter/agentic-datacenter"
 RUN = re.compile(r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/actions/runs/(\d+)")
 #: A verdict line of ``check.txt``: the gate, then what its runs came to.
 VERDICT = re.compile(r"^(\S+): (passed|[A-Z_]+), \d+ runs checked")
@@ -121,7 +122,15 @@ def attestation(
         ]
     repository, run = m.group(1), m.group(2)
     folder = (repo / str(result["card"])).parent
-    commit = json.loads((folder / RECORD_NAME).read_text(encoding="utf-8"))["code_commit"]
+    # The commit the attesting run was made from: this project's, named in the record, for
+    # a run here; the system's own, named in the result's version, for a run in its own
+    # repository (the record names the commit of Agentic-Datacenter it ran on).
+    if repository == SELF:
+        commit = json.loads((folder / RECORD_NAME).read_text(encoding="utf-8"))["code_commit"]
+    else:
+        commit = str(result.get("version") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return ["a result attested in its own repository names that commit in version"]
     found = verify(folder / RECORD_NAME, repository)
     if not found:
         return [f"{RECORD_NAME} has no attestation in {repository} that verifies"]

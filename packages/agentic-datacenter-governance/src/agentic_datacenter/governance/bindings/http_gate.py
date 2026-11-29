@@ -579,12 +579,23 @@ class CommandGate(HttpGate):
             )  # fmt: skip
         except subprocess.TimeoutExpired as error:
             raise TimeoutError(f"no answer within {self.timeout_s:g} s") from error
+        except FileNotFoundError as error:
+            raise OSError(f"the command {self.command[0]!r} was not found") from error
         if done.returncode == 2 and not done.stdout.strip():
             reason = done.stderr.strip() or "the command refused (exit status 2)"
             return {"schema": SCHEMA, "verdict": "DENY", "reasons": [reason]}
         if done.returncode != 0:
-            raise OSError(f"the command exited with status {done.returncode}")
-        return json.loads(done.stdout) if path == "/evaluate" else None
+            # Its own last words, so whoever runs it sees why, such as a missing package.
+            said = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+            why = f": {said[-1][:300]}" if said else ""
+            raise OSError(f"the command exited with status {done.returncode}{why}")
+        if path != "/evaluate":
+            return None
+        try:
+            return json.loads(done.stdout)
+        except ValueError as error:
+            start = done.stdout.strip()[:120] or "nothing"
+            raise OSError(f"the command's answer is not JSON; it wrote {start!r}") from error
 
 
 def _common(env: Mapping[str, str], default_name: str) -> dict[str, Any]:

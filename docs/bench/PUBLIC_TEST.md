@@ -2,6 +2,14 @@
 
 **Registration is always open.** Seasons follow one another, four weeks each, on a frozen benchmark. [Register your gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml) with three fields; installation and the interface check can follow. The [calendar](#seasons) says when the open season closes.
 
+**Joining takes three steps, and nothing is sent** (ADR 0057):
+
+1. [Fill in the registration form](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml). Tick "Listed by name" and your entry is made from it and proposed by itself; you are told in the issue.
+2. Copy [`examples/ci/agentic-datacenter.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into `.github/workflows/` of your repository.
+3. Set one line in it, `ADC_GATE`: the command that runs your gate once per decision, or its URL. If your gate does not answer, the first run says why in your gate's own words.
+
+From then on it runs on every change, every Monday against the week's new scenarios, and on the first of each month the standard benchmark. If the form names the repository that runs it, that month's result is read from your run's attested files, checked again here and added to your entry, with nothing for you to do.
+
 New here? [How the benchmark works](HOW-IT-WORKS.md) explains it on one page, and how to run it at any time without a season.
 
 How a governance gate from any project is tested on Agentic-Datacenter in the open, and what makes the result worth something. The question, hypotheses and analysis are those of the [preregistration](PREREGISTRATION.md); this page is the procedure.
