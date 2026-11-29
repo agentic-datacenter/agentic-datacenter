@@ -498,8 +498,15 @@ class GovernedRemoraGate:
         return Outcome("UNKNOWN", said["detail"])
 
     def _record_effect(self, pending: _Pending, result: Any, read: Callable[[str], Scalar]) -> str:
-        """Read the point back and hand REMORA what was seen. Return the recorded status."""
-        observed = {"value": read(pending.tag)}
+        """Read the point back and hand REMORA what was seen. Return the recorded status.
+
+        The observation names the point it was read from (``tag``, the
+        selector the signed postcondition declares). REMORA does not accept
+        an observation that cannot be shown to be of the declared target:
+        without the selector field it is ``EFFECT_UNOBSERVABLE``
+        (``postcondition_target_unidentified``), since REMORA #1253's review.
+        """
+        observed = {"tag": pending.target, "value": read(pending.tag)}
         spec = build_postcondition(
             tool_id=pending.tool,
             target_selector={"tag": pending.target},
