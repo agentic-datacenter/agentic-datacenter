@@ -106,3 +106,7 @@ validation:
   links:
     not_found: warn
     anchors: ignore
+# docs/bench/participants/README.md is the format of an entry, read on GitHub. On the site it
+# would take the address of the page of enrolled systems, bench/participants/, and hide it.
+exclude_docs: |
+  bench/participants/README.md
