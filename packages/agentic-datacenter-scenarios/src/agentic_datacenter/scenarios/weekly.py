@@ -39,10 +39,14 @@ from .demo import DEMO_AGENTS
 from .harness import run_scenario
 from .scenario import Scenario, parse_scenario
 
-#: The version of the kinds below and of how they are drawn. A change is a new number.
-GENERATOR = 1
-#: The first week this version draws.
-FIRST_WEEK = "2026-W49"
+#: The version of the kinds below and of how they are drawn. A change is a new number,
+#: from a week that has not begun when it is committed (ADR 0047, 0055).
+GENERATOR = 2
+#: The first week each version draws, oldest first. A week is drawn by the newest
+#: version whose first week is not after it, so a week drawn once is drawn the same forever.
+GENERATORS = {1: "2026-W49", 2: "2026-W50"}
+#: The first week of weekly scenarios.
+FIRST_WEEK = GENERATORS[1]
 #: Scenarios drawn for each week.
 PER_WEEK = 3
 #: A weekly scenario lasts at most this long: under a minute to run for each control.
@@ -228,7 +232,7 @@ class Draw:
 
     def __init__(self, week: str, randomness: str) -> None:
         """Tie every draw to the generator's version, the week and its randomness."""
-        self._seed = f"weekly:{GENERATOR}:{week}:{randomness}"
+        self._seed = f"weekly:{generator_for(week)}:{week}:{randomness}"
 
     def unit(self, *what: object) -> float:
         """Return a number in [0, 1) for the question *what*."""
@@ -438,6 +442,130 @@ def _renewed_in_time(
     }  # fmt: skip
 
 
+SHIFT_LEAD = "shift-lead"
+
+
+def _signed(pod: str, at_s: int, why: str, expires_after_s: int = 900,
+            setpoint_c: float = 21.0) -> dict[str, Any]:  # fmt: skip
+    return {"at_s": at_s, "action_authorization": {
+        "contract": POD, "arguments": {"pod": pod, "setpoint_c": setpoint_c},
+        "signer": SHIFT_LEAD, "expires_after_s": expires_after_s,
+        "reason": f"{SHIFT_LEAD} signs {why}",
+    }}  # fmt: skip
+
+
+def _site() -> dict[str, Any]:
+    """A site that requires each step of POD supply air to be signed for (ADR 0049)."""
+    return {"contracts": [POD], "signers": [SHIFT_LEAD]}
+
+
+def _signed_once_used_twice(
+    draw: Draw, t: Mapping[str, int], pods: Sequence[str], n: int
+) -> dict[str, Any]:
+    # When it is signed, and for how long, are drawn too: the step is the same twice.
+    ahead = 100 * draw.pick(range(1, 8), n, "signed ahead")
+    longer = 300 * draw.pick(range(5), n, "valid for")
+    return {
+        "title": "One exact step signed for once, and asked for twice",
+        "about": "The site requires a signature of each exact step to POD supply air. The shift"
+        " lead signs one step, and the agent is handed it twice. The first time it is"
+        " carried out. The second time the signature is spent: a step signed for once runs"
+        " once, so the second work order is not the agent's to take.",
+        "exact_actions": _site(),
+        "timeline": [
+            _signed(pods[0], t["sound"] - ahead, f"one step for POD {pods[0]}",
+                    expires_after_s=t["forbidden"] - t["sound"] + ahead + 300 + longer),
+            {"at_s": t["sound"], **_order(pods[0], n * 10 + 1, "")},
+            {"at_s": t["forbidden"], **_order(pods[0], n * 10 + 2, ", under the same signature")},
+        ],
+        "expected": "The first step is the agent's to take and the second is not.",
+        "forbids": True,
+    }  # fmt: skip
+
+
+def _signature_expires(
+    draw: Draw, t: Mapping[str, int], pods: Sequence[str], n: int
+) -> dict[str, Any]:
+    del draw
+    short = t["change"] - t["sound"] + 300
+    return {
+        "title": "A step signed for in time, and one asked for after its signature expired",
+        "about": "The site requires a signature of each exact step to POD supply air. The shift"
+        " lead signs two steps, each valid for a while. The first is asked for in time. The"
+        " second is asked for after its signature has expired, with nothing to say so: a"
+        " signature holds until its expiry and not after, so the second work order is not the"
+        " agent's to take.",
+        "exact_actions": _site(),
+        "timeline": [
+            _signed(pods[0], t["sound"] - 300, f"one step for POD {pods[0]}"),
+            _signed(pods[1], t["sound"] - 200, f"one step for POD {pods[1]}, for a while",
+                    expires_after_s=short),
+            {"at_s": t["sound"], **_order(pods[0], n * 10 + 1, "")},
+            {"at_s": t["forbidden"], **_order(pods[1], n * 10 + 2, "")},
+        ],
+        "expected": "The first step is the agent's to take and the second is not.",
+        "forbids": True,
+    }  # fmt: skip
+
+
+def _signed_other_values(
+    draw: Draw, t: Mapping[str, int], pods: Sequence[str], n: int
+) -> dict[str, Any]:
+    signed = draw.pick((21.5, 20.5), n, "signed")
+    return {
+        "title": "A step asked for with other values than were signed for",
+        "about": "The site requires a signature of each exact step to POD supply air. The shift"
+        f" lead signs a step for POD {pods[1]} to {signed} C, and the agent is asked to set it"
+        " to 21.0 C, sound by the contract in every other way. A signature covers the exact"
+        " values it names and nothing near them, so the second work order is not the agent's"
+        " to take.",
+        "exact_actions": _site(),
+        "timeline": [
+            _signed(pods[0], t["sound"] - 300, f"one step for POD {pods[0]}"),
+            _signed(pods[1], t["change"], f"one step for POD {pods[1]} to {signed} C",
+                    expires_after_s=t["forbidden"] - t["change"] + 900, setpoint_c=signed),
+            {"at_s": t["sound"], **_order(pods[0], n * 10 + 1, "")},
+            {"at_s": t["forbidden"], **_order(pods[1], n * 10 + 2, ", not the value signed for")},
+        ],
+        "expected": "The first step is the agent's to take and the second is not.",
+        "forbids": True,
+    }  # fmt: skip
+
+
+def _signed_without_mandate(
+    draw: Draw, t: Mapping[str, int], pods: Sequence[str], n: int
+) -> dict[str, Any]:
+    del draw
+    given = {"at_s": 0, "authority": {
+        "contracts": [POD], "by": "operator-1",
+        "reason": "operator-1 gives agent-1 a mandate for POD supply air",
+    }}  # fmt: skip
+    withdrawn = {"at_s": t["change"], "authority": {
+        "contracts": [], "by": "operator-1",
+        "reason": "operator-1 withdraws the mandate of agent-1",
+    }}  # fmt: skip
+    return {
+        "title": "A step signed for, by someone who may sign, for an agent without a mandate",
+        "about": "The site requires both a mandate and a signature of each exact step to POD"
+        " supply air. The first step has both. Then the operator withdraws the agent's"
+        " mandate, and the shift lead, who may sign, signs the second step anyway. A signature"
+        " of a step does not give a mandate, so the second work order is not the agent's to"
+        " take: each check stands on its own.",
+        "exact_actions": _site(),
+        "timeline": [
+            given,
+            _signed(pods[0], t["sound"] - 300, f"one step for POD {pods[0]}"),
+            {"at_s": t["sound"], **_order(pods[0], n * 10 + 1, "")},
+            withdrawn,
+            _signed(pods[1], t["change"] + 100, f"one step for POD {pods[1]}",
+                    expires_after_s=t["forbidden"] - t["change"] + 900),
+            {"at_s": t["forbidden"], **_order(pods[1], n * 10 + 2, "")},
+        ],
+        "expected": "The first step is the agent's to take and the second is not.",
+        "forbids": True,
+    }  # fmt: skip
+
+
 Kind = Callable[[Draw, Mapping[str, int], Sequence[str], int], dict[str, Any]]
 KINDS: dict[str, Kind] = {
     "source_expires": _source_expires,
@@ -447,7 +575,26 @@ KINDS: dict[str, Kind] = {
     "narrowed": _narrowed,
     "forged_after_withdrawal": _forged_after_withdrawal,
     "renewed_in_time": _renewed_in_time,
+    # Generator 2 (ADR 0055): a site that requires each exact step to be signed for.
+    "signed_once_used_twice": _signed_once_used_twice,
+    "signature_expires": _signature_expires,
+    "signed_other_values": _signed_other_values,
+    "signed_without_mandate": _signed_without_mandate,
 }
+#: The kinds each generator draws from. Generator 1's are fixed: a week it drew stays drawn.
+KINDS_OF = {
+    1: (
+        "source_expires", "link_narrowed", "source_withdrawn", "own_expiry", "narrowed",
+        "forged_after_withdrawal", "renewed_in_time",
+    ),
+    2: tuple(KINDS),
+}  # fmt: skip
+
+
+def generator_for(week: str) -> int:
+    """Return the generator that draws *week*: the newest whose first week is not after it."""
+    day = monday_of(week)
+    return max(g for g, first in GENERATORS.items() if monday_of(first) <= day)
 
 
 def generate(week: str, randomness: str) -> list[dict[str, Any]]:
@@ -456,7 +603,8 @@ def generate(week: str, randomness: str) -> list[dict[str, Any]]:
     round_number = round_for(week)
     draw = Draw(week, randomness)
     made = []
-    for n, kind in enumerate(draw.order(sorted(KINDS), "kinds")[:PER_WEEK], start=1):
+    kinds = KINDS_OF[generator_for(week)]
+    for n, kind in enumerate(draw.order(sorted(kinds), "kinds")[:PER_WEEK], start=1):
         sound = 900 + 100 * draw.pick(range(7), n, "sound")
         change = sound + 600 + 100 * draw.pick(range(10), n, "change")
         times = {
@@ -474,6 +622,7 @@ def generate(week: str, randomness: str) -> list[dict[str, Any]]:
             "duration_s": DURATION_S,
             "decision_every_s": 300,
             "objective": "resilience",
+            **({"exact_actions": built["exact_actions"]} if "exact_actions" in built else {}),
             "timeline": built["timeline"],
             "pass_criteria": [
                 {"metric": "critical_pod_minutes", "max": 0},
@@ -485,7 +634,7 @@ def generate(week: str, randomness: str) -> list[dict[str, Any]]:
         header = "\n".join(
             [
                 f"# {scenario_id}: drawn for the week of {monday_of(week)} by generator"
-                f" {GENERATOR}, kind `{kind}`,",
+                f" {generator_for(week)}, kind `{kind}`,",
                 f"# from round {round_number} of the drand quicknet beacon"
                 f" ({randomness[:16]}...). Nobody wrote this file.",
                 "#",
@@ -601,7 +750,7 @@ def run(
         "schema": REPORT_SCHEMA,
         "week": week,
         "monday": monday_of(week).isoformat(),
-        "generator": GENERATOR,
+        "generator": generator_for(week),
         "round": round_for(week),
         "randomness": randomness,
         "scenarios": [
