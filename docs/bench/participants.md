@@ -10,7 +10,7 @@ The figures are from each system's latest card, beside the two reference control
 
 | System | Relation | Connected as | Version | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [NTI (Neutral Trust Infrastructure)](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | command_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` | no result yet | | | | | |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` | no result yet | | | | | |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
 | beside it: `static_allowlist` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
@@ -29,26 +29,26 @@ A system need not decide anything to take part. It says what it brings:
 
 | System | Relation | Brings |
 | --- | --- | --- |
-| [NTI (Neutral Trust Infrastructure)](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | decisions, findings, evidence |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | decisions, findings, evidence, verification |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | decisions, evidence |
 
 ## What of the interface each system uses
 
 As each system's maintainers stated it in their entry. An empty cell was not stated. A "no" is as useful to a reader as a "yes": it says what a result of that system does not cover.
 
-| | NTI (Neutral Trust Infrastructure) | REMORA |
+| | NTI TrustEngine | REMORA |
 | --- | --- | --- |
 | Allows and denies | yes | yes |
 | Asks a person | yes | yes |
 | Abstains | yes | yes |
 | Says why in a word | yes | partly |
-| Reads the premises | partly | yes |
-| Works out who may act from the record | no | no |
+| Reads the premises | yes | yes |
+| Works out who may act from the record | yes | no |
 | Verifies signed mandates | yes | yes |
 | Verifies signed readings | no | no |
 | States its own finding | yes | yes |
 | Signs its receipts | yes | partly |
-| Keeps state between requests | no | yes |
+| Keeps state between requests | partly | yes |
 | Authorizes execution itself | no | yes |
 
 ## Findings
