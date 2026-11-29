@@ -77,3 +77,19 @@ def test_every_page_in_the_navigation_exists() -> None:
 
     missing = [f for f in files(config["nav"]) if not (REPO / "docs" / f).is_file()]
     assert missing == []
+
+
+def test_no_two_pages_of_the_site_take_the_same_address() -> None:
+    """A folder's README.md and a page of the folder's name both become <folder>/ on the site."""
+    import yaml
+
+    docs = REPO / "docs"
+    config = yaml.safe_load((REPO / "mkdocs.yml").read_text(encoding="utf-8"))
+    excluded = set(str(config.get("exclude_docs") or "").split())
+    clashes = [
+        str(readme.relative_to(docs))
+        for readme in docs.rglob("README.md")
+        if readme.parent.with_suffix(".md").is_file()
+        and str(readme.relative_to(docs)) not in excluded
+    ]
+    assert not clashes, f"these hide the page of the same name: {clashes}"
