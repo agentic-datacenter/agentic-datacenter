@@ -76,7 +76,8 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen
-      - run: uv run pytest tests/conformance
+      # In parallel: run one after another, the weekly tests alone took it past its limit.
+      - run: uv run pytest -n auto --dist loadfile tests/conformance
   # The whole suite, in four parts on four machines at once, each recording which
   # requirement its tests verify. With REMORA and the IEC 61850 package: a test that is
   # skipped verifies nothing, and the requirements of the governed path have no test that
