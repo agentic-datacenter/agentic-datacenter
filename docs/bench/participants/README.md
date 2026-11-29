@@ -21,7 +21,7 @@ enrolled:
   listing_consent: true          # ticked in the issue; no consent, no name
 project_url: https://example.org # optional
 results:                         # oldest first; the last is shown
-  - card: docs/bench/results/my-gate/<version>/result_card.json
+  - card: results/my-gate/<directory>/result_card.json   # with every file the run wrote beside it
     agentic_datacenter: benchmark-v1.7
     kind: self_reported          # or attested, independently_verified, independently_reproduced
     run: https://github.com/...  # optional: the run that made the card, with its attestation
@@ -55,4 +55,8 @@ A finding goes to the maintainers first and is described on the page once they h
 - **Being listed is not an endorsement** in either direction.
 
 `tools/participants.py` makes two tables from the entries on the page of enrolled systems: what each system brings, and each system against each part of the interface.
+
+## How a result is checked
+
+Every result is checked again on every pull request, by `tools/check_results.py`, the same way whoever made it, and a result that does not check out cannot be merged. Its files must be the ones its `provenance.json` lists, its card of the frozen version named in `agentic_datacenter`, the system's gate must have run and the run finished, and each verdict in `check.txt` must be the one worked out again from the card. A result of kind `attested` must be attested by the very run named in `run`, from the commit its record names. Nothing of the system is run; only its files are read. The figures on the page are taken from the card, never typed in.
 
