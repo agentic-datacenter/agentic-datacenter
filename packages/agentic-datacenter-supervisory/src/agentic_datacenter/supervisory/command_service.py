@@ -147,6 +147,10 @@ class CommandService:
             due["answer"] = False
         self._kernel.state.touch("supervisory.commands")
 
+    def in_flight(self, decision_ref: str) -> bool:
+        """Whether the controller has taken this write and not carried it out yet."""
+        return any(str(d.get("ref")) == decision_ref for d in self._due)
+
     def answer(self, decision_ref: str) -> str | None:
         """The answer to a late write, once it came; None while it has not."""
         return self._answers.get(decision_ref)

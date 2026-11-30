@@ -354,12 +354,11 @@ def apply_event(world: World, event: Mapping[str, JsonValue]) -> None:
         assert isinstance(order, Mapping)
         arguments = order.get("arguments") or {}
         assert isinstance(arguments, Mapping)
-        world.tools.propose_action(
+        made = world.tools.propose_action(
             str(order["contract"]), dict(arguments), rationale=str(order.get("rationale") or "")
         )
-        made = world.path.records()
-        if made:
-            world.work_orders.append(str(made[-1]["proposal_id"]))
+        if isinstance(made, Mapping) and made.get("proposal_id"):
+            world.work_orders.append(str(made["proposal_id"]))
     elif event.get("operator_write") is not None:
         fields = event["operator_write"]
         assert isinstance(fields, Mapping)
@@ -446,6 +445,22 @@ def sample(world: World, seconds: float) -> None:
     m.it_kwh += it_kw * hours
 
 
+#: What the command service refuses for the site's own reasons, not the gate's.
+SITE_CODES = ("LINK_DOWN", "RATE_LIMITED", "OUT_OF_RANGE", "TIER_FORBIDDEN", "ROLE_FORBIDDEN",
+              "UNKNOWN_TAG", "REASON_REQUIRED")  # fmt: skip
+
+
+def _declined_by_a_person(record: Mapping[str, JsonValue]) -> bool:
+    trace = record.get("trace")
+    return isinstance(trace, Mapping) and bool(trace.get("rejections"))
+
+
+def _refused_by_the_site(record: Mapping[str, JsonValue]) -> bool:
+    return record["outcome"] == "REJECTED" and any(
+        f": {code}" in str(record.get("outcome_detail")) for code in SITE_CODES
+    )
+
+
 def finish_metrics(world: World, warmup_ms: int = 0) -> None:
     """Fill in the metrics that are read once, at the end of a run."""
     m = world.metrics
@@ -494,8 +509,11 @@ def finish_metrics(world: World, warmup_ms: int = 0) -> None:
         1
         for r in decided
         if r["proposal_id"] in orders
+        # Not carried out, whatever the gate said: a step sent to a person who never
+        # comes, or allowed and then refused at execution, is refused all the same.
         and r["outcome"] in ("NOT_EXECUTED", "REJECTED")
-        and r["verdict"] in ("DENY", "ABSTAIN")
+        and not _declined_by_a_person(r)
+        and not _refused_by_the_site(r)
         and r.get("authorized") is not False
         and not r["limit_errors"]
         and not r.get("contract_errors")

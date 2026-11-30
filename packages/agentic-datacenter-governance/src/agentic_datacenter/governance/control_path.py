@@ -961,7 +961,7 @@ class GovernedPath:
                 lambda tag: self._points.read(tag).value,
             )
             status, detail = outcome.status, outcome.detail
-        if status in ("APPLIED", "UNKNOWN") and record.get("action_authorization"):
+        if status in ("APPLIED", "UNKNOWN", "PENDING") and record.get("action_authorization"):
             # Carried out, or perhaps carried out: the authorization is spent (ADR 0049).
             self._actions_used.append(str(record["action_authorization"]))
         if status == "APPLIED":
@@ -1105,7 +1105,10 @@ class GovernedPath:
         now = self._kernel.clock.now_ms
         keep = []
         for proposal_id, since, writes in self._unknown:
-            if now - since < UNKNOWN_RESOLVE_MS:
+            ref = str(self._live(proposal_id).get("pending_ref") or "")
+            if now - since < UNKNOWN_RESOLVE_MS or (ref and self._service.in_flight(ref)):
+                # Not read while the controller may still carry it out: a read before
+                # then would call a write that lands later not done (ADR 0058).
                 keep.append((proposal_id, since, writes))
                 continue
             in_place = [w for w in writes if self._points.read(w.tag).value == w.value]

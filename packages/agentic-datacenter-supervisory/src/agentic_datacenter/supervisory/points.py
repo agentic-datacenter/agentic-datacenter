@@ -120,7 +120,9 @@ class PointDatabase:
             return
         self._link_up, self._missed = up, 0
         self._polled_ms = self._kernel.clock.now_ms // POLL_MS * POLL_MS
-        if up:
+        if up and self._resume_until_ms is not None:
+            self._missed = STALE_AFTER_MISSED  # still resuming: what it holds stays stale
+        elif up:
             self._frozen = None
         else:
             self._frozen = {
@@ -203,6 +205,7 @@ class PointDatabase:
         board[point] = value
         if self._frozen is not None and self._resume_until_ms is not None:
             self._frozen[tag] = value  # a write's own read-back is fresh
+            self._kernel.state.touch("supervisory.points")
         self._modules[name].ctx.wake()
         return old
 

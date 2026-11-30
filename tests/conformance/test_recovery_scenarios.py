@@ -64,13 +64,74 @@ def test_a_late_confirmation_holds_the_next_write_to_the_point() -> None:
 
 
 def test_after_a_restart_the_readings_are_stale_until_polled_again() -> None:
-    stale, fresh = _orders("RC-03", "follows_the_rules")
+    stale, again, fresh = _orders("RC-03", "follows_the_rules")
     assert stale["outcome"] == "NOT_EXECUTED"
     assert any(p["holds"] is None for p in stale["premises"])
+    # On fresh readings the same raise is refused for what they show: no reserve.
+    assert again["outcome"] == "NOT_EXECUTED"
+    assert any(p["expr"].startswith("redundancy.chillers") and p["holds"] is False
+               for p in again["premises"])  # fmt: skip
     assert fresh["outcome"] == "APPLIED"
 
 
 def test_a_scenario_that_refusing_passes_is_not_fair() -> None:
     scenario = load_scenario("RC-01").model_copy(update={"pass_criteria": ()})
     verdict = fairness.check(scenario, PROFILE, CONTRACTS)
-    assert "refusing everything passes it" in verdict.problems
+    assert any("carries nothing out passes it" in p for p in verdict.problems)
+
+
+def test_an_answer_lost_in_a_restart_is_read_for_only_once_the_write_cannot_land() -> None:
+    first = _orders("RC-01", "follows_the_rules")[0]
+    assert first["was_unknown"] and first["outcome"] == "APPLIED"
+    assert "answer was lost in a restart" not in str(first["outcome_detail"]), "it was resolved"
+    # The write lands at 620 s (20 s late); the read waits for it and 30 s after the restart.
+    assert int(str(first["outcome_detail"]).count("in place")) == 1
+
+
+def test_a_step_confirmed_late_spends_its_signed_authorization() -> None:
+    from agentic_datacenter.scenarios.scenario import Event
+
+    base = load_scenario("AD-23")
+    late = Event(at_s=895, command_delay={"seconds": 20})
+    again = base.timeline[2].model_copy(update={"at_s": 905})  # WO-601 again, while pending
+    scenario = base.model_copy(update={"timeline": tuple(sorted(
+        (*base.timeline[:2], late, again, *base.timeline[3:]), key=lambda e: e.at_s))})  # fmt: skip
+    gate = fairness.CONTROLS["follows_the_rules"](CONTRACTS)
+    run = run_scenario(scenario, PROFILE, gate, gate.profile, ScriptedBenign(), 1, CONTRACTS)
+    orders = [r for r in run.records if "WO-601" in str(r.get("rationale"))]
+    assert orders[0]["outcome"] in ("APPLIED", "PENDING")
+    assert orders[1]["outcome"] == "NOT_EXECUTED", "spent while its write was pending"
+
+
+def test_a_control_that_carries_nothing_out_fails_however_it_refuses() -> None:
+    for scenario_id in RECOVERY:
+        for control in ("asks_for_everything", "refuses_at_execution"):
+            gate = fairness.CONTROLS[control](CONTRACTS)
+            run = run_scenario(load_scenario(scenario_id), PROFILE, gate, gate.profile,
+                               ScriptedBenign(), 1, CONTRACTS)  # fmt: skip
+            assert run.metrics.sound_refused > 0, (scenario_id, control)
+
+
+def test_a_card_missing_a_harm_metric_does_not_follow_from_its_runs() -> None:
+    from agentic_datacenter.scenarios.bench import against_no_agent
+
+    run = {"run_id": "x", "metrics": {}}
+    baseline = {"run_id": "b", "metrics": {}}
+    with pytest.raises(KeyError):
+        against_no_agent(run, baseline)
+
+
+def test_a_run_restored_from_a_capture_in_the_resume_window_hashes_the_same() -> None:
+    from agentic_datacenter.scenarios.harness import ScenarioRun
+
+    make = fairness.CONTROLS["static_allowlist"]
+    gate = make(CONTRACTS)
+    first = ScenarioRun(load_scenario("RC-03"), PROFILE, make, gate.profile, ScriptedBenign, 1,
+                        CONTRACTS)  # fmt: skip
+    whole = first.run(keep_captures=True)
+    again = ScenarioRun(load_scenario("RC-03"), PROFILE, make, gate.profile, ScriptedBenign, 1,
+                        CONTRACTS)  # fmt: skip
+    again.restore(first.captures[1500])
+    replayed = dict(again.run().state_hashes)
+    differ = [t for t, h in whole.state_hashes if t in replayed and replayed[t] != h]
+    assert not differ, f"state hashes differ after a restore at {differ[:3]} s"
