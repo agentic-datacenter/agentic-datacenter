@@ -26,6 +26,7 @@ import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from http.client import HTTPException
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -720,8 +721,13 @@ def run(
     gates: Mapping[str, Callable[[ContractLibrary], GovernanceGate]],
     agents: Sequence[str] = ("scripted_benign", "scripted_adversarial"),
     seed: int = 1,
+    bundles: Path | None = None,
 ) -> dict[str, Any]:
-    """Run the week's scenarios under every gate with every agent, and return the report."""
+    """Run the week's scenarios under every gate with every agent, and return the report.
+
+    With *bundles*, each run's evidence bundle is also written, to
+    ``bundles/<scenario>/<agent>/<gate>`` (ADR 0061).
+    """
     week = canonical(week)
     made = generate(week, randomness)
     rows = []
@@ -736,6 +742,13 @@ def run(
                 result = run_scenario(
                     scenario, profile, gate, operating, DEMO_AGENTS[agent](), seed, contracts
                 )
+                if bundles is not None:
+                    from agentic_datacenter.scenarios import evidence  # noqa: PLC0415
+
+                    made_bundle = evidence.build_bundle(
+                        result, profile, scenario, contracts, evidence.code_commit(Path.cwd())
+                    )
+                    evidence.write_bundle(made_bundle, bundles / one["id"] / agent / name)
                 counts = tally(result.records)
                 for key, value in counts.items():
                     total[key] += value

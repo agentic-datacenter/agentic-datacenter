@@ -41,9 +41,14 @@ import github_api  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
 ARTIFACT = "agentic-datacenter-stable-result-"
+#: A verifier's monthly result on the frozen pack (ADR 0062).
+VERIFY_ARTIFACT = "agentic-datacenter-verification-result-"
 #: The files a benchmark writes beside its card: only these are read from an artifact.
 FILES = ("result_card.json", "provenance.json", "check.txt", "decisions.jsonl",
          "report.html", "summary.md")  # fmt: skip
+#: The files a verifier's run writes: its card, the record, and a native answer per case.
+VERIFY_FILES = ("verification_card.json", "provenance.json", "report.html", "summary.md")
+NATIVE = re.compile(r"native/case-\d{3}\.json")
 MAX_FILE = 64 * 1024 * 1024
 MARK = "<!-- agentic-datacenter:result {run} -->"
 
@@ -60,17 +65,28 @@ def entries(folder: Path = ENTRIES) -> list[tuple[Path, dict[str, Any]]]:
     return out
 
 
-def unpack(data: bytes, into: Path) -> list[str]:
-    """Write the benchmark's files of an artifact into *into*; return what was missing."""
+def unpack(data: bytes, into: Path, verifier: bool = False) -> list[str]:
+    """Write the run's own files of an artifact into *into*; return what was missing.
+
+    Only files of known names are read: a benchmark's, or a verifier's card, record
+    and native answers (``native/case-NNN.json``).
+    """
     into.mkdir(parents=True, exist_ok=True)
+    folder, wanted = ("verify", VERIFY_FILES) if verifier else ("bench", FILES)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         names = {info.filename: info for info in archive.infolist()}
-        for name in FILES:
-            info = names.get(f"bench/{name}")
+        chosen = list(wanted)
+        if verifier:
+            inside = [n.removeprefix(f"{folder}/") for n in names if n.startswith(f"{folder}/")]
+            chosen += [n for n in inside if NATIVE.fullmatch(n)]
+        for name in chosen:
+            info = names.get(f"{folder}/{name}")
             if info is None or info.file_size > MAX_FILE:
                 continue
+            (into / name).parent.mkdir(parents=True, exist_ok=True)
             (into / name).write_bytes(archive.read(info))
-    return [name for name in ("result_card.json", "provenance.json") if not (into / name).is_file()]
+    card = "verification_card.json" if verifier else "result_card.json"
+    return [name for name in (card, "provenance.json") if not (into / name).is_file()]
 
 
 def version_of(card: Mapping[str, Any], repo: Path = REPO) -> str:
@@ -118,7 +134,8 @@ def candidates(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
             continue
         found = github_api.get(f"/repos/{repository}/actions/runs/{run['id']}/artifacts")
         for artifact in (found or {}).get("artifacts", []):
-            if str(artifact.get("name", "")).startswith(ARTIFACT) and not artifact.get("expired"):
+            name = str(artifact.get("name", ""))
+            if name.startswith((ARTIFACT, VERIFY_ARTIFACT)) and not artifact.get("expired"):
                 out.append({"run": run, "artifact": artifact})
     return out
 
@@ -131,14 +148,17 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
         return None, ["its artifact is larger than a result can be"]
     data = github_api.request("GET", str(artifact["archive_download_url"]))
     folder = repo / "results" / str(entry["id"]) / f"run-{run['id']}"
-    missing = unpack(data, folder)
+    verifier = str(artifact.get("name", "")).startswith(VERIFY_ARTIFACT)
+    missing = unpack(data, folder, verifier)
     if missing:
         shutil.rmtree(folder, ignore_errors=True)
         return None, [f"its artifact holds no {', '.join(missing)}"]
-    card = json.loads((folder / "result_card.json").read_text(encoding="utf-8"))
+    card_name = "verification_card.json" if verifier else "result_card.json"
+    card = json.loads((folder / card_name).read_text(encoding="utf-8"))
+    version = str((card.get("pack") or {}).get("name", "")) if verifier else version_of(card, repo)
     result = {
-        "card": str((folder / "result_card.json").relative_to(repo)),
-        "agentic_datacenter": version_of(card, repo),
+        "card": str((folder / card_name).relative_to(repo)),
+        "agentic_datacenter": version,
         "kind": "attested",
         "run": f"https://github.com/{entry['ci']['repository']}/actions/runs/{run['id']}",
         "made": str(run.get("created_at", ""))[:10],

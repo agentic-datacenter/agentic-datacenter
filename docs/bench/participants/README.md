@@ -63,3 +63,9 @@ A finding goes to the maintainers first and is described on the page once they h
 
 Every result is checked again on every pull request, by `tools/check_results.py`, the same way whoever made it, and a result that does not check out cannot be merged. Its files must be the ones its `provenance.json` lists, its card of the frozen version named in `agentic_datacenter`, the system's gate must have run and the run finished, and each verdict in `check.txt` must be the one worked out again from the card. A result of kind `attested` must be attested by the very run named in `run`, from the commit its record names. Nothing of the system is run; only its files are read. The figures on the page are taken from the card, never typed in.
 
+## What runs today, and what does not yet
+
+- **Entries from a registration** (`enroll`): the job makes the entry and pushes its branch. GitHub does not yet let this repository's jobs open a pull request (an organization setting), so a maintainer opens it from the link the job gives. Until that setting is changed, an entry is proposed by a person, not by the job alone.
+- **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`). No entry does yet, so no result has been read this way.
+- **A system that only verifies evidence** is never listed as a gate: its results are in the verification section, by counts (ADR 0062).
+

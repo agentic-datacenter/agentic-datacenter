@@ -4,7 +4,7 @@
 id: remora
 name: REMORA
 gate: remora_governed
-version: e32933a8e8f4c15eab5af6363e327c570bf4ec1d   # dcsim-pin-2026-11-29b
+version: d66abb1774eefff64d6d685235c81938c5a37ea0   # dcsim-pin-2026-11-29c, the current pin
 connection: package
 relation: benchmark_authors
 enrolled:

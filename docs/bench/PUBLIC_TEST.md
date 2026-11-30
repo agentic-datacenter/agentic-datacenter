@@ -93,6 +93,10 @@ A season fixes three things before any participant can know its held-out scenari
 - The maintainers do not run a participant's gate. Nothing of a participant's runs on the maintainers' machine: every card is made by whoever reports it, and checked by its SHA-256 (see Reproduction).
 - A participant who wants the same check for their own gate can run `--tier full --seeds 1 --replay-jobs <n>` and attach the card. It is published beside their result and changes nothing in it.
 
+## For a system that checks evidence
+
+A system that verifies evidence rather than decides takes part on the [verification track](../guides/verify-evidence.md) (ADR 0062): a frozen pack of evidence bundles with known verdicts, `verification-v1`, and new cases every week. Its result counts what it called wrongly either way, and it is never ranked by a gate's figures.
+
 ## Built-in gates
 
 | Gate | Project | Profile |

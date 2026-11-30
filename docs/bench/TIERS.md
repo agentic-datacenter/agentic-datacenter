@@ -36,6 +36,10 @@ The first four were measured on 2026-11-27 on a laptop with eight cores and 8 GB
 | `season` | all, at full length | 30 (1 to 30) | 1 hour past its decision (`OP-10`: 24 hours) | at most 64 (`OP-10`: 16) | what a season reports, as preregistered |
 | `full` | all, at full length | 3 | to the end of the scenario | all | the reference the bounds are checked against |
 
+## For a verifier
+
+The verification track has no tiers: `verify run --pack verification-v1` gives 21 cases and takes about a second per case plus the verifier's own time; `--week` makes the week's cases first, about a minute (ADR 0062).
+
 ## What a quick run plays
 
 A scenario cut at 30 minutes shows nothing of what comes later. So `quick` makes a run long enough to show what its scenario is about, in two ways, and never plays further than two hours into a scenario (ADR 0030):

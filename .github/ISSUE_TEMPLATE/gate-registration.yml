@@ -54,6 +54,7 @@ body:
         - "HTTP service (http_gate)"
         - "Python package (entry point)"
         - "Command per decision (command_gate)"
+        - "Offline verification (no live gate): it checks evidence bundles"
         - "Not sure yet — need integration help"
     validations:
       required: true
@@ -102,6 +103,23 @@ body:
         - label: "Signed mandates: who may act, from signed statements (ADC_GATE_VERIFIES_MANDATES=1)."
         - label: "Signed exact steps only: one person's signature of one exact action (ADC_GATE_VERIFIES_ACTIONS=1)."
         - label: "Signed readings of the plant (ADC_GATE_CONTEXT=1 with ADC_VERIFY_READINGS=1)."
+
+  - type: checkboxes
+    id: verifies
+    attributes:
+      label: What it verifies (optional, for a system that checks evidence)
+      description: "Tick what your system checks of evidence someone else made. It is shown as declared by you, apart from what a result measures (ADR 0062)."
+      options:
+        - label: "Receipt linkage: links a decision to its outcome record."
+        - label: "Action binding: checks the exact step a record is of."
+        - label: "Evidence integrity: checks files against their manifest."
+        - label: "Authenticity: checks who made the evidence (signatures, issuer authority)."
+        - label: "Completeness: says whether all that must be there is there."
+        - label: "Contradictory evidence: finds records that contradict each other."
+        - label: "Missing evidence: says when evidence is missing, without guessing."
+        - label: "Replay protection: finds a record used twice."
+        - label: "Outcome assessment: assesses what an outcome record shows."
+        - label: "Machine-readable reports: gives a report a program can read."
 
   - type: checkboxes
     id: provides

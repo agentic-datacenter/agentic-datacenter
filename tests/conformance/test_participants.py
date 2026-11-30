@@ -157,7 +157,10 @@ def test_every_system_says_what_it_brings_and_uses_and_the_page_shows_it(tmp_pat
     page = participants.render([entry], tmp_path)
     assert "| [Their Gate](" in page and "| independent | decisions, findings |" in page
     assert "| Verifies signed mandates | partly |" in page and "| Allows and denies | yes |" in page
-    assert "| Signs its receipts |  |" in page  # not stated is not a no
+    # Each role has its own table, for the systems that bring it (ADR 0062): this one
+    # brings decisions and findings, so no table of evidence or verification is shown.
+    assert "### Decisions" in page and "### Findings" in page
+    assert "### Evidence" not in page and "### Verification" not in page
     assert "(reference control)" in page and "remora" not in page.lower()
     # The form leaves it optional; an entry made from it may not say yet, and says so.
     assert participants._problems(_entry(provides=[]), "their-gate", tmp_path) == []

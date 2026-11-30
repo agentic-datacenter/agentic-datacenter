@@ -114,6 +114,7 @@ def make_record(
     commit: str,
     recorded_at: str,
     relays: Sequence[str] = (),
+    verification: bool = True,
 ) -> dict[str, Any]:
     """Run a week and return its record: what was drawn, from what, by which code, and how it went.
 
@@ -144,7 +145,19 @@ def make_record(
         "profile_hash": profile.hash(),
         "recorded_at": recorded_at,
         "report": report,
-    }
+        # The week's challenge pack for verifiers: which cases, of what hash (ADR 0062).
+        **({"verification_pack": _verification_pack(week, randomness, profile, contracts)}
+           if verification else {}),
+    }  # fmt: skip
+
+
+def _verification_pack(week: str, randomness: str, profile: Profile,
+                       contracts: ContractLibrary) -> dict[str, Any]:  # fmt: skip
+    from agentic_datacenter.scenarios.verification import week_pack  # noqa: PLC0415
+
+    index, _ = week_pack(week, randomness, profile, contracts)
+    return {"name": index["name"], "hash": index["hash"],
+            "expected": {c["id"]: c["expected"] for c in index["cases"]}}  # fmt: skip
 
 
 def write_record(registry: Path, record: Mapping[str, Any]) -> bool:

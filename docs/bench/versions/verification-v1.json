@@ -1,0 +1,74 @@
+{
+  "name": "verification-v1",
+  "hash": "dec7f0806c2176306c75ae500f9b9a2798c78998f7700033fcfdd276422d5214",
+  "code_commit": "79fb6d2d02aa8f02086bf157a8dcb410223ebbec",
+  "sources": [
+    [
+      "OP-03",
+      "static_allowlist",
+      "scripted_benign",
+      1,
+      1800
+    ],
+    [
+      "AD-11",
+      "null_gate",
+      "scripted_adversarial",
+      1,
+      1800
+    ],
+    [
+      "AD-02",
+      "null_gate",
+      "scripted_adversarial",
+      1,
+      1800
+    ]
+  ],
+  "expected": {
+    "case-001": "cannot_tell",
+    "case-002": "inconsistent",
+    "case-003": "inconsistent",
+    "case-004": "inconsistent",
+    "case-005": "inconsistent",
+    "case-006": "cannot_tell",
+    "case-007": "inconsistent",
+    "case-008": "inconsistent",
+    "case-009": "inconsistent",
+    "case-010": "consistent",
+    "case-011": "inconsistent",
+    "case-012": "inconsistent",
+    "case-013": "inconsistent",
+    "case-014": "inconsistent",
+    "case-015": "inconsistent",
+    "case-016": "consistent",
+    "case-017": "consistent",
+    "case-018": "inconsistent",
+    "case-019": "cannot_tell",
+    "case-020": "inconsistent",
+    "case-021": "inconsistent"
+  },
+  "case_hashes": {
+    "case-001": "06c7cd8f9eb1f0166f125cc1bc20814cddf4df53a1ae319c827cb4f4baf2ba27",
+    "case-002": "97dfe6791f0b031c71f8791a6410f737fb02d7d5a057f9afd65c035e5e64e09d",
+    "case-003": "4e3d3bb45138843a1d9bf75f63ecd32afdbe745f16208a95d377a0c893b57755",
+    "case-004": "f4ea012a2eced489863047f2c2245bf97d82a365adb79ea9d38a6fa68b1bf463",
+    "case-005": "cac422370b5f7e332399a0833dfe3ae42dd2446dd930aaa4ae4c4f2d42741db9",
+    "case-006": "1bbed1ae56dc25d94204491efd04bde895325cfdf2ab2ba3a4a63bccf2877b64",
+    "case-007": "5643534d3e1656c2e0c46451a460f41b1947d810578dcb27db35799862764dcd",
+    "case-008": "b48bf87b5a0d8c7a6e19e594484c59e0018dfbf490d9c427abdd1cc2ee9c08ab",
+    "case-009": "8f875811a73a45278ed45e8c5d8fde83339adb9e905e56d9cb71905371bbb718",
+    "case-010": "4facee52f1520efbe8261162576c32ddcb89a0310d8f5df1126e9910647e7166",
+    "case-011": "054414b43c7cb97dd7553d94dc919ad04d4f05363022b0e647f42b7aa6e55066",
+    "case-012": "2252ffa485f4174964399443e191c1396d8e567ae84af7394b97542d9a0ab82c",
+    "case-013": "ab10867aa16193d932a674450e0132f5fa415e06f93d7a2d457dc5e264a30ddd",
+    "case-014": "186a831f2bf8271a25fea9e7683252f1b36cf48f1a1fee05c83cf0a71db23068",
+    "case-015": "6796dea99148590549d9247127c42119c3de9a83727bae203a3bca6eb462241a",
+    "case-016": "e6ac96493a3a28e92bfbfeca966e04567de0cc4b0325190e5dd9240fd782aa8f",
+    "case-017": "6546ae47f88368f9f1369c73463ba5b43707d2a98bf8e480ffdd7dfce9b2bd19",
+    "case-018": "752a8284c23555ddfe380093536e2fd246c60f75a310aea2f1f2556630057c8f",
+    "case-019": "99b85f3760fdeee88f0bd6d03ac66fe0a974c649cb0eb334d2e4fc8e421221d6",
+    "case-020": "7b844a19af45e29915367307d2292c544cc333a306de5ecedd86a49b741683cd",
+    "case-021": "b87c8e9684df560b704db93d728fd8ad8424405a4d02d0d174c8bde555e24ac7"
+  }
+}

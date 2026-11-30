@@ -14,7 +14,7 @@ from typing import Any
 import yaml
 
 from agentic_datacenter.core.facility import FacilityError, load_facility
-from agentic_datacenter.core.profile import ProfileError, load_profile
+from agentic_datacenter.core.profile import Profile, ProfileError, load_profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import (
@@ -54,6 +54,7 @@ from agentic_datacenter.scenarios.llm_agent import (
 from agentic_datacenter.scenarios.provenance import (
     CARD_NAME,
     RECORD_NAME,
+    VERIFICATION_CARD,
     verify_record,
     write_record,
 )
@@ -271,7 +272,7 @@ def bench(argv: Sequence[str]) -> int:
     if args.action == "compare":
         return _compare(args.earlier, args.card, args.gate)
     if args.action == "record":
-        if not (args.directory / CARD_NAME).is_file():
+        if not any((args.directory / name).is_file() for name in (CARD_NAME, VERIFICATION_CARD)):
             print(f"agentic-datacenter bench: no {CARD_NAME} in {args.directory}", file=sys.stderr)
             return 1
         print(f"record written to {write_record(args.directory, code_commit(Path.cwd()))}")
@@ -709,7 +710,10 @@ def scenario(argv: Sequence[str]) -> int:
         prog="agentic-datacenter scenario", description="Run one scenario."
     )
     actions = parser.add_subparsers(dest="action", required=True)
-    run = actions.add_parser("run", help="Run a scenario and write its evidence bundle.")
+    run = actions.add_parser(
+        "run", help="Run a scenario and write its evidence bundle. Exit status: 0 its criteria "
+        "were met, 4 they were not (the bundle is written), 1 an error, 2 a wrong use.",
+    )  # fmt: skip
     run.add_argument(
         "scenario", type=_scenario_or_file, metavar="SCENARIO",
         help="A scenario of the library by its id, such as OP-03, or the path of a scenario "
@@ -759,15 +763,27 @@ def scenario(argv: Sequence[str]) -> int:
             print(problem, file=sys.stderr)
         for note in found["notes"]:
             print(f"note: {note}", file=sys.stderr)
-        if found["status"] == "INTACT":
-            print(
-                f"{args.bundle}: intact: {found['files_checked']} of {found['files_expected']} "
-                f"files match the manifest. Checked: {found['checked']}; not checked: "
-                f"{found['not_checked']}."
-            )
-            return 0
-        print(f"{args.bundle}: NOT intact")
-        return 1
+        if found["status"] != "INTACT":
+            print(f"{args.bundle}: NOT intact")
+            return 1
+        print(
+            f"{args.bundle}: intact: {found['files_checked']} of {found['files_expected']} "
+            f"files match the manifest. Checked: {found['checked']}; not checked: "
+            f"{found['not_checked']}."
+        )
+        from agentic_datacenter.scenarios.records import check_records  # noqa: PLC0415
+
+        agree = check_records(args.bundle)
+        for problem in agree["problems"]:
+            print(("note: " if agree["status"] == "NOT_CHECKED" else "") + problem,
+                  file=sys.stderr)  # fmt: skip
+        if agree["status"] == "INCONSISTENT":
+            print(f"{args.bundle}: records NOT consistent")
+            return 1
+        if agree["status"] == "CONSISTENT":
+            print(f"records: consistent for {agree['steps']} steps. Checked: {agree['checked']}; "
+                  f"not checked: {agree['not_checked']}.")  # fmt: skip
+        return 0
     installed = load_gates()
     if args.gate not in installed:
         print(
@@ -832,7 +848,9 @@ def scenario(argv: Sequence[str]) -> int:
     kind = "language_model" if factory is not None else "scripted"
     print(f"agent: {result.agent}. {agent_note(kind, language_model)}")
     print(f"evidence bundle: {args.out}")
-    return 0 if result.passed else 1
+    # The bundle is written either way. Criteria not met is its own status, so a loop
+    # that makes bundles is not stopped by a control that is meant to fail (ADR 0061).
+    return 0 if result.passed else CRITERIA_NOT_MET
 
 
 def gate(argv: Sequence[str]) -> int:
@@ -987,6 +1005,11 @@ def _json_lines(path: Path) -> list[dict[str, Any]]:
             raise ValueError(f"{path}:{number}: not a JSON object")
         lines.append(value)
     return lines
+
+
+#: The exit status of ``scenario run`` when the run's criteria were not met; its bundle
+#: is written. 1 is an error, 2 a wrong use of the command (ADR 0061).
+CRITERIA_NOT_MET = 4
 
 
 def _scenario_or_file(text: str) -> str:
@@ -1478,6 +1501,10 @@ def weekly(argv: Sequence[str]) -> int:
             )  # fmt: skip
             made.add_argument("--seed", type=int, default=1)
             made.add_argument(
+                "--bundles", type=Path,
+                help="Also write an evidence bundle of each run, to DIR/<scenario>/<agent>/<gate>.",
+            )  # fmt: skip
+            made.add_argument(
                 "--check", action="store_true",
                 help="Exit with status 1 if the week as drawn tests nothing (needs null_gate).",
             )  # fmt: skip
@@ -1550,8 +1577,10 @@ def weekly(argv: Sequence[str]) -> int:
         return 2
     report = drawn.run(
         week, randomness, facility, library,
-        {name: installed[name] for name in names}, seed=args.seed,
+        {name: installed[name] for name in names}, seed=args.seed, bundles=args.bundles,
     )  # fmt: skip
+    if args.bundles is not None:
+        print(f"evidence bundles: {args.bundles}")
     print(drawn.render(report))
     if args.out is not None:
         (args.out / "weekly_run.json").write_text(
@@ -1563,4 +1592,92 @@ def weekly(argv: Sequence[str]) -> int:
         for line in wrong:
             print(f"weekly: {line}", file=sys.stderr)
         return 1 if wrong else 0
+    return 0
+
+
+def verify(argv: Sequence[str]) -> int:
+    """Run a verifier on a challenge pack of evidence bundles with known verdicts (ADR 0062).
+
+    For a system that checks evidence rather than decides. Exit status 0 when the
+    card's status is PASS, 1 when it is not, 2 on a wrong use.
+    """
+    from . import verification as v
+
+    parser = argparse.ArgumentParser(
+        prog="agentic-datacenter verify",
+        description="Give a verifier cases whose verdicts are known, and count what it said.",
+    )
+    actions = parser.add_subparsers(dest="action", required=True)
+    for name, text in (
+        ("run", "Give every case of a pack to a verifier and write its card."),
+        ("make", "Write a pack, with its expected verdicts, to look at."),
+        ("freeze", "Make the frozen pack verification-v1 and keep it in the repository."),
+    ):
+        made = actions.add_parser(name, help=text)
+        if name != "freeze":
+            which = made.add_mutually_exclusive_group(required=True)
+            which.add_argument("--pack", help="A frozen pack, as verification-v1.")
+            which.add_argument("--week", help="The pack of an ISO week, as 2026-W49.")
+            made.add_argument("--randomness", help="The week's beacon randomness, offline.")
+            made.add_argument("--out", type=Path, required=True)
+        made.add_argument("--profile", type=Path, default=Path("profiles/generic_dc.yaml"))
+        made.add_argument("--contracts", type=Path, default=Path("contracts"))
+        if name == "run":
+            made.add_argument("--verifier", required=True,
+                              help="The command run for each case (ADC_VERIFIER).")  # fmt: skip
+            made.add_argument("--name", default="verifier", help="The name on the card.")
+            made.add_argument("--timeout", type=float, default=60.0, help="Seconds per case.")
+            made.add_argument("--verifier-version", default="",
+                              help="The exact version of the verifier, for the card.")  # fmt: skip
+    args = parser.parse_args(argv)
+    repo = Path.cwd()
+    try:
+        profile, contracts = load_profile(args.profile), ContractLibrary.load(args.contracts)
+        if args.action == "freeze":
+            return _freeze_pack(repo, profile, contracts)
+        if args.pack:
+            index, cases = v.frozen_pack(args.pack, repo)
+        else:
+            from . import weekly as drawn  # noqa: PLC0415
+
+            week = drawn.canonical(args.week)
+            randomness = args.randomness or drawn.fetch_randomness(drawn.round_for(week))
+            index, cases = v.week_pack(week, randomness, profile, contracts)
+    except (v.VerificationError, OSError, ValueError) as exc:
+        print(f"verify: {exc}", file=sys.stderr)
+        return 2
+    if args.action == "make":
+        v.write_pack(cases, args.out, str(index["name"]))
+        print(f"{len(cases)} cases of {index['name']} ({index['hash'][:12]}): {args.out}")
+        return 0
+    card = v.run(args.verifier, index, cases, args.out, args.name, args.timeout,
+                 args.verifier_version, code_commit(repo))  # fmt: skip
+    print(v.render(card))
+    print(f"card: {args.out / v.CARD_NAME}")
+    return 0 if card["status"] == "PASS" else 1
+
+
+def _freeze_pack(repo: Path, profile: Profile, contracts: ContractLibrary) -> int:
+    from . import verification as v  # noqa: PLC0415
+
+    name = "verification-v1"
+    folder, record = (
+        repo / "docs/bench/verification" / name,
+        repo / f"docs/bench/versions/{name}.json",
+    )
+    if folder.exists() or record.exists():
+        print(f"verify: {name} is frozen already; a frozen pack is never made again",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    made_by = code_commit(repo)  # before the pack is written, which the tree then holds
+    sources = [(load_scenario(s), g, a, seed, secs) for s, g, a, seed, secs in v.SOURCES_V1]
+    cases = v.make_cases(sources, profile, contracts, name)
+    index = v.write_pack(cases, folder, name)
+    record.write_text(json.dumps({
+        "name": name, "hash": index["hash"], "code_commit": made_by,
+        "sources": [list(s) for s in v.SOURCES_V1],
+        "expected": {c["id"]: c["expected"] for c in index["cases"]},
+        "case_hashes": {c.id: v.case_hash(c) for c in cases},
+    }, indent=2) + "\n", encoding="utf-8")  # fmt: skip
+    print(f"froze {name}: {len(cases)} cases, {index['hash'][:12]}")
     return 0

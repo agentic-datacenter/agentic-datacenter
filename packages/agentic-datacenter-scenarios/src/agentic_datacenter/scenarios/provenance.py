@@ -17,6 +17,8 @@ from typing import Any
 RECORD_SCHEMA = "adc-provenance/v1"
 RECORD_NAME = "provenance.json"
 CARD_NAME = "result_card.json"
+#: The card of the verification track (ADR 0062), recorded the same way.
+VERIFICATION_CARD = "verification_card.json"
 
 
 def _files(directory: Path) -> dict[str, str]:
@@ -30,6 +32,13 @@ def _files(directory: Path) -> dict[str, str]:
 
 def build_record(directory: Path, commit: str) -> dict[str, Any]:
     """Return the record of the result card in *directory*, made by the code at *commit*."""
+    if not (directory / CARD_NAME).is_file() and (directory / VERIFICATION_CARD).is_file():
+        made = json.loads((directory / VERIFICATION_CARD).read_text(encoding="utf-8"))
+        return {
+            "schema": RECORD_SCHEMA, "product": "Agentic-Datacenter", "code_commit": commit,
+            "card": VERIFICATION_CARD, "card_schema": made.get("schema"),
+            "pack": made.get("pack"), "files": _files(directory),
+        }  # fmt: skip
     card = json.loads((directory / CARD_NAME).read_text(encoding="utf-8"))
     return {
         "schema": RECORD_SCHEMA,
@@ -58,7 +67,8 @@ def verify_record(directory: Path) -> list[str]:
     except (OSError, ValueError, KeyError, TypeError):
         return [f"{RECORD_NAME} is missing or unreadable"]
     # A record that lists no card checks nothing a reader relies on (ADR 0051).
-    if CARD_NAME not in listed:
+    verifying = record.get("card") == VERIFICATION_CARD
+    if CARD_NAME not in listed and not (verifying and VERIFICATION_CARD in listed):
         return [f"{RECORD_NAME} does not list {CARD_NAME}: nothing would be verified"]
     if not str(record.get("code_commit") or "").strip():
         return [f"{RECORD_NAME} names no code commit"]
@@ -69,6 +79,14 @@ def verify_record(directory: Path) -> list[str]:
             problems.append(f"{name} is missing")
         elif present[name] != expected:
             problems.append(f"{name} does not match the hash in the record")
+    if not problems and verifying:
+        try:
+            made = json.loads((directory / VERIFICATION_CARD).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return [f"{VERIFICATION_CARD} cannot be read: {exc}"]
+        if not isinstance(made, dict) or made.get("pack") != record.get("pack"):
+            problems.append("the pack of the card is not the record's")
+        return sorted(problems)
     if not problems:
         try:
             card = json.loads((directory / CARD_NAME).read_text(encoding="utf-8"))
