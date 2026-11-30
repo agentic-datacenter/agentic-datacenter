@@ -82,8 +82,8 @@ def _numbers_as_in_rfc_8785(value: JsonValue) -> JsonValue:
     """Return *value* with each number as RFC 8785 writes it, so every language agrees.
 
     A number with no fraction is written as an integer (``21.0`` as ``21``),
-    as JavaScript writes it. One that JavaScript would write with an exponent
-    is refused: no step of a contract needs one.
+    as JavaScript writes it. One that JavaScript or Python would write with an
+    exponent (below 1e-4, or from 1e21) is refused: no step of a contract needs one.
 
     Raises:
         ValueError: If a number is not finite or would need an exponent.
@@ -93,7 +93,9 @@ def _numbers_as_in_rfc_8785(value: JsonValue) -> JsonValue:
     if isinstance(value, float):
         if value != value or value in (float("inf"), float("-inf")):
             raise ValueError("a number in an authorization is finite")
-        if value != 0 and not 1e-6 <= abs(value) < 1e21:
+        # Below 1e-4 Python writes an exponent ("1e-05") where JavaScript writes a
+        # decimal ("0.00001"), and below 1e-6 both do: refused, so the two always agree.
+        if value != 0 and not 1e-4 <= abs(value) < 1e21:
             raise ValueError(f"{value!r} would be written with an exponent; give it another way")
         return int(value) if value.is_integer() else value
     if isinstance(value, list | tuple):
