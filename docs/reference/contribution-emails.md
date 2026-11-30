@@ -1,6 +1,6 @@
 # Contribution emails
 
-The replies a maintainer sends during [the handling of a contribution](../guides/how-contributions-are-handled.md). They are templates: nothing sends them automatically yet ([operational status](onboarding-readiness.md)). `[...]` is filled in by hand; the contribution id is always quoted.
+The replies a maintainer sends during [the handling of a contribution](../guides/how-contributions-are-handled.md). They are templates: nothing sends them automatically yet ([operational status](onboarding-readiness.md)). `[...]` is filled in by hand; the contribution id is always quoted. The same templates serve grid contributions (`GR-` ids): there "values" are the requirements read, "entry" is the requirements file, and the report adds that a result is not a statement of compliance and a review is not regulatory approval.
 
 ## Acknowledgement
 
