@@ -35,12 +35,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen
       - name: The registry, from its branch, or a new one
+        id: registry
         run: |
           if git ls-remote --exit-code --heads origin weekly-registry >/dev/null; then
             git fetch --depth 1 origin weekly-registry
             git worktree add registry FETCH_HEAD
           else
-            git worktree add --detach registry && (cd registry && git checkout --orphan weekly-registry && git rm -rq .)
+            # A branch of its own with nothing of main in it: records only.
+            git worktree add --detach registry
+            (cd registry && git checkout -q --orphan weekly-registry && git rm -rqf . && git clean -fdqx)
           fi
       - name: Run and record every week that is missing
         run: uv run python tools/weekly_registry.py catch-up --registry registry --max "$MAX"
@@ -49,11 +52,17 @@ jobs:
       - name: Check every record against its week and round
         run: uv run python tools/weekly_registry.py verify --registry registry || [ ! -d registry/runs ]
       - name: Keep what was recorded
-        if: always()
+        # Also after a week that failed, so what was recorded is kept; never when the
+        # registry itself could not be set up.
+        if: always() && steps.registry.outcome == 'success'
         working-directory: registry
         run: |
           git add -A
           if git diff --cached --quiet; then echo "nothing new to record"; exit 0; fi
+          # Only records: a week's runs and the beacon rounds read. Anything else is refused.
+          if git diff --cached --name-only | grep -vE '^(runs/|randomness\.json$)'; then
+            echo "::error::the registry holds only records; the files above are not" >&2; exit 1
+          fi
           git -c user.name="agentic-datacenter weekly" -c user.email="weekly@users.noreply.github.com" \
             commit -qm "Weekly records: $(git diff --cached --name-only | grep -c '^runs/') week(s)"
           git push origin HEAD:refs/heads/weekly-registry
