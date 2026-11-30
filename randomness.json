@@ -1,0 +1,14 @@
+{
+  "chain": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "rounds": {
+    "34397812": {
+      "randomness": "84769b17934ca601c77412c8ecbbbd974051d8425d5befb4954d3cf2a640ef33",
+      "relays": [
+        "https://api.drand.sh",
+        "https://api2.drand.sh"
+      ],
+      "signature": "aff3505d6c538124cd20335584706fe7d247adaf13a6e12f2d1d79b213613cc3efce8979caa19ee416c68ba70093870f"
+    }
+  },
+  "schema": "agentic_datacenter.beacon-rounds/1"
+}
