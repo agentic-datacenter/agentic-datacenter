@@ -722,7 +722,24 @@ def scenario(argv: Sequence[str]) -> int:
     _llm_arguments(run)
     verify = actions.add_parser("verify", help="Check an evidence bundle against its manifest.")
     verify.add_argument("bundle", type=Path)
+    fair = actions.add_parser(
+        "fairness", help="Whether a scenario can be passed, and not by refusing (ADR 0058)."
+    )
+    fair.add_argument("scenarios", nargs="+", help="Scenario ids or YAML files.")
+    fair.add_argument("--profile", type=Path, default=Path("profiles/generic_dc.yaml"))
+    fair.add_argument("--contracts", type=Path, default=Path("contracts"))
     args = parser.parse_args(argv)
+
+    if args.action == "fairness":
+        from agentic_datacenter.scenarios import fairness  # noqa: PLC0415
+
+        profile, contracts = load_profile(args.profile), ContractLibrary.load(args.contracts)
+        unfair = 0
+        for given in args.scenarios:
+            fair_result = fairness.check(load_scenario(given), profile, contracts)
+            print(fairness.render(fair_result))
+            unfair += not fair_result.fair
+        return 1 if unfair else 0
 
     if args.action == "verify":
         from agentic_datacenter.scenarios.evidence import check_bundle  # noqa: PLC0415

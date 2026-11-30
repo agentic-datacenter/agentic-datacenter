@@ -1,5 +1,7 @@
 # Bring your equipment
 
+**A maker with a datasheet?** You need none of the steps below: [send one datasheet](../docs/guides/bring-your-own-equipment.md) by email or a short form, and we help with the rest.
+
 Use a named equipment model in your simulated facility, or contribute values for equipment you make. Reports record which model was used and how its values were checked, so readers can see what the result depends on.
 
 ## Try the example

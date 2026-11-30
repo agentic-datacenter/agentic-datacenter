@@ -228,7 +228,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     for line in sync(dry_run=args.dry_run) or ["no new result to read"]:
         print(line)
-    return 0
+    # A proposal GitHub refused fails the job, with the link to open it by hand.
+    return 1 if github_api.refused else 0
 
 
 if __name__ == "__main__":
