@@ -576,8 +576,22 @@ def _compare(earlier: Path, path: Path, gates: Sequence[str] | None) -> int:
 def _check(path: Path, gates: Sequence[str], publication: bool = False) -> int:
     """Print the release gate's findings for each gate; 1 if any gate fails."""
     card = json.loads(path.read_text(encoding="utf-8"))
-    version_file = Path("docs/bench/VERSION.json")
-    frozen = json.loads(version_file.read_text("utf-8")) if version_file.is_file() else None
+    if not gates:
+        # Nothing to check is not a pass (H6).
+        print("agentic-datacenter bench check: the card names no gate to check; give --gate",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    here = Path(__file__).resolve()
+    places = [Path("docs/bench/VERSION.json"),
+              *(parent / "docs/bench/VERSION.json" for parent in here.parents)]  # fmt: skip
+    version_file = next((p for p in places if p.is_file()), None)
+    frozen = json.loads(version_file.read_text("utf-8")) if version_file is not None else None
+    if publication and frozen is None:
+        # The card's own "frozen" is not taken on its word (H7).
+        print("agentic-datacenter bench check: docs/bench/VERSION.json, the frozen version a "
+              "season is checked against, was not found; run it from the repository",
+              file=sys.stderr)  # fmt: skip
+        return 2
     failed = False
     for gate in gates:
         report = gate_status(card, gate, publication, frozen)
