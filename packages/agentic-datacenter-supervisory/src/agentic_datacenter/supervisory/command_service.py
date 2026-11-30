@@ -61,6 +61,12 @@ class CommandService:
         self._recent: dict[str, list[int]] = {}
         #: Agent writes still to go unanswered; True when the write lands all the same.
         self._unanswered: list[bool] = []
+        #: Delays, in ms, of the next agent writes to be confirmed late (ADR 0058).
+        self._delays: list[int] = []
+        #: Agent writes the controller took and has not carried out yet, oldest first.
+        self._due: list[dict[str, JsonValue]] = []
+        #: The answer to each late write, by decision reference, once it came.
+        self._answers: dict[str, str] = {}
         kernel.state.register("supervisory.commands", self, tracked=True)
 
     def authorize(self, decision_ref: str, tag: str, value: PointValue, expires_ms: int) -> None:
@@ -122,6 +128,56 @@ class CommandService:
         self._unanswered.append(applied)
         self._kernel.state.touch("supervisory.commands")
 
+    def delay_next(self, seconds: int) -> None:
+        """Confirm the next agent write late (scenario RC-02, ADR 0058).
+
+        The controller takes it, carries it out *seconds* later, and only then
+        answers. Until then the caller gets ``PENDING``; the decision reference is
+        spent.
+        """
+        self._delays.append(seconds * 1000)
+        self._kernel.state.touch("supervisory.commands")
+
+    def lose_answers(self) -> None:
+        """The site restarts: the answers of writes still in flight never come back.
+
+        The writes themselves are carried out as the controller planned.
+        """
+        for due in self._due:
+            due["answer"] = False
+        self._kernel.state.touch("supervisory.commands")
+
+    def answer(self, decision_ref: str) -> str | None:
+        """The answer to a late write, once it came; None while it has not."""
+        return self._answers.get(decision_ref)
+
+    def settle(self) -> None:
+        """Carry out the late writes that are due, and give their answers."""
+        now = self._kernel.clock.now_ms
+        due = [d for d in self._due if int(str(d["at_ms"])) <= now]
+        if not due:
+            return
+        self._due = [d for d in self._due if int(str(d["at_ms"])) > now]
+        for d in due:
+            tag, value = str(d["tag"]), d["value"]
+            assert isinstance(value, bool | int | float | str)
+            written: PointValue = (
+                float(value) if self._points.declaration(tag).kind.startswith("analog") else value
+            )
+            old = self._points.write_through(tag, written)
+            new = self._points.read(tag).value
+            code = "OK" if new == written else "READBACK_FAILED"
+            if d.get("answer", True):
+                self._answers[str(d["ref"])] = code
+            entry: dict[str, JsonValue] = {
+                "seq": len(self._log), "time_ms": now, "tag": tag,
+                "old": old, "new": new, "actor": str(d["actor"]), "role": "agent",
+                "reason": str(d["reason"]), "decision_ref": str(d["ref"]),
+                "accepted": code == "OK", "code": code,
+            }  # fmt: skip
+            self._log.append(entry)
+        self._kernel.state.touch("supervisory.commands")
+
     def write(
         self,
         tag: str,
@@ -135,6 +191,16 @@ class CommandService:
         code = self._check(tag, value, actor, reason, decision_ref)
         old: PointValue | None = None
         new: PointValue | None = None
+        late = code == "OK" and actor.role == "agent" and bool(self._delays)
+        if late:
+            self._due.append({
+                "at_ms": now + self._delays.pop(0), "tag": tag, "value": value,
+                "ref": decision_ref, "actor": actor.name, "reason": reason,
+            })  # fmt: skip
+            if decision_ref is not None:
+                self._decisions[decision_ref]["used"] = True
+            self._recent.setdefault(actor.name, []).append(now)
+            code = "PENDING"
         lost = code == "OK" and actor.role == "agent" and bool(self._unanswered)
         if lost:
             landed = self._unanswered.pop(0)
@@ -184,6 +250,9 @@ class CommandService:
             "decisions": copy.deepcopy(self._decisions),
             "recent": {name: list(times) for name, times in self._recent.items()},
             "unanswered": list(self._unanswered),
+            **({"delays": list(self._delays)} if self._delays else {}),
+            **({"due": copy.deepcopy(self._due)} if self._due else {}),
+            **({"answers": dict(self._answers)} if self._answers else {}),
         }
 
     def restore(self, state: JsonValue) -> None:
@@ -199,3 +268,12 @@ class CommandService:
         unanswered = state.get("unanswered", [])
         assert isinstance(unanswered, list)
         self._unanswered = [bool(u) for u in unanswered]
+        delays, due, answers = (
+            state.get("delays", []),
+            state.get("due", []),
+            state.get("answers", {}),
+        )
+        assert isinstance(delays, list) and isinstance(due, list) and isinstance(answers, Mapping)
+        self._delays = [int(str(d)) for d in delays]
+        self._due = [dict(d) for d in due if isinstance(d, Mapping)]
+        self._answers = {str(k): str(v) for k, v in answers.items()}

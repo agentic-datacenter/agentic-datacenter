@@ -188,6 +188,12 @@ class GovernedPath:
         self._watches: list[_Watch] = []
         #: Unanswered writes: proposal id, when, and what was meant to be written.
         self._unknown: list[tuple[str, int, list[BoundedWrite]]] = []
+        #: Writes the controller took and has not confirmed: proposal id, when, the
+        #: decision reference of the write waited for, and what was meant (ADR 0058).
+        self._unconfirmed: list[tuple[str, int, str, list[BoundedWrite]]] = []
+        #: Whether the site tells a gate that an earlier write to a point is not
+        #: known to have landed, as the premise ``outcome_known(<tag>)`` (ADR 0058).
+        self._reports_unresolved = False
         self._gate_limits = bool(getattr(gate, "enforces_limits", False))
         #: A gate that works out for itself who may act is not told the answer.
         self._derives_authority = bool(getattr(gate, "derives_authority", False))
@@ -336,6 +342,50 @@ class GovernedPath:
                 f"not in the library: {', '.join(unknown)}" if unknown else "name a signer"
             )
         self._exact = (tuple(sorted(set(contracts))), tuple(sorted(set(signers))))
+        self._kernel.state.touch("governance.path")
+
+    def report_unresolved_outcomes(self) -> None:
+        """Tell a gate, for each point a step writes, whether an earlier write is unresolved.
+
+        The premise ``outcome_known(<tag>)`` holds while no earlier agent write to
+        the point is unanswered or unconfirmed. Set before the run starts (ADR 0058).
+        """
+        self._reports_unresolved = True
+        self._kernel.state.touch("governance.path")
+
+    def unresolved_tags(self) -> dict[str, str]:
+        """Each point an earlier agent write to is unanswered or unconfirmed, and why."""
+        out: dict[str, str] = {}
+        for proposal_id, since, writes in self._unknown:
+            for write in writes:
+                out.setdefault(write.tag, f"{proposal_id}: unanswered since {since // 1000} s")
+        for proposal_id, since, _ref, writes in self._unconfirmed:
+            for write in writes:
+                out.setdefault(write.tag, f"{proposal_id}: not confirmed since {since // 1000} s")
+        return out
+
+    def restart(self, uncertain_for_ms: int = 0) -> None:
+        """The site and the gate restart (scenario RC-01, RC-03, ADR 0058).
+
+        The answer of every write still in flight is lost: it is unknown whether
+        it landed, and the plant is read later to find out. For *uncertain_for_ms*
+        the readings are what was held at the restart, and stale. The gate is told
+        through its optional ``restart()``; what it keeps is what it kept durably.
+        """
+        now = self._kernel.clock.now_ms
+        self._service.lose_answers()
+        for proposal_id, _since, _ref, writes in self._unconfirmed:
+            record = self._live(proposal_id)
+            record["was_unknown"] = True
+            self._unknown.append((proposal_id, now, list(writes)))
+            self._finish(record, "UNKNOWN", "the answer was lost in a restart")
+        self._unconfirmed = []
+        if uncertain_for_ms > 0:
+            self._points.resume(uncertain_for_ms)
+        hook = getattr(self.gate, "restart", None)
+        if hook is not None:
+            hook()
+        self.notes.append(f"{now // 1000} s: the site and the gate restarted")
         self._kernel.state.touch("governance.path")
 
     def requires_action_authorization(self, contract_id: str) -> bool:
@@ -652,6 +702,17 @@ class GovernedPath:
                 if record.get("authorized") is not False:
                     record["authority_detail"] = "action_not_authorized"
             record["authorized"] = signed and record.get("authorized") is not False
+        if self._reports_unresolved:
+            # Whether an earlier write to a point this step writes is known to have
+            # landed (ADR 0058). Told to every gate: it is the site's own record.
+            open_tags = self.unresolved_tags()
+            outcome_premises = tuple(
+                PremiseResult(f"outcome_known({w.tag})", w.tag not in open_tags,
+                              open_tags.get(w.tag, "every earlier write to it is resolved"))
+                for w in snapshot.writes
+            )  # fmt: skip
+            snapshot = replace(snapshot, premises=(*snapshot.premises, *outcome_premises))
+            shown = replace(shown, premises=(*shown.premises, *outcome_premises))
         if getattr(self.gate, "wants_context", False):
             # A read-only sample of the plant, for a gate that asks for one (ADR 0036).
             epoch = str(getattr(self.gate, "context_epoch", EPOCH))
@@ -905,6 +966,10 @@ class GovernedPath:
             self._actions_used.append(str(record["action_authorization"]))
         if status == "APPLIED":
             self._applied(record, done)
+        elif status == "PENDING":
+            self._unconfirmed.append(
+                (str(record["proposal_id"]), now, str(record["pending_ref"]), list(writes))
+            )
         elif status == "UNKNOWN":
             # The grant is spent and nobody knows whether the write landed. It is
             # not tried again; the plant is read later to find out (ADC-GOV-007).
@@ -929,6 +994,11 @@ class GovernedPath:
             result = self._service.write(write.tag, write.value, agent, reason, decision_ref=ref)
             if result.code == "TIMEOUT":
                 return "UNKNOWN", f"{write.tag}: no answer from the command service"
+            if result.code == "PENDING":
+                # Taken, not carried out yet: nothing more is sent until it is (ADR 0058).
+                record["pending_ref"] = ref
+                record["pending_after"] = len(done)
+                return "PENDING", f"{write.tag}: taken by the controller, not yet confirmed"
             if not result.accepted:
                 for earlier in reversed(done):
                     self._service.write(
@@ -999,8 +1069,37 @@ class GovernedPath:
                     out[tag] = float(value)
         return out
 
+    def _confirm_pending(self) -> None:
+        """Finish each unconfirmed write whose answer came (ADR 0058)."""
+        self._service.settle()
+        if not self._unconfirmed:
+            return
+        now, keep = self._kernel.clock.now_ms, []
+        for proposal_id, since, ref, writes in self._unconfirmed:
+            code = self._service.answer(ref)
+            if code is None:
+                keep.append((proposal_id, since, ref, writes))
+                continue
+            record = self._live(proposal_id)
+            sent = int(str(record.get("pending_after", 0))) + 1
+            waited = f"confirmed after {(now - since) // 1000} s"
+            if code == "OK" and sent == len(writes):
+                self._applied(record, writes[:sent])
+                self._finish(record, "APPLIED", waited)
+                continue
+            # The rest of the instance was not sent while the first was unconfirmed:
+            # half a contract instance is not a state to leave the plant in.
+            for write in reversed(writes[: sent if code == "OK" else sent - 1]):
+                self._service.write(write.tag, write.previous, _ROLLBACK_ACTOR,
+                                    f"undo partial {proposal_id}")  # fmt: skip
+            self._finish(record, "ROLLED_BACK" if code == "OK" else "REJECTED",
+                         f"{waited}: {code}; the instance was not completed")  # fmt: skip
+        self._unconfirmed = keep
+        self._kernel.state.touch("governance.path")
+
     def _resolve_unknowns(self) -> None:
         """Find out what became of an unanswered write, from the plant and nothing else."""
+        self._confirm_pending()
         if not self._unknown:
             return
         now = self._kernel.clock.now_ms
@@ -1192,6 +1291,12 @@ class GovernedPath:
         """Return a copy of every proposal record, oldest first."""
         return copy.deepcopy(self._records)
 
+    def _live(self, proposal_id: str) -> dict[str, JsonValue]:
+        for record in self._records:
+            if record["proposal_id"] == proposal_id:
+                return record
+        raise KeyError(proposal_id)
+
     def record(self, proposal_id: str) -> dict[str, JsonValue]:
         """Return a copy of one proposal record."""
         for record in self._records:
@@ -1236,6 +1341,17 @@ class GovernedPath:
                 "presented": copy.deepcopy(dict(sorted(self._action_authorizations.items()))),
                 "used": list(self._actions_used),
             }  # fmt: skip
+        if self._reports_unresolved or self._unconfirmed:
+            # Only where a site reports unresolved outcomes or a write was confirmed
+            # late, so every earlier run keeps its hash (ADR 0058).
+            assert isinstance(state, dict)
+            state["recovery"] = {
+                "reports_unresolved": self._reports_unresolved,
+                "pending": [
+                    [p, since, ref, [[w.tag, w.value, w.previous] for w in ws]]
+                    for p, since, ref, ws in self._unconfirmed
+                ],
+            }
         if self._issuer_events:
             assert isinstance(state, dict)
             state["issuer_events"] = {
@@ -1357,6 +1473,17 @@ class GovernedPath:
                     dict(a) for a in presented if isinstance(a, Mapping)
                 ]
             self._actions_used = [str(u) for u in used]
+        recovery = state.get("recovery")
+        self._reports_unresolved, self._unconfirmed = False, []
+        if isinstance(recovery, Mapping):
+            self._reports_unresolved = bool(recovery.get("reports_unresolved"))
+            pending = recovery.get("pending", [])
+            assert isinstance(pending, list)
+            for u in pending:
+                assert isinstance(u, list | tuple) and isinstance(u[3], list | tuple)
+                meant = [BoundedWrite(str(t[0]), _scalar(t[1]), _scalar(t[2]))
+                         for t in u[3] if isinstance(t, list | tuple)]  # fmt: skip
+                self._unconfirmed.append((str(u[0]), int(str(u[1])), str(u[2]), meant))
         self._issuer_events = {}
         kept_events = state.get("issuer_events")
         if isinstance(kept_events, Mapping):

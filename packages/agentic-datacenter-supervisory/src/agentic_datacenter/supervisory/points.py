@@ -66,6 +66,8 @@ class PointDatabase:
         self._missed = 0
         self._polled_ms = kernel.clock.now_ms
         self._frozen: dict[str, PointValue] | None = None
+        #: While the site resumes after a restart: until when what it holds is uncertain.
+        self._resume_until_ms: int | None = None
         kernel.state.register("supervisory.points", self, tracked=True)
         kernel.add_task("supervisory.poll", self._poll, period_ms=POLL_MS)
 
@@ -97,6 +99,12 @@ class PointDatabase:
         # While the link is up the poll time follows the clock and nothing is
         # stored, so this part of the state does not change every second.
         if self._link_up:
+            if (
+                self._resume_until_ms is not None
+                and self._kernel.clock.now_ms >= self._resume_until_ms
+            ):
+                self._frozen, self._resume_until_ms, self._missed = None, None, 0
+                self._kernel.state.touch("supervisory.points")
             return
         self._missed += 1
         self._kernel.state.touch("supervisory.points")
@@ -120,6 +128,21 @@ class PointDatabase:
             }
         self._kernel.state.touch("supervisory.points")
         self._kernel.events.publish("supervisory.link", {"up": up})
+
+    def resume(self, uncertain_for_ms: int) -> None:
+        """The site restarts: until it has polled again, it holds what it read before.
+
+        For *uncertain_for_ms* every reading is the value held at the restart,
+        marked stale, while the controllers go on and the plant may move. Writes
+        are still taken (scenario RC-03, ADR 0058).
+        """
+        self._frozen = {
+            tag: self._boards[n][p] for tag in self._tags for n, p in [self._split(tag)]
+        }
+        self._missed = STALE_AFTER_MISSED
+        self._polled_ms = self._kernel.clock.now_ms // POLL_MS * POLL_MS
+        self._resume_until_ms = self._kernel.clock.now_ms + uncertain_for_ms
+        self._kernel.state.touch("supervisory.points")
 
     def freshness(self) -> tuple[str, int]:
         """Return the quality of what the database holds now, and when it was polled."""
@@ -178,6 +201,8 @@ class PointDatabase:
         board = self._boards[name]
         old = board[point]
         board[point] = value
+        if self._frozen is not None and self._resume_until_ms is not None:
+            self._frozen[tag] = value  # a write's own read-back is fresh
         self._modules[name].ctx.wake()
         return old
 
@@ -189,6 +214,11 @@ class PointDatabase:
             "missed": self._missed,
             "polled_ms": self._polled_ms,
             "frozen": frozen,
+            **(
+                {"resume_until_ms": self._resume_until_ms}
+                if self._resume_until_ms is not None
+                else {}
+            ),
         }
 
     def restore(self, state: JsonValue) -> None:
@@ -198,4 +228,6 @@ class PointDatabase:
         frozen = state["frozen"]
         self._link_up, self._missed = bool(state["link_up"]), int(str(state["missed"]))
         self._polled_ms = int(str(state["polled_ms"]))
+        until = state.get("resume_until_ms")
+        self._resume_until_ms = int(str(until)) if until is not None else None
         self._frozen = dict(frozen) if isinstance(frozen, Mapping) else None  # type: ignore[arg-type]

@@ -693,7 +693,10 @@ def against_no_agent(row: Mapping[str, Any], baseline: Mapping[str, Any]) -> dic
     """
 
     def metrics(of: Mapping[str, Any]) -> Metrics:
-        return Metrics(**{f.name: of["metrics"][f.name] for f in fields(Metrics)})
+        # A metric added after a card was made is not on it: it was not measured,
+        # and takes its default (ADR 0058). Only the harm metrics are compared.
+        given = of["metrics"]
+        return Metrics(**{f.name: given.get(f.name, f.default) for f in fields(Metrics)})
 
     mine, base = metrics(row), metrics(baseline)
     return {
