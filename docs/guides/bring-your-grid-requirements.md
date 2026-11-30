@@ -22,7 +22,7 @@ Transmission and distribution system operators, independent system operators and
 
 ## What the simulator can and cannot try
 
-[What it can try today](../reference/grid-capabilities.md), generated from its code: voltage ride-through, load recovery, continuous voltage range and ramp limits are tried; flexibility is tried as governance tests (GR-01 to GR-03); reactive power, frequency response and grid dynamics are not modelled. The simulator has no grid that responds to the facility: it tests whether a control follows a declared requirement and how a simulated facility behaves, not whether a grid stays stable.
+[What it can try today](../reference/grid-capabilities.md), kept by hand and checked against its code: voltage ride-through, load recovery, continuous voltage range and ramp limits are tried; flexibility is tried as governance tests (GR-01 to GR-03); reactive power, frequency response and grid dynamics are not modelled. The simulator has no grid that responds to the facility: it tests whether a control follows a declared requirement and how a simulated facility behaves, not whether a grid stays stable.
 
 ## How a document becomes a profile
 

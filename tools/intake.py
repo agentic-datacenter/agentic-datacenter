@@ -697,6 +697,15 @@ GRID_STATUS = {
     "site-specific": None, "site_specific": None,
 }  # fmt: skip
 GRID_DOCUMENT = ("authority", "title", "publisher", "published", "url", "sections", "applies_to")
+#: What the command line takes of a grid document.
+GRID_FIELDS = (*GRID_DOCUMENT, "status", "revision", "effective")
+
+
+def grid_id(subject: Mapping[str, str], version: int) -> str:
+    """The id of a requirements file: where, whose, which version."""
+    where = _slug(subject.get("where", "grid")).replace("_", "-")
+    whose = _slug(subject.get("authority", "")).replace("_", "-")
+    return f"{where}-{whose}-v{version}" if whose else f"{where}-v{version}"
 
 
 @dataclass
@@ -722,9 +731,11 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
     if s.get("url") and not s["url"].startswith("https://"):
         waiting.append("the document's address is not https")
     values: dict[str, float] = {}
-    curve: list[list[float]] = []
+    curves: dict[str, list[list[float]]] = {}
     not_checked, unsupported = [], []
     for e in c.extracted:
+        if e.review == "rejected":
+            continue  # a row left out (a formula, no name): nothing of it reaches the file
         name = e.parameter.strip().lower()
         if name in GRID_NOT_MODELLED:
             not_checked.append({"what": e.parameter, "why": GRID_NOT_MODELLED[name]})
@@ -743,7 +754,7 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
             if not isinstance(at, int | float):
                 waiting.append(f"{e.parameter}: no time (at_ms) for the point")
                 continue
-            curve.append([int(at), round(e.normalized_value, 4)])
+            curves.setdefault(e.source_sha256, []).append([int(at), round(e.normalized_value, 4)])
             continue
         if target == "ramp":
             key = {"MW/min": "limit_mw_per_min", "share/s": "limit_share_per_s"}.get(
@@ -757,13 +768,21 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
             waiting.append(f"{e.parameter}: the documents disagree")
             continue
         values[target] = e.normalized_value
+    # A curve is one document's: two documents that give different curves wait for a
+    # person. (One document may give two values at one time: that is a step.)
+    curve: list[list[float]] = []
+    given = {sha: sorted(points) for sha, points in curves.items()}
+    if len({tuple(map(tuple, p)) for p in given.values()}) > 1:
+        waiting.append("ride-through points: the documents give different curves")
+    elif given:
+        curve = next(iter(given.values()))
     if not values and not curve:
         missing.append("at least one requirement this model can try")
     if missing or waiting:
         return GridMapped(None, missing, unsupported, waiting)
     profile: dict[str, Any] = {
         "schema": "agentic_datacenter.grid-requirements/1",
-        "id": f"{_slug(s.get('where', 'grid')).replace('_', '-')}-v{version}",
+        "id": grid_id(s, version),
         "version": version,
         "jurisdiction": s.get("where", ""),
         "authority": s["authority"],
@@ -779,7 +798,11 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
     for key in ("revision", "effective"):
         if s.get(key):
             profile["source"][key] = s[key]
-    profile["source"]["digest"] = f"sha256:{c.documents[0].sha256}" if c.documents else ""
+    # The authority's own document as received (a PDF, say), not a table read from it.
+    # Without that document the file names no digest rather than an empty one.
+    own = [d for d in c.documents if not d.parsed and d.kind != "too_large"]
+    if own:
+        profile["source"]["digest"] = f"sha256:{own[0].sha256}"
     if supersedes:
         profile["supersedes"] = supersedes
     if any(k.startswith("recovery.") for k in values):
@@ -914,6 +937,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     new.add_argument("--maker", default="")
     new.add_argument("--product", default="")
     new.add_argument("--where", default="", help="Country, region or operator, for grid.")
+    for key in GRID_FIELDS:
+        new.add_argument(f"--{key.replace('_', '-')}", dest=f"grid_{key}", default="",
+                         help="For grid: as the document states it.")  # fmt: skip
     new.add_argument("--document", action="append", default=[],
                      help="A file, or the https:// link of a public document.")  # fmt: skip
     new.add_argument("--channel", default="email", choices=["email", "github", "file"])
@@ -928,6 +954,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     show = actions.add_parser("report")
     show.add_argument("id")
     show.add_argument("--module", default="cooling.chw_plant")
+    show.add_argument("--version", type=int, default=1, help="For grid: the file's version.")
+    show.add_argument("--supersedes", default="", help="For grid: the file it supersedes.")
     step_to = actions.add_parser("move", help="Move a contribution to a state of its lifecycle.")
     step_to.add_argument("id")
     step_to.add_argument("state", choices=STATES)
@@ -948,6 +976,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise IntakeError(f"{missing[0][:80]!r} is neither a file nor an https:// link")
             docs = [(p.name, p.read_bytes()) for p in files]
             subject = {"maker": args.maker, "product": args.product, "where": args.where}
+            subject.update({k: getattr(args, f"grid_{k}") for k in GRID_FIELDS})
             c = receive(args.kind, subject, docs, args.channel, args.sender, base, today, links)
             print(f"{c.id}: received; {len(c.documents)} document(s), {len(c.links)} link(s)")
             return 0
@@ -975,10 +1004,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 c.attribution = args.attribution
             save(c, base)
             print(f"{c.id}: {'may be published' if publishable(c)[0] else 'may not be published'}")
+        elif args.action == "report" and c.kind == "grid":
+            from agentic_datacenter.scenarios import grid_check
+
+            made = map_grid(c, args.version, args.supersedes)
+            checked = grid_check.problems(made.profile) if made.profile is not None else None
+            print(report(c, made, checked))
         elif args.action == "report":
-            mapped = map_equipment(c, args.module) if c.kind == "equipment" else None
+            mapped = map_equipment(c, args.module)
             found = None
-            if mapped is not None and mapped.entry is not None:
+            if mapped.entry is not None:
                 found = validate_equipment(mapped.entry, source_record(c))
             print(report(c, mapped, found))
     except IntakeError as exc:

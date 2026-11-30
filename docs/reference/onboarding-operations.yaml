@@ -1,6 +1,8 @@
 # What was set up and checked outside the code, with its date. The readiness gate
 # (tools/onboarding_readiness.py) counts an item outside the repository as PASS only
-# from a record here. No personal data and no message content are kept here.
+# from a record here that shows it: CI a run that succeeded on the code checked, the
+# live site a list of pages each answering 200, the private channel its permissions
+# checked and shared with nobody. No personal data and no message content are kept here.
 schema: agentic_datacenter.onboarding-operations/1
 records:
   email_intake:
@@ -21,6 +23,8 @@ records:
       A restricted Google Drive folder owned by the project's mailbox, with inherited
       access turned off; a folder per contribution is shared only with the addresses
       the contributor names, after the terms are agreed.
-    verified: the folder's permissions list its owner only
+    permissions_checked: true
+    shared_with: []
+    verified: the folder's permissions list its owner only, the project's mailbox
     procedure: docs/guides/confidential-contributions.md
     label: the mailbox label "Agentic-Datacenter/Confidential"

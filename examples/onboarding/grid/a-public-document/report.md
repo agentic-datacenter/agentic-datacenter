@@ -6,6 +6,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 ## Documents
 
+- requirements-issue-1.pdf (pdf, SHA-256 `2f51d8180e942c38…`): pdf: accepted for a person to read, not parsed
 - requirements.csv (csv, SHA-256 `6994f88b5e805379…`)
 
 ## Values read
@@ -25,7 +26,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 ## What the model tries
 
-- made: requirements file `example-land-v1`, status `proposed`, trying ride_through, recovery, ramp
+- made: requirements file `example-land-fictional-system-operator-synthetic-v1`, status `proposed`, trying ride_through, recovery, ramp
 - not tried by the model: reactive power
 
 ## Checks
@@ -37,7 +38,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 - PASS: the requirements file is valid
 
 ```text
-example-land-v1: Example Land, Fictional System Operator (synthetic)
+example-land-fictional-system-operator-synthetic-v1: Example Land, Fictional System Operator (synthetic)
   Status: PROPOSED, not in force. As the document states: consultation. Read from contribution GR-2026-0001; what is finally required may differ.
   Source: Fictional System Operator, Requirements for data centers as consumers of power, issue 1 (2026-11-01), 4.2 to 4.5; read 2026-11-30
   Applies to: Synthetic: consumption facilities of 50 MW or more.

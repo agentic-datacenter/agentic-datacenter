@@ -210,24 +210,48 @@ def problems(data: object) -> list[str]:
 def versions(folder: Path) -> list[str]:
     """What is wrong with the versions of the files in *folder* (ADR 0060).
 
-    Each id once, each ``supersedes`` naming a file there, and no file superseded twice.
+    Each id once; each ``supersedes`` naming a file there, of the same authority and
+    jurisdiction and of a lower version; no file superseded twice; and no file that,
+    following what each supersedes, comes back to itself.
     """
     found: list[str] = []
     ids: dict[str, str] = {}
+    files: dict[str, dict[str, object]] = {}
     superseded: dict[str, list[str]] = {}
     for path in sorted(folder.glob("*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         key = str(data.get("id", ""))
         if key in ids:
             found.append(f"{path.name}: id {key} is also {ids[key]}")
-        ids[key] = path.name
+        ids[key], files[key] = path.name, data
         if data.get("supersedes"):
-            superseded.setdefault(str(data["supersedes"]), []).append(path.name)
+            superseded.setdefault(str(data["supersedes"]), []).append(key)
     for old, by in superseded.items():
+        names = ", ".join(ids[b] for b in by)
         if old not in ids:
-            found.append(f"{', '.join(by)}: supersedes {old}, which is not here")
+            found.append(f"{names}: supersedes {old}, which is not here")
+            continue
         if len(by) > 1:
-            found.append(f"{old} is superseded by more than one file: {', '.join(by)}")
+            found.append(f"{old} is superseded by more than one file: {names}")
+        earlier = files[old]
+        for newer in by:
+            later = files[newer]
+            for field in ("authority", "jurisdiction"):
+                if later.get(field) != earlier.get(field):
+                    found.append(f"{ids[newer]}: supersedes {old} of another {field}")
+            given = (later.get("version"), earlier.get("version"))
+            if not all(isinstance(v, int) and not isinstance(v, bool) for v in given) or (
+                int(str(given[0])) <= int(str(given[1]))
+            ):
+                found.append(f"{ids[newer]}: version {given[0]} does not follow {old}'s {given[1]}")
+    for start in files:
+        seen, at = {start}, files[start].get("supersedes")
+        while isinstance(at, str) and at in files:
+            if at in seen:
+                found.append(f"{ids[start]}: what it supersedes comes back to {at}")
+                break
+            seen.add(at)
+            at = files[at].get("supersedes")
     return found
 
 

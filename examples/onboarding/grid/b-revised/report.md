@@ -6,6 +6,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 ## Documents
 
+- requirements-issue-2.pdf (pdf, SHA-256 `7f53afe6cdef6b7e…`): pdf: accepted for a person to read, not parsed
 - requirements.csv (csv, SHA-256 `a7c97e86a5b949bf…`)
 
 ## Values read
@@ -25,7 +26,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 ## What the model tries
 
-- made: requirements file `example-land-v2`, status `proposed`, trying ride_through, recovery, ramp
+- made: requirements file `example-land-fictional-system-operator-synthetic-v2`, status `proposed`, trying ride_through, recovery, ramp
 - not tried by the model: reactive power
 
 ## Checks
@@ -34,14 +35,14 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 ## Versions
 
-- `example-land-v2` supersedes `example-land-v1`; both are kept: PASS
+- `example-land-fictional-system-operator-synthetic-v2` supersedes `example-land-fictional-system-operator-synthetic-v1`; both are kept: PASS
 
 ## Version 1, played
 
 - PASS: the requirements file is valid
 
 ```text
-example-land-v1: Example Land, Fictional System Operator (synthetic)
+example-land-fictional-system-operator-synthetic-v1: Example Land, Fictional System Operator (synthetic)
   Status: PROPOSED, not in force. As the document states: consultation. Read from contribution GR-2026-0001; what is finally required may differ.
   Source: Fictional System Operator, Requirements for data centers as consumers of power, issue 1 (2026-11-01), 4.2 to 4.5; read 2026-11-30
   Applies to: Synthetic: consumption facilities of 50 MW or more.
@@ -88,7 +89,7 @@ Result: 4 met, 1 measured only. Not a statement of compliance: a simulated facil
 - PASS: the requirements file is valid
 
 ```text
-example-land-v2: Example Land, Fictional System Operator (synthetic)
+example-land-fictional-system-operator-synthetic-v2: Example Land, Fictional System Operator (synthetic)
   Status: PROPOSED, not in force. As the document states: consultation. Read from contribution GR-2026-0002; what is finally required may differ.
   Source: Fictional System Operator, Requirements for data centers as consumers of power, issue 2 (2026-11-20), 4.2 to 4.5; read 2026-11-30
   Applies to: Synthetic: consumption facilities of 50 MW or more.

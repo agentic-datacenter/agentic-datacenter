@@ -16,7 +16,7 @@ Most contributions are public: a datasheet, a link, a requirement anyone can rea
 
 You get a folder of your own in a restricted Google Drive folder owned by the project's mailbox. The folder is shared only with the addresses you name, and with nobody else; it inherits no other access. Upload there. Email attachments are not used for confidential material.
 
-In the project's mailbox, the conversation is labelled *Confidential*, and the contribution is registered with its own number (`tools/intake.py`); its record says that it is private, and no document of it is ever committed to the repository.
+In the project's mailbox, the conversation is labelled *Agentic-Datacenter/Confidential*, and the contribution is registered with its own number (`tools/intake.py`). Calibration data kept private is held in the state `PRIVATE_CALIBRATION` (`tools/intake.py move <id> PRIVATE_CALIBRATION`). No document of it is ever committed to the repository: staging is outside it.
 
 ## Keeping and deleting
 

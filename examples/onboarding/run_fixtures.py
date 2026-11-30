@@ -155,9 +155,15 @@ GRID_DOCUMENT = {
 }  # fmt: skip
 
 
+Grid = tuple[intake.Contribution, intake.GridMapped]
+
+
 def _grid(folder: Path, base: Path, subject: dict[str, str], version: int = 1,
-          supersedes: str = "") -> tuple[intake.Contribution, intake.GridMapped]:  # fmt: skip
+          supersedes: str = "", source: str = "") -> Grid:  # fmt: skip
+    """The authority's document (a synthetic PDF, read by a person) and the table read from it."""
     documents = [(p.name, p.read_bytes()) for p in sorted(folder.glob("*.csv"))]
+    if source:
+        documents.insert(0, (source, (folder / source).read_bytes()))
     c = intake.receive("grid", subject, documents, "email", "fixture <none>", base, TODAY)
     intake.move(c, "RIGHTS_REVIEW", "sent by email", TODAY)
     c.rights.update(inspect="granted", extract_values="granted", publish_values="granted",
@@ -170,27 +176,35 @@ def _grid(folder: Path, base: Path, subject: dict[str, str], version: int = 1,
     return c, intake.map_grid(c, version, supersedes)
 
 
-def _play(profile: dict[str, Any], folder: Path) -> list[str]:
-    """Write the requirements file beside the fixture and play it against the generic facility."""
+#: Files a fixture makes beside it, with their text: written, or with --check compared.
+MADE: dict[Path, str] = {}
+
+
+def _play(profile: dict[str, Any], folder: Path, base: Path) -> list[str]:
+    """Play the requirements file against the generic facility; keep it to be written."""
     from agentic_datacenter.core.profile import load_profile
     from agentic_datacenter.scenarios.grid_check import check, load_requirements, problems, render
 
     found = problems(profile)
     if found:
         return [f"- FAIL: {p}" for p in found]
-    path = folder / f"{profile['id']}.yaml"
-    path.write_text(yaml.safe_dump(profile, sort_keys=False), "utf-8")
-    result = check(load_requirements(path), load_profile(REPO / "profiles/generic_dc.yaml"))
+    text = yaml.safe_dump(profile, sort_keys=False)
+    MADE[folder / f"{profile['id']}.yaml"] = text
+    played = base / f"{profile['id']}.yaml"
+    played.parent.mkdir(parents=True, exist_ok=True)
+    played.write_text(text, "utf-8")
+    result = check(load_requirements(played), load_profile(REPO / "profiles/generic_dc.yaml"))
     return ["- PASS: the requirements file is valid", "", "```text",
             render(result).rstrip(), "```"]  # fmt: skip
 
 
 def grid_a(base: Path) -> str:
     """One public document: a requirements file, played, reported."""
-    c, mapped = _grid(HERE / "grid/a-public-document", base, dict(GRID_DOCUMENT))
+    c, mapped = _grid(HERE / "grid/a-public-document", base, dict(GRID_DOCUMENT),
+                      source="requirements-issue-1.pdf")  # fmt: skip
     intake.move(c, "VALIDATION", "mapped", TODAY)
     assert mapped.profile is not None
-    lines = _play(mapped.profile, HERE / "grid/a-public-document")
+    lines = _play(mapped.profile, HERE / "grid/a-public-document", base)
     intake.move(c, "CONTRIBUTOR_REVIEW", "report sent", TODAY)
     return intake.report(c, mapped, [], ["", "## Played against the generic facility", "", *lines])
 
@@ -199,18 +213,20 @@ def grid_b(base: Path) -> str:
     """A revised requirement: version 2 supersedes version 1, both kept, outcomes compared."""
     from agentic_datacenter.scenarios.grid_check import versions
 
-    one_c, one = _grid(HERE / "grid/a-public-document", base, dict(GRID_DOCUMENT))
+    one_c, one = _grid(HERE / "grid/a-public-document", base, dict(GRID_DOCUMENT),
+                       source="requirements-issue-1.pdf")  # fmt: skip
     revised = {**GRID_DOCUMENT, "revision": "issue 2", "published": "2026-11-20",
                "title": "Requirements for data centers as consumers of power, issue 2",
                "url": "https://example.invalid/requirements-issue-2.pdf"}  # fmt: skip
     assert one.profile is not None
-    c, two = _grid(HERE / "grid/b-revised", base, revised, 2, one.profile["id"])
+    c, two = _grid(HERE / "grid/b-revised", base, revised, 2, one.profile["id"],
+                   source="requirements-issue-2.pdf")  # fmt: skip
     intake.move(c, "VALIDATION", "mapped", TODAY)
     assert two.profile is not None
     folder = HERE / "grid/b-revised"
-    first = _play(one.profile, folder)
-    second = _play(two.profile, folder)
-    chain = versions(folder)
+    first = _play(one.profile, folder, base / "b")
+    second = _play(two.profile, folder, base / "b")
+    chain = versions(base / "b")
     del one_c
     intake.move(c, "CONTRIBUTOR_REVIEW", "report sent", TODAY)
     return intake.report(c, two, [], [
@@ -249,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", action="append", default=[])
     args = parser.parse_args(argv)
     stale = []
+    MADE.clear()
     for name, run in FIXTURES.items():
         if args.only and name not in args.only:
             continue
@@ -261,6 +278,13 @@ def main(argv: list[str] | None = None) -> int:
         else:
             out.write_text(text, "utf-8")
             print(f"wrote {out.relative_to(REPO)}")
+    for path, text in MADE.items():
+        if args.check:
+            if not path.is_file() or path.read_text("utf-8") != text:
+                stale.append(str(path.relative_to(REPO)))
+        else:
+            path.write_text(text, "utf-8")
+            print(f"wrote {path.relative_to(REPO)}")
     if stale:
         print(f"not current: {', '.join(stale)}; run {Path(__file__).name}", file=sys.stderr)
         return 1

@@ -24,7 +24,7 @@ PREPARED — NOT SENT. Send only once the grid track of the readiness report is 
 
 ## Power-system engineers
 
-> The model steps every 100 ms, has no source impedance at the incomer, and no grid that responds; it tries ride-through curves, recovery levels, continuous voltage ranges and ramp limits on a generic facility, and holds a governance control to frequency, ramp and voltage conditions (GR-01 to GR-03). [What it can try](https://agentic-datacenter.github.io/agentic-datacenter/reference/grid-capabilities/) is generated from the code. Requirement files are versioned: a revision supersedes, the old is kept.
+> The model steps every 100 ms, has no source impedance at the incomer, and no grid that responds; it tries ride-through curves, recovery levels, continuous voltage ranges and ramp limits on a generic facility, and holds a governance control to frequency, ramp and voltage conditions (GR-01 to GR-03). [What it can try](https://agentic-datacenter.github.io/agentic-datacenter/reference/grid-capabilities/) is kept by hand and checked against the code. Requirement files are versioned: a revision supersedes, the old is kept.
 
 ## Regulators and researchers
 

@@ -106,14 +106,14 @@
         "item": "No misleading manufacturer claims",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "no sentence asserts it, in 8 pages"
+        "evidence": "no sentence asserts it, in 9 pages"
       },
       {
         "id": "promises",
         "item": "No unsupported promises",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "no sentence asserts it, in 8 pages"
+        "evidence": "no sentence asserts it, in 9 pages"
       }
     ]
   },
@@ -167,14 +167,14 @@
         "item": "Source provenance is preserved",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/a-public-document: the digest is the SHA-256 of requirements-issue-1.pdf, the document itself"
       },
       {
         "id": "status",
         "item": "Regulatory status is correctly classified",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/a-public-document/example-land-fictional-system-operator-synthetic-v1.yaml, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "versions",
@@ -237,7 +237,7 @@
         "item": "No misleading compliance or endorsement claims",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "no sentence asserts it, in 2 pages"
+        "evidence": "no sentence asserts it, in 5 pages"
       }
     ]
   }

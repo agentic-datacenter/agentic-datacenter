@@ -37,18 +37,78 @@ Item = tuple[str, str, bool, Callable[[], tuple[str, str]]]
 OPERATIONS = "docs/reference/onboarding-operations.yaml"
 
 
-def _ops(key: str, needs: tuple[str, ...], otherwise: tuple[str, str],
-         track: str | None = None) -> tuple[str, str]:  # fmt: skip
-    """PASS from a dated record of what was set up and checked; *otherwise* without one."""
+#: What a CI run must not have changed since, for its record to speak for the code here.
+CODE = ("tools", "examples/onboarding", "packages", ".github", "profiles", "contracts")
+
+
+def _git(*args: str) -> tuple[int, str]:
+    import subprocess  # noqa: PLC0415
+
+    try:
+        done = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True,  # noqa: S603, S607
+                              check=False, timeout=30)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return done.returncode, done.stdout
+
+
+def _record(key: str) -> dict[str, object] | None:
     import yaml  # noqa: PLC0415
 
     text = _read(OPERATIONS)
-    record = ((yaml.safe_load(text) or {}).get("records") or {}).get(key) if text else None
-    if not isinstance(record, dict) or not record.get("date"):
+    found = ((yaml.safe_load(text) or {}).get("records") or {}).get(key) if text else None
+    return found if isinstance(found, dict) and found.get("date") else None
+
+
+def _problem(key: str, record: dict[str, object], track: str | None) -> str:
+    """What makes a record not show what it is for; empty when it does."""
+    tracks = record.get("tracks")
+    if track is not None and (not isinstance(tracks, list) or track not in tracks):
+        return f"it does not name the {track} track"
+    if key == "email_intake":
+        missing = [n for n in ("mailbox", "test", "operated") if not record.get(n)]
+        return f"it lacks {', '.join(missing)}" if missing else ""
+    if key == "private_channel":
+        if record.get("permissions_checked") is not True:
+            return "the channel's permissions were not checked"
+        if record.get("shared_with") != []:
+            return "the channel is shared beyond its owner"
+        return "" if record.get("procedure") else "it names no procedure"
+    if key == "ci":
+        if record.get("conclusion") != "success":
+            return f"the run's conclusion is {record.get('conclusion')!r}, not success"
+        commit = str(record.get("commit") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return "it names no full commit"
+        if _git("merge-base", "--is-ancestor", commit, "HEAD")[0] != 0:
+            return f"{commit[:7]} is not in the history of what is checked here"
+        if _git("diff", "--quiet", commit, "HEAD", "--", *CODE)[0] != 0:
+            return f"the code changed after {commit[:7]}, the commit the run checked"
+        return ""
+    if key == "live_site":
+        pages = record.get("pages")
+        if not isinstance(pages, list) or not pages:
+            return "it lists no page checked"
+        bad = [str(p.get("url")) for p in pages
+               if not isinstance(p, dict) or p.get("status") != 200]  # fmt: skip
+        return f"not answered with 200: {', '.join(bad)}" if bad else ""
+    return f"no rule for {key}"
+
+
+NOT_LIVE = ("NOT_TESTED", "the live site is checked after merge, and recorded")
+NO_MAILBOX = ("BLOCKED", "no mailbox is set up for intake, and no message was tested")
+NO_CHANNEL = ("BLOCKED", "no private transfer channel is set up and checked")
+NO_CI = ("NOT_TESTED", "known only from a recorded CI run on the main branch")
+
+
+def _ops(key: str, otherwise: tuple[str, str], track: str | None = None) -> tuple[str, str]:
+    """PASS from a dated record that shows what it is for; *otherwise* without one."""
+    record = _record(key)
+    if record is None:
         return otherwise
-    missing = [n for n in needs if not record.get(n)]
-    if missing or (track and track not in record.get("tracks", [track])):
-        return ("FAIL", f"the record {key} in {OPERATIONS} lacks {', '.join(missing) or track}")
+    problem = _problem(key, record, track)
+    if problem:
+        return ("FAIL", f"the record {key} in {OPERATIONS}: {problem}")
     return ("PASS", f"{OPERATIONS}: {key}, {record['date']}")
 
 
@@ -105,6 +165,27 @@ def _denied(sentence: str, start: int) -> bool:
     return bool(NEGATION.search(" ".join(clause.split()[-6:])))
 
 
+#: The id of the fixtures' requirements files, without their version.
+GRID_FILE = "example-land-fictional-system-operator-synthetic"
+
+
+def _provenance(folder: str, source: str) -> tuple[str, str]:
+    """The file's digest is the SHA-256 of the authority's document, and it cites its sections."""
+    import hashlib  # noqa: PLC0415
+
+    document = REPO / folder / source
+    text = _read(f"{folder}/{GRID_FILE}-v1.yaml")
+    if not document.is_file() or not text:
+        return "FAIL", f"{folder} lacks {source} or its requirements file"
+    data = yaml.safe_load(text)
+    digest = (data.get("source") or {}).get("digest")
+    if digest != "sha256:" + hashlib.sha256(document.read_bytes()).hexdigest():
+        return "FAIL", f"the digest is not the SHA-256 of {source}"
+    if not (data.get("source") or {}).get("sections") or not data.get("contribution"):
+        return "FAIL", "the file cites no sections or no contribution"
+    return "PASS", f"{folder}: the digest is the SHA-256 of {source}, the document itself"
+
+
 def _clean(paths: tuple[str, ...], pattern: re.Pattern[str], what: str) -> tuple[str, str]:
     """No sentence asserts *pattern*.
 
@@ -127,19 +208,21 @@ def _clean(paths: tuple[str, ...], pattern: re.Pattern[str], what: str) -> tuple
 EQ = "examples/onboarding/equipment"
 GR = "examples/onboarding/grid"
 GRID_PAGES = ("docs/guides/bring-your-grid-requirements.md",
-              "docs/reference/grid-capabilities.md")  # fmt: skip
+              "docs/reference/grid-capabilities.md",
+              ".github/ISSUE_TEMPLATE/grid-requirements.yml", "outreach/grid.md",
+              "docs/guides/confidential-contributions.md")  # fmt: skip
 EQUIPMENT_PAGES = ("docs/guides/bring-your-own-equipment.md",
                    "docs/guides/how-contributions-are-handled.md",
                    "docs/reference/equipment-directory.md",
                    "docs/reference/contribution-emails.md",
                    ".github/ISSUE_TEMPLATE/equipment-registration.yml",
-                   "outreach/README.md", "outreach/equipment.md", "README.md")  # fmt: skip
+                   "outreach/README.md", "outreach/equipment.md", "README.md",
+                   "docs/guides/confidential-contributions.md")  # fmt: skip
 
 ITEMS: dict[str, list[Item]] = {
     "equipment": [
         ("site", "Documentation website is accessible", True,
-         lambda: _ops("live_site", ("commit", "pages"),
-                      ("NOT_TESTED", "the live site is checked after merge, and recorded"))),
+         lambda: _ops("live_site", NOT_LIVE)),
         ("links", "All submission links work", True,
          lambda: _page_links("docs/guides/bring-your-own-equipment.md",
                              ("mailto:support@luftfiber.no?subject=Equipment%20Contribution",
@@ -151,8 +234,7 @@ ITEMS: dict[str, list[Item]] = {
          if "tools/intake.py new" in _read("docs/guides/how-contributions-are-handled.md")
          else ("FAIL", "not documented")),
         ("email_operational", "Email intake is operational and tested", True,
-         lambda: _ops("email_intake", ("mailbox", "test", "operated"),
-                      ("BLOCKED", "no mailbox is set up for intake, and no message was tested"),
+         lambda: _ops("email_intake", NO_MAILBOX,
                       "equipment")),
         ("demonstrated", "One complete contribution is demonstrated", True,
          lambda: _report(f"{EQ}/a-simple/report.md",
@@ -173,17 +255,14 @@ ITEMS: dict[str, list[Item]] = {
          if _clean(("docs/reference/equipment-directory.md",), MISLEADING, "")[0] == "PASS"
          else ("FAIL", "the directory claims a partnership")),
         ("confidential", "Confidential data handling is established", True,
-         lambda: _ops("private_channel", ("kind", "verified", "procedure"),
-                      ("BLOCKED", "no private transfer channel is set up and checked"))
+         lambda: _ops("private_channel", NO_CHANNEL)
          if "## Keeping and deleting" in _read("docs/guides/confidential-contributions.md")
          else ("FAIL", "no procedure for keeping and deleting confidential data")),
         ("security", "Security tests pass", True,
-         lambda: _ops("ci", ("commit", "conclusion"),
-                      ("NOT_TESTED", "tests/conformance/test_onboarding_equipment.py runs them "
-                       "in CI; known only from a recorded CI run"))),
+         lambda: _ops("ci", ("NOT_TESTED", "tests/conformance/test_onboarding_equipment.py "
+                             "runs them in CI; known only from a recorded CI run"))),
         ("ci", "CI is green", True,
-         lambda: _ops("ci", ("commit", "conclusion"),
-                      ("NOT_TESTED", "known only from a recorded CI run on the main branch"))),
+         lambda: _ops("ci", NO_CI)),
         ("claims", "No misleading manufacturer claims", True,
          lambda: _clean(EQUIPMENT_PAGES, MISLEADING, "a claim of partnership or endorsement")),
         ("promises", "No unsupported promises", True,
@@ -191,8 +270,7 @@ ITEMS: dict[str, list[Item]] = {
     ],
     "grid": [
         ("site", "Landing page works", True,
-         lambda: _ops("live_site", ("commit", "pages"),
-                      ("NOT_TESTED", "the live site is checked after merge, and recorded"))),
+         lambda: _ops("live_site", NOT_LIVE)),
         ("links", "Submission links work", True,
          lambda: _page_links("docs/guides/bring-your-grid-requirements.md",
                              ("mailto:support@luftfiber.no?subject=Grid%20Contribution",
@@ -202,22 +280,21 @@ ITEMS: dict[str, list[Item]] = {
         ("no_account", "No GitHub account is needed for email contributions", True,
          lambda: ("PASS", "the landing page and the form say so")
          if "no GitHub account is needed" in _read(".github/ISSUE_TEMPLATE/grid-requirements.yml")
-         else ("FAIL", "not said")),
+         and "no GitHub account" in _read("docs/guides/bring-your-grid-requirements.md")
+         else ("FAIL", "the landing page or the form does not say so")),
         ("email_operational", "Email intake works", True,
-         lambda: _ops("email_intake", ("mailbox", "test", "operated"),
-                      ("BLOCKED", "no mailbox is set up for intake, and no message was tested"),
+         lambda: _ops("email_intake", NO_MAILBOX,
                       "grid")),
         ("ingestion", "Document ingestion is demonstrated", True,
          lambda: _report(f"{GR}/a-public-document/report.md",
                          ("made: requirements file", "Result: "))),
         ("provenance", "Source provenance is preserved", True,
-         lambda: _report(f"{GR}/a-public-document/example-land-v1.yaml",
-                         ("digest: sha256:", "sections:", "contribution: GR-"))),
+         lambda: _provenance(f"{GR}/a-public-document", "requirements-issue-1.pdf")),
         ("status", "Regulatory status is correctly classified", True,
-         lambda: _report(f"{GR}/a-public-document/example-land-v1.yaml",
+         lambda: _report(f"{GR}/a-public-document/{GRID_FILE}-v1.yaml",
                          ("status: proposed", "As the document states: consultation"))),
         ("versions", "Requirements are versioned", True,
-         lambda: _report(f"{GR}/b-revised/report.md", ("supersedes `example-land-v1`",
+         lambda: _report(f"{GR}/b-revised/report.md", (f"supersedes `{GRID_FILE}-v1`",
                                                       "both are kept: PASS"))),
         ("validation", "Validation works", True,
          lambda: _report(f"{GR}/b-revised/report.md", ("PASS: the requirements file is valid",))),
@@ -227,20 +304,16 @@ ITEMS: dict[str, list[Item]] = {
          lambda: _report(f"{GR}/c-unclear/report.md", ("NOT_TESTED: no requirements file",),
                          ("PASS: the requirements file",))),
         ("confidential", "Confidentiality controls are established", True,
-         lambda: _ops("private_channel", ("kind", "verified", "procedure"),
-                      ("BLOCKED", "no private transfer channel is set up and checked"))
+         lambda: _ops("private_channel", NO_CHANNEL)
          if "## Keeping and deleting" in _read("docs/guides/confidential-contributions.md")
          else ("FAIL", "no procedure for keeping and deleting confidential data")),
         ("negative", "Negative controls pass", True,
-         lambda: _ops("ci", ("commit", "conclusion"),
-                      ("NOT_TESTED", "tests/conformance/test_onboarding_grid.py runs them in "
+         lambda: _ops("ci", ("NOT_TESTED", "tests/conformance/test_onboarding_grid.py runs them in "
                        "CI; known only from a recorded CI run"))),
         ("doc_links", "Documentation links work", True,
-         lambda: _ops("live_site", ("commit", "pages"),
-                      ("NOT_TESTED", "the live site is checked after merge, and recorded"))),
+         lambda: _ops("live_site", NOT_LIVE)),
         ("ci", "CI is green", True,
-         lambda: _ops("ci", ("commit", "conclusion"),
-                      ("NOT_TESTED", "known only from a recorded CI run on the main branch"))),
+         lambda: _ops("ci", NO_CI)),
         ("claims", "No misleading compliance or endorsement claims", True,
          lambda: _clean(GRID_PAGES, re.compile(MISLEADING.pattern + r"|\bcomplies\b|"
                                                r"\bcompliant\b", re.I),

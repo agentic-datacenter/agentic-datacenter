@@ -17,7 +17,7 @@
 
 **Two fields.** The public form asks only where and which document; status, values and interpretation are optional. It says that issues are public and never asks for topology, protection settings, vulnerabilities, connection agreements or measurements.
 
-**What the simulator can try** is a generated page (`docs/reference/grid-capabilities.md`); a test checks every key and scenario it names against the code.
+**What the simulator can try** is a page written by `tools/onboarding_pages.py` from a table kept by hand in that file (`docs/reference/grid-capabilities.md`); a test checks that every key and scenario it names exists in the code. The statuses themselves are a maintainer's reading, not derived from the code.
 
 ## Not done here
 

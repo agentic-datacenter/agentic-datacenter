@@ -30,8 +30,8 @@ The state of `main` at `668db09` (2026-11-30), before ADR 0059, against the owne
 
 ## What remains outside the code
 
-- An email integration for acknowledgements and ids; today they are made by hand.
-- A private transfer channel, a retention and deletion procedure, and an NDA template for confidential data.
+- An email integration for acknowledgements and ids; today they are made by hand in the project's mailbox (set up and tested on 2026-11-30, `docs/reference/onboarding-operations.yaml`).
+- A private channel and a procedure for keeping and deleting confidential data were set up on 2026-11-30 (same record). A template for a non-disclosure agreement: none yet; one is agreed per case and signed by Luftfiber AS.
 - User testing of the two-minute targets: they are designed for, not measured.
 - The live site and CI status, which a report generated in the repository cannot see.
 
