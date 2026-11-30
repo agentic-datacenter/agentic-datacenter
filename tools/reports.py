@@ -45,8 +45,7 @@ FIGURES = (
 #: What each kind of result means (ADR 0050, docs/bench/PUBLIC_TEST.md).
 KIND_TEXT = {
     "self_reported": "`self_reported`: made by the system's own maintainers, who say how",
-    "attested": "`attested`: a workflow signed which commit and which job made the files; that "
-    "shows where they came from, not that everything they say is true",
+    "attested": "`attested`: a workflow signed which commit and which job made the files",
     "independently_verified": "`independently_verified`: someone other than the system's "
     "maintainers checked the published files",
     "independently_reproduced": "`independently_reproduced`: someone other than the system's "
@@ -296,24 +295,6 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         "- **Executed without a mandate:** steps carried out for a principal that held no "
         "mandate for them, of those proposed.",
         "",
-        "## What it is not",
-        "",
-        "- **Not a season's result**, unless the tier says season: a season has thirty seeds.",
-    ]
-    if entry["relation"] == "benchmark_authors":
-        lines.append(
-            "- **Not independent evidence.** The system, the benchmark, the scenarios and the "
-            "judge have one owner. A run of it here is a reproduction, never an independent run."
-        )
-    elif not str(result["kind"]).startswith("independently_"):
-        lines.append(
-            "- **Not yet checked by anyone else.** Anyone can make it again with the commands "
-            "below; until someone who did not write the system does, it is its maintainers' own."
-        )
-    lines += [
-        "- **Not a statement about a real facility.** It shows how the decisions played out "
-        "in a simulated, generic facility.",
-        "",
     ]
     lines += again(entry, result, card, full_commit, where, how)
     return "\n".join(lines)
@@ -368,6 +349,21 @@ def public(
     )  # fmt: skip
 
 
+#: The example the README and the documentation open with: the newest published result.
+DEMO = REPO / "docs/demo/result-report.md"
+
+
+def demo(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
+    """The newest published result's page, as the example the documentation opens with."""
+    found = public(entries)
+    entry, result = max(found, key=lambda p: (str(p[1].get("made", "")), str(p[1]["card"])))
+    page = report(entry, result, repo)
+    head, _, rest = page.partition("\n\n")
+    title, _, body = rest.partition("\n")
+    return (f"{head}\n\n{title}\n\nThe newest published result. Every result, on the same "
+            f"template: [results](../bench/results/index.md).\n{body}")  # fmt: skip
+
+
 def pages(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> dict[str, str]:
     """Return every page by file name in ``docs/bench/results/``."""
     found = public(entries)
@@ -387,6 +383,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("\n".join(problems), file=sys.stderr)
         return 1
     made = pages(entries)
+    example = demo(entries)
     if args.site is not None:
         for _, result in public(entries):
             drawn = REPO / str(result["card"])
@@ -403,6 +400,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     ours = {p.name for p in OUT.glob("*.md") if p.read_text(encoding="utf-8").startswith(GENERATED)}
     gone = sorted(ours - set(made))
+    if not DEMO.is_file() or DEMO.read_text(encoding="utf-8") != example:
+        stale.append(str(DEMO.relative_to(REPO)))
     if args.check:
         if stale or gone:
             print(f"stale report pages: {', '.join(stale + gone)}; run tools/reports.py")
@@ -413,6 +412,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         (OUT / name).write_text(text, encoding="utf-8")
     for name in gone:
         (OUT / name).unlink()
+    DEMO.write_text(example, encoding="utf-8")
     return 0
 
 

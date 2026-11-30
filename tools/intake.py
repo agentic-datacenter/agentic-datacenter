@@ -286,6 +286,9 @@ class Contribution:
     channel: str
     subject: dict[str, str]
     documents: list[Document] = field(default_factory=list)
+    #: Public links given in place of a file, such as a datasheet's URL. Recorded as
+    #: they were given; nothing is fetched or run when a contribution is received.
+    links: list[str] = field(default_factory=list)
     rights: dict[str, str] = field(default_factory=lambda: dict.fromkeys(PERMISSIONS, "unknown"))
     attribution: str = ""
     extracted: list[Extracted] = field(default_factory=list)
@@ -375,7 +378,8 @@ def held_step(c: Contribution) -> str:
 
 
 def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str, bytes]],
-            channel: str, sender: str, base: Path, today: dt.date) -> Contribution:  # fmt: skip
+            channel: str, sender: str, base: Path, today: dt.date,
+            links: Sequence[str] = ()) -> Contribution:  # fmt: skip
     """Register a contribution: its id, its documents by hash, and who sent it, apart.
 
     A document already received for another contribution of the same subject is
@@ -386,13 +390,19 @@ def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str
     if not any(str(v).strip() for v in subject.values()):
         raise IntakeError("say at least what it is: a maker and a product, or a country")
     docs = [inspect_document(data, name) for name, data in documents]
+    bad = [link for link in links if not re.fullmatch(r"https://[^\s<>\"']{4,2000}", link)]
+    if bad:
+        raise IntakeError(f"a link is an https:// address, not {bad[0][:80]!r}")
     c = Contribution(next_id(kind, base, today), kind, "RECEIVED", today.isoformat(), channel,
-                     {k: str(v) for k, v in subject.items() if str(v).strip()}, docs)  # fmt: skip
+                     {k: str(v) for k, v in subject.items() if str(v).strip()}, docs,
+                     list(dict.fromkeys(links)))  # fmt: skip
     for other in sorted(base.glob(f"{KINDS[kind]}-*/record.yaml")):
         seen = yaml.safe_load(other.read_text("utf-8"))
         same = {d["sha256"] for d in seen.get("documents", [])} & {d.sha256 for d in docs}
         if same:
             c.notes.append(f"a document was already received in {seen['id']}: the same one")
+        if set(seen.get("links", [])) & set(c.links):
+            c.notes.append(f"a link was already received in {seen['id']}: the same one")
     folder = save(c, base)
     store = folder / "documents"
     store.mkdir(exist_ok=True)
@@ -476,6 +486,8 @@ def extract(c: Contribution, base: Path) -> list[str]:
             ref = row.get("reference") or row.get("page") or row.get("section") or ""
             conditions = {k[len("rated_"):]: rated_value(v) for k, v in row.items()
                           if k.startswith("rated_") and v}  # fmt: skip
+            if row.get("at_ms"):
+                conditions["at_ms"] = rated_value(row["at_ms"])
             item = Extracted(name, raw, unit, None, "", ref, conditions, f"table {doc.kind}",
                              "extracted", doc.sha256)  # fmt: skip
             if row.get("provided_by") == "maker":
@@ -660,10 +672,171 @@ def validate_equipment(entry: Mapping[str, Any], source: Mapping[str, Any],
     return found
 
 
+# --- grid requirements -------------------------------------------------------------
+
+#: A requirement as a table names it -> where it goes in a requirements file.
+GRID_REQUIREMENTS = {
+    "recovery within": "recovery.within_s", "recovery share": "recovery.min_share",
+    "recovery max share": "recovery.max_share", "voltage back": "recovery.voltage_back_pu",
+    "ramp limit": "ramp", "low frequency threshold": "low_frequency.threshold_hz",
+    "continuous low": "continuous.low_pu", "continuous high": "continuous.high_pu",
+    "ride-through point": "ride_through.curve_ms_pu",
+}  # fmt: skip
+#: Requirements the model cannot try, and why: kept in the file, never measured.
+GRID_NOT_MODELLED = {
+    "reactive power": "the model has no reactive power", "power factor": "the model has no "
+    "reactive power", "oscillation damping": "the grid does not respond to the facility",
+    "rocof": "nothing in the model reacts to a rate of change of frequency",
+    "grid forming": "the facility's converters are not modelled",
+}  # fmt: skip
+#: The status a document states -> the status of a requirements file; None: never public.
+GRID_STATUS = {
+    "in force": "in_force", "in_force": "in_force", "binding": "in_force",
+    "proposed": "proposed", "consultation": "proposed", "draft": "proposed",
+    "recommended": "recommended", "recommendation": "recommended", "position": "recommended",
+    "site-specific": None, "site_specific": None,
+}  # fmt: skip
+GRID_DOCUMENT = ("authority", "title", "publisher", "published", "url", "sections", "applies_to")
+#: What the command line takes of a grid document.
+GRID_FIELDS = (*GRID_DOCUMENT, "status", "revision", "effective")
+
+
+def grid_id(subject: Mapping[str, str], version: int) -> str:
+    """The id of a requirements file: where, whose, which version."""
+    where = _slug(subject.get("where", "grid")).replace("_", "-")
+    whose = _slug(subject.get("authority", "")).replace("_", "-")
+    return f"{where}-{whose}-v{version}" if whose else f"{where}-v{version}"
+
+
+@dataclass
+class GridMapped:
+    """A requirements file made from a contribution, or why there is none."""
+
+    profile: dict[str, Any] | None
+    missing: list[str]
+    unsupported: list[str]
+    waiting: list[str]
+
+
+def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMapped:
+    """Make a requirements file from the values read, and from nothing else."""
+    s = c.subject
+    missing = [k for k in GRID_DOCUMENT if not s.get(k, "").strip()]
+    waiting: list[str] = []
+    status_given = s.get("status", "").strip().lower()
+    if status_given not in GRID_STATUS:
+        missing.append("status (in force, proposed, consultation or recommended)")
+    elif GRID_STATUS[status_given] is None:
+        waiting.append("a site-specific requirement is never made public")
+    if s.get("url") and not s["url"].startswith("https://"):
+        waiting.append("the document's address is not https")
+    values: dict[str, float] = {}
+    curves: dict[str, list[list[float]]] = {}
+    not_checked, unsupported = [], []
+    for e in c.extracted:
+        if e.review == "rejected":
+            continue  # a row left out (a formula, no name): nothing of it reaches the file
+        name = e.parameter.strip().lower()
+        if name in GRID_NOT_MODELLED:
+            not_checked.append({"what": e.parameter, "why": GRID_NOT_MODELLED[name]})
+            unsupported.append(e.parameter)
+            continue
+        target = GRID_REQUIREMENTS.get(name)
+        if target is None:
+            not_checked.append({"what": e.parameter, "why": "not a requirement this model tries"})
+            unsupported.append(e.parameter)
+            continue
+        if e.review not in ("extracted", "reviewed") or e.normalized_value is None:
+            waiting.append(f"{e.parameter}: {e.note or e.review}")
+            continue
+        if target == "ride_through.curve_ms_pu":
+            at = e.rated_conditions.get("at_ms")
+            if not isinstance(at, int | float):
+                waiting.append(f"{e.parameter}: no time (at_ms) for the point")
+                continue
+            curves.setdefault(e.source_sha256, []).append([int(at), round(e.normalized_value, 4)])
+            continue
+        if target == "ramp":
+            key = {"MW/min": "limit_mw_per_min", "share/s": "limit_share_per_s"}.get(
+                e.normalized_unit
+            )
+            if key is None:
+                waiting.append(f"{e.parameter}: a ramp is in MW/min or %/s, not {e.original_unit}")
+                continue
+            target = f"ramp.{key}"
+        if target in values and values[target] != e.normalized_value:
+            waiting.append(f"{e.parameter}: the documents disagree")
+            continue
+        values[target] = e.normalized_value
+    # A curve is one document's: two documents that give different curves wait for a
+    # person. (One document may give two values at one time: that is a step.)
+    curve: list[list[float]] = []
+    given = {sha: sorted(points) for sha, points in curves.items()}
+    if len({tuple(map(tuple, p)) for p in given.values()}) > 1:
+        waiting.append("ride-through points: the documents give different curves")
+    elif given:
+        curve = next(iter(given.values()))
+    if not values and not curve:
+        missing.append("at least one requirement this model can try")
+    if missing or waiting:
+        return GridMapped(None, missing, unsupported, waiting)
+    profile: dict[str, Any] = {
+        "schema": "agentic_datacenter.grid-requirements/1",
+        "id": grid_id(s, version),
+        "version": version,
+        "jurisdiction": s.get("where", ""),
+        "authority": s["authority"],
+        "status": GRID_STATUS[status_given],
+        "status_note": f"As the document states: {s['status']}. Read from contribution {c.id}; "
+                       "what is finally required may differ.",
+        "source": {k: s[k] for k in ("title", "publisher", "published", "url", "sections")},
+        "read_on": c.received,
+        "applies_to": s["applies_to"],
+        "contribution": c.id,
+        "ride_through": {"curve_ms_pu": sorted(curve)} if curve else {},
+    }  # fmt: skip
+    for key in ("revision", "effective"):
+        if s.get(key):
+            profile["source"][key] = s[key]
+    # The authority's own document as received (a PDF, say), not a table read from it.
+    # Without that document the file names no digest rather than an empty one.
+    own = [d for d in c.documents if not d.parsed and d.kind != "too_large"]
+    if own:
+        profile["source"]["digest"] = f"sha256:{own[0].sha256}"
+    if supersedes:
+        profile["supersedes"] = supersedes
+    if any(k.startswith("recovery.") for k in values):
+        level = {"name": "as stated", "min_share": values.get("recovery.min_share"),
+                 "max_share": values.get("recovery.max_share"),
+                 "within_s": values.get("recovery.within_s")}  # fmt: skip
+        if level["min_share"] is None:
+            return GridMapped(None, ["recovery share, for the recovery time given"], unsupported,
+                              waiting)  # fmt: skip
+        profile["recovery"] = {"voltage_back_pu": values.get("recovery.voltage_back_pu", 0.9),
+                               "levels": [level]}  # fmt: skip
+        if "recovery.voltage_back_pu" not in values:
+            return GridMapped(None, ["the voltage at which recovery is counted (voltage back)"],
+                              unsupported, waiting)  # fmt: skip
+    ramp = {k.split(".", 1)[1]: v for k, v in values.items() if k.startswith("ramp.")}
+    if ramp:
+        profile["ramp"] = {"limit_share_per_s": None, **ramp}
+    if "low_frequency.threshold_hz" in values:
+        profile["low_frequency"] = {"threshold_hz": values["low_frequency.threshold_hz"],
+                                    "note": "As the document states it."}  # fmt: skip
+    if "continuous.low_pu" in values or "continuous.high_pu" in values:
+        if not {"continuous.low_pu", "continuous.high_pu"} <= set(values):
+            return GridMapped(None, ["both ends of the continuous range"], unsupported, waiting)
+        profile["continuous"] = {"low_pu": values["continuous.low_pu"],
+                                 "high_pu": values["continuous.high_pu"]}  # fmt: skip
+    profile["not_checked"] = not_checked
+    return GridMapped(profile, [], unsupported, waiting)
+
+
 # --- reports ---------------------------------------------------------------------------
 
 
-def report(c: Contribution, mapped: Mapped | None = None, problems: Sequence[str] | None = None,
+def report(c: Contribution, mapped: Mapped | GridMapped | None = None,
+           problems: Sequence[str] | None = None,
            extra: Sequence[str] = ()) -> str:  # fmt: skip
     """The contribution report, to send back by email: plain words, no code needed."""
     title = " — ".join(v for k, v in c.subject.items() if k in ("maker", "product", "where"))
@@ -688,6 +861,21 @@ def report(c: Contribution, mapped: Mapped | None = None, problems: Sequence[str
         status = e.review + (f": {e.note}" if e.note else "")
         lines.append(f"| {e.parameter or '—'} | {e.original_value} {e.original_unit} | {norm} | "
                      f"{e.reference or '—'} | {status} |")  # fmt: skip
+    if isinstance(mapped, GridMapped):
+        lines += ["", "## What the model tries", ""]
+        if mapped.profile is not None:
+            tried = [k for k in ("ride_through", "recovery", "ramp", "low_frequency", "continuous")
+                     if mapped.profile.get(k)]  # fmt: skip
+            lines.append(f"- made: requirements file `{mapped.profile['id']}`, "
+                         f"status `{mapped.profile['status']}`, "
+                         f"trying {', '.join(tried)}")  # fmt: skip
+        lines += [f"- missing: {m}" for m in mapped.missing]
+        lines += [f"- not tried by the model: {u}" for u in mapped.unsupported]
+        lines += [f"- waiting for a person: {w}" for w in mapped.waiting]
+        grid_made = mapped.profile is not None
+        mapped = None
+    else:
+        grid_made = False
     if mapped is not None:
         lines += ["", f"## What the simulator uses ({mapped.module})", ""]
         lines += [f"- accepted: `{k}` = {v['value']} {v['unit']}" for k, v in mapped.params.items()]
@@ -699,27 +887,38 @@ def report(c: Contribution, mapped: Mapped | None = None, problems: Sequence[str
     if problems is None:
         lines.append("- NOT_TESTED: no entry could be made yet, so there was nothing to check")
     else:
-        lines += [f"- FAIL: {p}" for p in problems] or ["- PASS: the registry's checks"]
+        checked = "the requirements file's checks" if c.kind == "grid" else "the registry's checks"
+        lines += [f"- FAIL: {p}" for p in problems] or [f"- PASS: {checked}"]
     lines += [*extra]
     lines += ["", "## Rights", ""]
     lines += [f"- {k.replace('_', ' ')}: {v}" for k, v in c.rights.items()]
     lines.append(f"- attribution: {c.attribution or 'not named yet'}")
     lines += ["", "## What happens next", ""]
-    if ok and mapped is not None and mapped.entry is not None and problems == []:
-        lines.append("- The entry is ready for your review. Reply to confirm or correct it; "
+    made = grid_made or (mapped is not None and mapped.entry is not None)
+    if ok and made and problems == []:
+        lines.append("- It is ready for your review. Reply to confirm or correct it; "
                      "it is published only after that.")  # fmt: skip
     else:
         lines += [f"- {w}" for w in why]
-        if mapped is not None and mapped.missing:
-            lines.append("- Please send the missing values, with the page or table they are on.")
+        if not made:
+            lines.append("- Please send what is missing, with the page, table or section it is on.")
         lines.append("- Nothing is published until every item above is resolved.")
     lines += [
         "",
         "## What this does not establish",
         "",
         "- A check of the format is not a check of physical accuracy.",
-        "- An entry is `factual` until measurements calibrate it, and `vendor_verified` "
-        "only with a signed statement naming the values and revision checked.",
+        *(
+            [
+                "- A requirements file holds what a document states. A result against it is not "
+                "a statement of compliance, and your review is not regulatory approval."
+            ]
+            if c.kind == "grid"
+            else [
+                "- An entry is `factual` until measurements calibrate it, and `vendor_verified` "
+                "only with a signed statement naming the values and revision checked."
+            ]
+        ),
         "- A simulation result says how this model behaves, not how a site does.",
     ]
     return "\n".join(lines) + "\n"
@@ -738,7 +937,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     new.add_argument("--maker", default="")
     new.add_argument("--product", default="")
     new.add_argument("--where", default="", help="Country, region or operator, for grid.")
-    new.add_argument("--document", type=Path, action="append", default=[])
+    for key in GRID_FIELDS:
+        new.add_argument(f"--{key.replace('_', '-')}", dest=f"grid_{key}", default="",
+                         help="For grid: as the document states it.")  # fmt: skip
+    new.add_argument("--document", action="append", default=[],
+                     help="A file, or the https:// link of a public document.")  # fmt: skip
     new.add_argument("--channel", default="email", choices=["email", "github", "file"])
     new.add_argument("--from", dest="sender", default="")
     step = actions.add_parser("extract")
@@ -751,6 +954,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     show = actions.add_parser("report")
     show.add_argument("id")
     show.add_argument("--module", default="cooling.chw_plant")
+    show.add_argument("--version", type=int, default=1, help="For grid: the file's version.")
+    show.add_argument("--supersedes", default="", help="For grid: the file it supersedes.")
     step_to = actions.add_parser("move", help="Move a contribution to a state of its lifecycle.")
     step_to.add_argument("id")
     step_to.add_argument("state", choices=STATES)
@@ -764,10 +969,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     today = dt.date.today()  # noqa: TID251 - a maintainer's tool dating a record
     try:
         if args.action == "new":
-            docs = [(p.name, p.read_bytes()) for p in args.document]
+            links = [d for d in args.document if d.startswith(("http://", "https://"))]
+            files = [Path(d) for d in args.document if d not in links]
+            missing = [str(p) for p in files if not p.is_file()]
+            if missing:
+                raise IntakeError(f"{missing[0][:80]!r} is neither a file nor an https:// link")
+            docs = [(p.name, p.read_bytes()) for p in files]
             subject = {"maker": args.maker, "product": args.product, "where": args.where}
-            c = receive(args.kind, subject, docs, args.channel, args.sender, base, today)
-            print(f"{c.id}: received; {len(c.documents)} document(s)")
+            subject.update({k: getattr(args, f"grid_{k}") for k in GRID_FIELDS})
+            c = receive(args.kind, subject, docs, args.channel, args.sender, base, today, links)
+            print(f"{c.id}: received; {len(c.documents)} document(s), {len(c.links)} link(s)")
             return 0
         c = load(args.id, base)
         if args.action == "extract":
@@ -793,10 +1004,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 c.attribution = args.attribution
             save(c, base)
             print(f"{c.id}: {'may be published' if publishable(c)[0] else 'may not be published'}")
+        elif args.action == "report" and c.kind == "grid":
+            from agentic_datacenter.scenarios import grid_check
+
+            made = map_grid(c, args.version, args.supersedes)
+            checked = grid_check.problems(made.profile) if made.profile is not None else None
+            print(report(c, made, checked))
         elif args.action == "report":
-            mapped = map_equipment(c, args.module) if c.kind == "equipment" else None
+            mapped = map_equipment(c, args.module)
             found = None
-            if mapped is not None and mapped.entry is not None:
+            if mapped.entry is not None:
                 found = validate_equipment(mapped.entry, source_record(c))
             print(report(c, mapped, found))
     except IntakeError as exc:

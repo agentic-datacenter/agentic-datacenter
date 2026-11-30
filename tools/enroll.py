@@ -146,6 +146,21 @@ def existing(entries: Path = ENTRIES) -> dict[str, tuple[Path, dict[str, Any]]]:
     return out
 
 
+def _owner_note(entry: Mapping[str, Any], issue: Mapping[str, Any]) -> str:
+    """A note for the maintainer when the repository named for runs is not the registrant's."""
+    ci = entry.get("ci")
+    author = str((issue.get("user") or {}).get("login", ""))
+    if not isinstance(ci, Mapping) or not author:
+        return ""
+    owner = str(ci.get("repository", "")).split("/")[0]
+    if owner.lower() == author.lower():
+        return ""
+    where = ci["repository"]
+    return (f"\n\n**Check before merging:** the repository named for its runs, `{where}`,"
+            f" is owned by `{owner}`, not by the registrant `{author}`. Its results and seals"
+            " would be read from there.")  # fmt: skip
+
+
 def write(entry: Mapping[str, Any], path: Path) -> None:
     """Write an entry made from a registration."""
     head = (f"# Made from the registration {entry['enrolled']['issue']} by tools/enroll.py.\n"
@@ -215,7 +230,8 @@ def sync(
                                              "docs/bench/participants.md"],
             f"Enroll {made['name']}, from its registration",
             f"Made by `tools/enroll.py` from {key}, where the system asked to be listed by name."
-            " Every field is from the form; nothing else is said of the system.",
+            " Every field is from the form; nothing else is said of the system."
+            + _owner_note(made, issue),
             dry_run,
         )  # fmt: skip
         done.append(f"enroll {made['id']}: {pull}")

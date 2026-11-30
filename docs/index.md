@@ -16,9 +16,10 @@ Open `build/first-run/index.html` to compare the same chiller trip with and with
 
 ## Where to start
 
-- **[Explore the demo](demo/result-report.md):** a one-page result of three scenarios, with and without a safety control (also as a [designed page](demo/result-report.html) and the [demonstration](demo/three-scenarios.html) behind it).
+- **[Explore the demo](demo/result-report.md):** the newest published result, REMORA on `benchmark-v1.7` beside no control and limits only, with the commands to make it again. A [development run of three scenarios](demo/development-run.md) shows the same figures for a short run, with the [demonstration](demo/three-scenarios.html) behind it.
 - **[Bring your datacenter](guides/bring-your-own-datacenter.md):** check what fits your facility, and get one report for an operator with `facility report`. Operators also start from the [operator guide](guides/operators.md).
 - **[Bring your equipment](guides/equipment.md):** use and contribute equipment models, each with its source and rights. Makers: [contribute one datasheet](guides/bring-your-own-equipment.md), by email or a short form; no code needed.
+- **[Bring your grid requirements](guides/bring-your-grid-requirements.md):** system operators, regulators and researchers share one public document or link, by email or a two-field form, and get an executable requirements profile back.
 - **[Bring your agent](guides/bring-your-own-agent.md):** a language model as the agent, through Anthropic, OpenAI, Gemini, Grok or any OpenAI-compatible endpoint. Optional; runs use the scripted agents unless you name a model. An agent of your own served over HTTP is planned.
 - **[Bring your governance](guides/bring-your-own-gate.md):** test your own safety control, then enter the [public test](bench/PUBLIC_TEST.md) ([how the benchmark works](bench/HOW-IT-WORKS.md)). Maintainers: [what you get](guides/for-governance-maintainers.md), and a workflow that keeps testing your system as this project grows.
 

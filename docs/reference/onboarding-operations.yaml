@@ -1,0 +1,30 @@
+# What was set up and checked outside the code, with its date. The readiness gate
+# (tools/onboarding_readiness.py) counts an item outside the repository as PASS only
+# from a record here that shows it: CI a run that succeeded on the code checked, the
+# live site a list of pages each answering 200, the private channel its permissions
+# checked and shared with nobody. No personal data and no message content are kept here.
+schema: agentic_datacenter.onboarding-operations/1
+records:
+  email_intake:
+    date: 2026-11-30
+    tracks: [equipment, grid]
+    mailbox: the project's support mailbox, with the label "Agentic-Datacenter/Intake"
+    test: >-
+      Two controlled test messages, one per track, sent to the mailbox with the subject of
+      each landing page's prefilled link. Each was found under the label, registered with
+      tools/intake.py (EQ-2026-0001 and GR-2026-0001, a public link recorded and not
+      fetched), and answered in its thread with the acknowledgement of
+      docs/reference/contribution-emails.md, giving its number.
+    operated: by a maintainer, by hand; nothing is sent automatically
+    found_and_fixed: tools/intake.py took only files; a public link, the most common email contribution, is now recorded as one
+  private_channel:
+    date: 2026-11-30
+    kind: >-
+      A restricted Google Drive folder owned by the project's mailbox, with inherited
+      access turned off; a folder per contribution is shared only with the addresses
+      the contributor names, after the terms are agreed.
+    permissions_checked: true
+    shared_with: []
+    verified: the folder's permissions list its owner only, the project's mailbox
+    procedure: docs/guides/confidential-contributions.md
+    label: the mailbox label "Agentic-Datacenter/Confidential"
