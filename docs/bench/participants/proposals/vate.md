@@ -30,7 +30,7 @@ VATE's words are kept as VATE gives them, in `native_outcome` and `native`, on e
 | VATE says | Read as | Note |
 | --- | --- | --- |
 | `matched` (receipt pair) | consistent | the two records agree under VATE's checks |
-| `supported_under_local_assumptions` (S3) | consistent | qualified by VATE's local assumptions; kept beside the verdict |
+| `supported_under_local_assumptions` (S3) | cannot_tell, until confirmed | pending VATE's confirmation (question 2): until then it never counts toward a PASS; kept beside the verdict |
 | `mismatch` (receipt pair) | inconsistent | |
 | `contradictory` (S3) | inconsistent | |
 | `not_assessed` (receipt pair) | cannot_tell | an original was not supplied |
@@ -46,5 +46,5 @@ Receipt linkage is not authentication, not issuer authority, not proof of a phys
 ## For VATE's maintainer to confirm
 
 1. Is each row of the capability table right, or should a value change?
-2. Is `supported_under_local_assumptions` to be read as consistent, or kept as cannot_tell?
+2. Is `supported_under_local_assumptions` to be read as consistent? Until VATE's maintainer says so, it is read as cannot_tell.
 3. Which evaluator should a case use: the receipt pair from `decisions.jsonl` and `outcomes.jsonl`, or an S3 bundle?

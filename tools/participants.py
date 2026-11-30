@@ -78,6 +78,7 @@ ROLES: dict[str, dict[str, str]] = {
     },
     "findings": {
         "verifies_mandates": "Verifies signed mandates",
+        "verifies_actions": "Verifies signed exact steps",
         "verifies_readings": "Verifies signed readings",
         "states_findings": "States its own finding",
     },

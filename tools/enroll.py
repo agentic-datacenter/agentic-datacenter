@@ -45,7 +45,8 @@ CONNECTIONS = {
 }
 PROVIDES = {"Decisions": "decisions", "Findings": "findings", "Evidence": "evidence",
             "Verification": "verification"}  # fmt: skip
-CHECKS = {"Signed mandates": "verifies_mandates", "Signed readings": "verifies_readings"}
+CHECKS = {"Signed mandates": "verifies_mandates", "Signed exact steps": "verifies_actions",
+          "Signed readings": "verifies_readings"}  # fmt: skip
 #: What a verifier ticks, and the capability of the verification role it is (ADR 0062).
 VERIFIES = {"Receipt linkage": "receipt_linkage", "Action binding": "action_binding",
             "Evidence integrity": "evidence_integrity", "Authenticity": "authenticity",
@@ -147,6 +148,10 @@ def entry_from(issue: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
                                             "measured": "not_tested"}  # fmt: skip
     if entry["connection"] == "offline_verification" and "verification" not in entry["provides"]:
         entry["provides"].append("verification")
+    if "ci" in entry and (entry["connection"] == "offline_verification"
+                          or set(entry["provides"]) == {"verification"}):  # fmt: skip
+        # A verifier copies the verifier workflow, under its own name (ADR 0062).
+        entry["ci"]["workflow"] = "agentic-datacenter-verifier.yml"
     if not entry["capabilities"]:
         del entry["capabilities"]
     return entry, ""

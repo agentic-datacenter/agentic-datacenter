@@ -162,3 +162,36 @@ def test_a_verification_result_naming_no_frozen_pack_or_no_card_is_refused(tmp_p
     result = {"card": "results/x/run-1/verification_card.json",
               "agentic_datacenter": "verification-v9", "kind": "attested"}  # fmt: skip
     assert check.offline("x", result, tmp_path), "no card, no record: refused"
+
+
+# --- after the review of PRs #130-#132 ----------------------------------------------
+
+
+def test_a_verifiers_runs_are_read_from_the_verifier_workflow() -> None:
+    body = _verifier_form().replace(
+        "### Listed by name", "### Repository that runs the workflow (optional)\n\nacme/checker\n\n"
+        "### Listed by name"
+    )  # fmt: skip
+    entry, why = enroll.entry_from({"number": 901, "state": "open", "body": body,
+                                    "created_at": "2026-12-01T10:00:00Z"})  # fmt: skip
+    assert entry is not None, why
+    assert entry["ci"] == {"repository": "acme/checker",
+                           "workflow": "agentic-datacenter-verifier.yml"}  # fmt: skip
+
+
+def test_a_tick_on_the_form_is_never_dropped_silently() -> None:
+    form = (REPO / ".github/ISSUE_TEMPLATE/gate-registration.yml").read_text()
+    for label, key in (("Signed mandates", "verifies_mandates"),
+                       ("Signed exact steps", "verifies_actions"),
+                       ("Signed readings", "verifies_readings")):  # fmt: skip
+        if label in form:
+            assert enroll.CHECKS.get(label) == key
+            assert key in participants.CAPABILITIES, key
+
+
+def test_vates_unconfirmed_word_is_said_pending_where_it_is_read() -> None:
+    from agentic_datacenter.scenarios import verification as v
+
+    proposal = (REPO / "docs/bench/participants/proposals/vate.md").read_text()
+    assert v.NATIVE_OUTCOMES["supported_under_local_assumptions"] == "cannot_tell"
+    assert "cannot_tell, until confirmed" in proposal

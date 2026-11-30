@@ -55,6 +55,7 @@ As each system's maintainers stated it in their entry, in a table for each role,
 | | NTI TrustEngine | REMORA |
 | --- | --- | --- |
 | Verifies signed mandates | yes | yes |
+| Verifies signed exact steps |  |  |
 | Verifies signed readings | no | no |
 | States its own finding | yes | yes |
 
