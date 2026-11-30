@@ -66,8 +66,8 @@ jobs:
         run: |
           git add -A
           if git diff --cached --quiet; then echo "nothing new to record"; exit 0; fi
-          # Only records: a week's runs and the beacon rounds read. Anything else is refused.
-          if git diff --cached --name-only | grep -vE '^(runs/|randomness\.json$)'; then
+          # Only records: a week's runs, the seals issued and the beacon rounds read. Nothing else.
+          if git diff --cached --name-only | grep -vE '^(runs/|seals/|randomness\.json$)'; then
             echo "::error::the registry holds only records; the files above are not" >&2; exit 1
           fi
           git -c user.name="agentic-datacenter weekly" -c user.email="weekly@users.noreply.github.com" \

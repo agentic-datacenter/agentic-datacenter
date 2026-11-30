@@ -167,3 +167,17 @@ def test_a_seal_made_locally_says_it_is_a_preview() -> None:
     seal = weekly_seal.judge(json.loads(_report()), "nti")
     assert "PREVIEW · NOT ISSUED" in weekly_seal.svg(seal)
     assert "agentic seal preview" in weekly_seal.badge(seal)
+
+
+def test_the_registry_guard_lets_the_seals_through() -> None:
+    import re
+
+    workflow = (REPO / ".github/workflows/weekly.yml").read_text(encoding="utf-8")
+    guard = re.search(r"grep -vE '(\^\(.*?\))'", workflow)
+    assert guard, "the keep step refuses anything but records"
+    allowed = re.compile(guard.group(1))
+    for path in ("runs/2026-W50.json", "randomness.json", "seals/nti/2026-W50.json",
+                 "seals/nti/latest.svg"):  # fmt: skip
+        assert allowed.match(path), path
+    for path in ("README.md", "tools/x.py", ".github/workflows/weekly.yml"):
+        assert not allowed.match(path), path
