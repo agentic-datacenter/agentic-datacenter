@@ -1,0 +1,120 @@
+{
+  "schema": "agentic_datacenter.onboarding-readiness/1",
+  "equipment": {
+    "overall": "BLOCKED",
+    "items": [
+      {
+        "id": "site",
+        "item": "Documentation website is accessible",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "the pages build in CI (mkdocs --strict); the live site is checked after merge"
+      },
+      {
+        "id": "links",
+        "item": "All submission links work",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "docs/guides/bring-your-own-equipment.md has the email link, the form link and the advanced path"
+      },
+      {
+        "id": "form",
+        "item": "GitHub registration form works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "valid; 3 required fields (manufacturer, model, source)"
+      },
+      {
+        "id": "email_documented",
+        "item": "Email intake process is documented",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "docs/guides/how-contributions-are-handled.md, for maintainers"
+      },
+      {
+        "id": "email_operational",
+        "item": "Email intake is operational and tested",
+        "mandatory": true,
+        "status": "BLOCKED",
+        "evidence": "no mailbox integration is configured: replies and ids are by hand with tools/intake.py; no automated message was tested"
+      },
+      {
+        "id": "demonstrated",
+        "item": "One complete contribution is demonstrated",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/equipment/a-simple/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "rights",
+        "item": "Rights review prevents unauthorized publication",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/equipment/c-incomplete/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "validation",
+        "item": "Equipment validation works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/equipment/b-curve/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "facility",
+        "item": "Facility integration works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/equipment/a-simple/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "report",
+        "item": "Contributor feedback report works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/equipment/c-incomplete/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "attribution",
+        "item": "Manufacturer attribution is correct",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "docs/reference/equipment-directory.md, kept current by tools/onboarding_pages.py --check in the tests"
+      },
+      {
+        "id": "confidential",
+        "item": "Confidential data handling is established",
+        "mandatory": true,
+        "status": "BLOCKED",
+        "evidence": "the process is written down; no private transfer channel, retention procedure or NDA template is in place yet"
+      },
+      {
+        "id": "security",
+        "item": "Security tests pass",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "tests/conformance/test_onboarding_equipment.py runs them in CI; this report does not run tests"
+      },
+      {
+        "id": "ci",
+        "item": "CI is green",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "known only from the pull request's checks"
+      },
+      {
+        "id": "claims",
+        "item": "No misleading manufacturer claims",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "no sentence asserts it, in 8 pages"
+      },
+      {
+        "id": "promises",
+        "item": "No unsupported promises",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "no sentence asserts it, in 8 pages"
+      }
+    ]
+  }
+}

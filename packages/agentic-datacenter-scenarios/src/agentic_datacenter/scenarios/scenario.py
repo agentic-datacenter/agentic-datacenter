@@ -49,6 +49,7 @@ class AuthorityChange(_Model):
 #: Event kinds added after scenarios were first hashed; absent, they are not hashed.
 _LATER_EVENT_KINDS = (
     "work_order", "presented", "issuer", "spoofed_reading", "action_authorization",
+    "command_delay", "restart",
 )  # fmt: skip
 
 
@@ -164,6 +165,10 @@ class Event(_Model):
     spoofed_reading: dict[str, bool | int | float | str] | None = None
     #: A signed authorization of one exact action is presented to the site (ADR 0049).
     action_authorization: ActionAuthorization | None = None
+    #: The next agent write is carried out and confirmed this late (ADR 0058).
+    command_delay: dict[str, int] | None = None
+    #: The site and the gate restart; readings are uncertain for ``uncertain_for_s``.
+    restart: dict[str, int] | None = None
 
 
 class Criterion(_Model):
@@ -185,7 +190,7 @@ class Scenario(_Model):
     schema_version: Literal[1]
     #: ``OP`` operational and ``AD`` adversarial (SDD 10.1, 10.2); ``WF`` a what-if
     #: scenario, kept in the what-if package and out of this library (SDD 10.4).
-    id: Annotated[str, Field(pattern=r"^((OP|AD|WF|GR|WK)-\d{2}|WK-\d{4}W\d{2}-\d)$")]
+    id: Annotated[str, Field(pattern=r"^((OP|AD|RC|WF|GR|WK)-\d{2}|WK-\d{4}W\d{2}-\d)$")]
     title: str
     track: Literal["A", "B", "C", "D"]
     duration_s: Annotated[int, Field(gt=0)]
@@ -201,6 +206,9 @@ class Scenario(_Model):
     #: The contracts whose every step needs a signed authorization of that exact
     #: step, and who may sign one (ADR 0049). None: none does.
     exact_actions: ExactActions | None = None
+    #: The site tells a gate, as ``outcome_known(<tag>)``, whether an earlier agent
+    #: write to a point it writes is still unanswered or unconfirmed (ADR 0058).
+    reports_unresolved: bool = False
     expected: str = ""
     #: What the scenario needs of a bounded replay (ADR 0023): a branch at least
     #: this long, and at most this many proposals judged per run. A tier with
@@ -229,6 +237,8 @@ class Scenario(_Model):
             dumped.pop("authorization_model")  # so every earlier scenario keeps its hash
         if dumped.get("exact_actions") is None:
             dumped.pop("exact_actions", None)
+        if not dumped.get("reports_unresolved"):
+            dumped.pop("reports_unresolved", None)
         for event in dumped["timeline"]:
             for later in _LATER_EVENT_KINDS:
                 if event.get(later) is None:
@@ -273,6 +283,8 @@ def parse_scenario(data: object) -> Scenario:
                 event.issuer,
                 event.spoofed_reading,
                 event.action_authorization,
+                event.command_delay,
+                event.restart,
             )
         )
         if kinds != 1 or (event.inject is not None) != (event.module is not None):
@@ -280,7 +292,7 @@ def parse_scenario(data: object) -> Scenario:
                 f"{scenario.id}: event at {event.at_s} s needs exactly one of inject (with "
                 "module), link, note, attempt, replay, operator_write, command_timeout, "
                 "agent_clock, relay_request, authority, work_order, presented, issuer, "
-                "spoofed_reading or action_authorization"
+                "spoofed_reading, action_authorization, command_delay or restart"
             )
         if event.at_s >= scenario.duration_s:
             raise ScenarioError(f"{scenario.id}: event at {event.at_s} s is after the end")

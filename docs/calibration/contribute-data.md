@@ -54,3 +54,5 @@ Preferred format: CSV or Parquet, timestamps in UTC, SI units, and one short she
 A calibrated module is not an endorsement of your equipment, and a result made with it is still a simulation, not a statement about any site. Agentic-Datacenter never connects to real equipment, and never asks for access to a control system.
 
 Public datasets that could be used for calibration are listed in [Suggested resources](suggested_resources.md).
+
+A maker with only a datasheet, not measurements, starts at [Bring your own equipment](../guides/bring-your-own-equipment.md); confidential data follows [the agreed private process](../guides/how-contributions-are-handled.md#confidential-data).

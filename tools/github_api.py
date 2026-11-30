@@ -25,6 +25,19 @@ MAX_BYTES = 64 * 1024 * 1024
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 
 
+#: Each proposal whose pull request GitHub refused, with the link to open it by hand.
+refused: list[str] = []
+
+
+def _summary(line: str) -> None:
+    """Add a line to the job's summary, when there is one."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    print(line)
+    if path:
+        with open(path, "a", encoding="utf-8") as out:
+            out.write(f"- {line}\n")
+
+
 def _token() -> str:
     return os.environ.get("ADC_SEALS_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
 
@@ -82,7 +95,18 @@ def propose(
         url = str(found[0]["html_url"])
     else:
         asked = {"title": title, "head": branch, "base": "main", "body": body}
-        made = json.loads(request("POST", f"/repos/{REPOSITORY}/pulls", asked))
+        try:
+            made = json.loads(request("POST", f"/repos/{REPOSITORY}/pulls", asked))
+        except urllib.error.HTTPError as exc:
+            # The branch is pushed; only the pull request was refused, as it is while
+            # the organization does not let GitHub Actions open one. A maintainer
+            # opens it from this link, and the job says so and fails (ADR 0057).
+            link = f"https://github.com/{REPOSITORY}/compare/main...{branch}?expand=1"
+            refused.append(
+                f"{branch}: GitHub refused the pull request ({exc.code}); open it: {link}"
+            )
+            _summary(refused[-1])
+            return link
         url = str(made["html_url"])
     # A pull request opened with the job's own token starts no workflow; this does.
     try:
