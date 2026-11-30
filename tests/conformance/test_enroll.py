@@ -156,3 +156,26 @@ def test_a_name_already_taken_is_left_to_a_maintainer(repo: dict, capsys: Any) -
     enroll.sync([_issue()], repo["root"])
     assert enroll.sync([_issue(number=501)], repo["root"]) == []
     assert "taken" in capsys.readouterr().out
+
+
+def test_a_refused_pull_request_gives_its_link_and_fails_the_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import urllib.error
+
+    api = enroll.github_api
+    calls: list[tuple[str, str]] = []
+
+    def request(method: str, url: str, body: Any = None) -> bytes:
+        calls.append((method, url))
+        if method == "POST" and url.endswith("/pulls"):
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)  # type: ignore[arg-type]
+        return b"[]"
+
+    monkeypatch.setattr(api, "request", request)
+    monkeypatch.setattr(api, "_git", lambda *a, **k: "M x\n")
+    monkeypatch.setattr(api, "refused", [])
+    link = api.propose(tmp_path, "enroll/acme", ["docs"], "t", "b")
+    assert link.endswith("/compare/main...enroll/acme?expand=1")
+    assert api.refused and "refused the pull request (403)" in api.refused[0]
+    assert not any(url.endswith("/dispatches") for _, url in calls), "no checks without a PR"
