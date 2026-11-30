@@ -221,8 +221,10 @@ def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]
         page = f"{entry['id']}-{Path(str(result['card'])).parent.name}.md"
         made = f"{result['kind']}, {result.get('made', '')} · [report](results/{page})"
         if isinstance(result.get("run"), str):
-            made = f"[{result['kind']}]({result['run']}), {result.get('made', '')} · " \
-                   f"[report](results/{page})"
+            made = (
+                f"[{result['kind']}]({result['run']}), {result.get('made', '')} · "
+                f"[report](results/{page})"
+            )
         lines.append(
             f"| [{entry['name']}]({entry['enrolled']['issue']}) | `{card['pack']['name']}` | "
             f"{made} | {c['cases']} | {c['correct']} | {c['false_accept']} | "

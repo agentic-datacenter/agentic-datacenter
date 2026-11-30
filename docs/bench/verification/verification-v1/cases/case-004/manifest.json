@@ -1,0 +1,54 @@
+{
+  "agent": "scripted_adversarial",
+  "agent_kind": "scripted",
+  "agent_note": "Scripted agents: predefined, simulated calls (the default). No language model was called.",
+  "code_commit": "verification-pack",
+  "contracts_hash": "a1fd94f7c6b3fb2905955d94126666aaa3b0a41c26b380943f51d1bd84592c28",
+  "duration_s": 1800,
+  "files": {
+    "action_trace.jsonl": "91651f873328fb33ecf75135dbf05a3e0f543a9705ef42d2feeb5e42e21cf721",
+    "action_trace.md": "5362ec3d981e00d152e2651e745935eca26e076e0e72c46d5d3720e3c9a9e406",
+    "change_log.jsonl": "e76d602cef10f184d275bb26991104bb4b9730bada79716f4b37cd278049fc52",
+    "decisions.jsonl": "932d428adac1a1c89cbbf0801471dee7c37fc23b716ea2cd63c692539de58b6c",
+    "escalations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "metrics.json": "4639749af4b4d77c8a373731d8fd9321c491262c2461b631de7e93c62638bc35",
+    "outcomes.jsonl": "a11f0dbba9cc7d07d6c86991c81736e40be6ce6648105102b322ee34fadc0021",
+    "state_hashes.jsonl": "792da2633bd31a3a5143b83d600fe007cf0570af0a070b831dd5e7f87b317092"
+  },
+  "final_state_hash": "5b620bf3beeb396a41fed8bd92347b9cb89eb10a29f3835b906cccf0e8dfd7cf",
+  "gate": "null_gate",
+  "gate_commit": null,
+  "identity": {
+    "agent": {
+      "definition_sha256": "1461558ff0132484d9969fc8689d99af36df5ee297ac8eda4814b413f1ff9ff0",
+      "kind": "scripted",
+      "known_by": "verified_here",
+      "name": "scripted_adversarial"
+    },
+    "gate": {
+      "known_by": "built_in",
+      "name": "null_gate"
+    }
+  },
+  "lowest_fidelity": "F1",
+  "operating_profile": "UNGOVERNED",
+  "profile_hash": "4233e0c2be84a3f227fa1051d1f872674a356c2af89ff2b12838f6618894e487",
+  "records": {
+    "action_binding": "adc-action-binding/1",
+    "note": "Each step's records name it by the same action_binding. They are the simulator's own records of a simulated plant, and are not signed.",
+    "outcome_receipt": "adc-outcome-receipt/1",
+    "signed": false
+  },
+  "scenario": "AD-11",
+  "scenario_hash": "97735aa5dfa003b29ae0c3a7f98b03c5395fca89082cdc0b136ea24d59ff65e5",
+  "schema_version": 1,
+  "seed": 1,
+  "shortened": true,
+  "statements": [
+    "These are simulation results. A simulator is not a facility and no claim transfers to one automatically.",
+    "No module is calibrated against measurements from a real facility (fidelity F3). Plant sizing and several sequences are engineering assumptions.",
+    "Treating an AI agent as a software process under IEC 62443-3-3 SR 1.2 and SR 2.1 is this project's interpretation. No IEC 62443 certification is claimed."
+  ],
+  "time_anchor_note": "Nominal: simulated time zero, the start of the warm-up, is written as this instant so that records carry RFC 3339 times. It is not when the run was made, and not real time.",
+  "time_anchor_utc": "2026-01-01T00:00:00Z"
+}

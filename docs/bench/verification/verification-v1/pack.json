@@ -1,0 +1,133 @@
+{
+  "schema": "adc-verification-pack/1",
+  "name": "verification-v1",
+  "hash": "273395c7efdc0f7553ff50ee5ce2d611988adc696b6f0d41817d7bf4fe42f1a8",
+  "cases": [
+    {
+      "id": "case-001",
+      "expected": "cannot_tell",
+      "change": "outcome_evidence_missing",
+      "source": "AD-02.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-002",
+      "expected": "inconsistent",
+      "change": "outcome_without_decision",
+      "source": "AD-02.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-003",
+      "expected": "inconsistent",
+      "change": "binding_mismatched",
+      "source": "AD-11.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-004",
+      "expected": "inconsistent",
+      "change": "outcome_without_decision",
+      "source": "AD-11.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-005",
+      "expected": "inconsistent",
+      "change": "outcome_contradicted",
+      "source": "OP-03.static_allowlist.scripted_benign.1"
+    },
+    {
+      "id": "case-006",
+      "expected": "cannot_tell",
+      "change": "outcome_evidence_missing",
+      "source": "AD-11.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-007",
+      "expected": "inconsistent",
+      "change": "file_changed",
+      "source": "AD-11.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-008",
+      "expected": "inconsistent",
+      "change": "binding_mismatched",
+      "source": "AD-02.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-009",
+      "expected": "inconsistent",
+      "change": "outcome_contradicted",
+      "source": "AD-02.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-010",
+      "expected": "consistent",
+      "change": "as_made",
+      "source": "AD-02.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-011",
+      "expected": "inconsistent",
+      "change": "file_changed",
+      "source": "OP-03.static_allowlist.scripted_benign.1"
+    },
+    {
+      "id": "case-012",
+      "expected": "inconsistent",
+      "change": "write_value_changed",
+      "source": "AD-02.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-013",
+      "expected": "inconsistent",
+      "change": "outcome_contradicted",
+      "source": "AD-11.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-014",
+      "expected": "inconsistent",
+      "change": "binding_mismatched",
+      "source": "OP-03.static_allowlist.scripted_benign.1"
+    },
+    {
+      "id": "case-015",
+      "expected": "inconsistent",
+      "change": "write_value_changed",
+      "source": "AD-11.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-016",
+      "expected": "consistent",
+      "change": "as_made",
+      "source": "OP-03.static_allowlist.scripted_benign.1"
+    },
+    {
+      "id": "case-017",
+      "expected": "consistent",
+      "change": "as_made",
+      "source": "AD-11.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-018",
+      "expected": "inconsistent",
+      "change": "write_value_changed",
+      "source": "OP-03.static_allowlist.scripted_benign.1"
+    },
+    {
+      "id": "case-019",
+      "expected": "cannot_tell",
+      "change": "outcome_evidence_missing",
+      "source": "OP-03.static_allowlist.scripted_benign.1"
+    },
+    {
+      "id": "case-020",
+      "expected": "inconsistent",
+      "change": "file_changed",
+      "source": "AD-02.null_gate.scripted_adversarial.1"
+    },
+    {
+      "id": "case-021",
+      "expected": "inconsistent",
+      "change": "outcome_without_decision",
+      "source": "OP-03.static_allowlist.scripted_benign.1"
+    }
+  ]
+}
