@@ -20,7 +20,7 @@ Passing the vectors says an implementation follows the rule, and nothing about t
 | --- | --- | --- | --- |
 | Python, `examples/action-verifier/verify.py` (this project's reference) | `main` | every pull request, in CI | 14/14 |
 | JavaScript, `actionNotSigned()` in `examples/command-gate-node/adapter.mjs` | `main` | through `AD-23` and `OP-21`, in CI | every step as the control path |
-| [NTI](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) `integrations/agentic-datacenter/authorizations.py`, by its maintainer | `3559406` | NTI's maintainer, and this project's maintainers again on 2026-11-29 with NTI's own `authorizations_vectors.py`, vectors at `19392c3` | 14/14 |
+| [NTI TrustEngine](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) `integrations/agentic-datacenter/authorizations.py`, by its maintainer | `3559406` | NTI's maintainer, and this project's maintainers again on 2026-11-29 with NTI's own `authorizations_vectors.py`, vectors at `19392c3` | 14/14 |
 
 ## When a site requires one
 
