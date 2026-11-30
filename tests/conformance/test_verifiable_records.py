@@ -170,3 +170,48 @@ def test_weekly_run_writes_a_bundle_of_each_run(tmp_path: Path) -> None:
     for manifest in made:
         assert main(["scenario", "verify", str(manifest.parent)]) == 0
     shutil.rmtree(tmp_path / "bundles")
+
+
+def test_receipts_taken_from_a_bundle_whose_manifest_says_it_has_them_are_found(
+    tmp_path: Path,
+) -> None:
+    """A bundle whose manifest has its records block is not read as one made before them."""
+    out = _bundle(tmp_path)
+    (out / OUTCOMES_FILE).unlink()
+    manifest = json.loads((out / "manifest.json").read_text())
+    manifest["files"].pop(OUTCOMES_FILE, None)
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    _rehash(out)
+    found = check_records(out)
+    assert found["status"] == "INCONSISTENT", found
+    assert main(["scenario", "verify", str(out)]) != 0
+
+
+@pytest.mark.parametrize(
+    ("name", "change"),
+    [("decisions.jsonl", lambda rows: ['"not an object"', *rows]),
+     ("decisions.jsonl", lambda rows: [json.dumps({**json.loads(rows[0]), "writes": [7]}),
+                                       *rows[1:]]),
+     ("change_log.jsonl", lambda rows: ["[1, 2]", *rows]),
+     (OUTCOMES_FILE, lambda rows: [*rows, "{"])],
+)  # fmt: skip
+def test_a_malformed_line_is_inconsistent_not_a_crash(tmp_path: Path, name: str, change) -> None:
+    out = _bundle(tmp_path)
+    rows = [t for t in (out / name).read_text().splitlines() if t.strip()]
+    first = next(i for i, t in enumerate(rows) if json.loads(t).get("verdict") is not None) if (
+        name == "decisions.jsonl") else 0  # fmt: skip
+    rows = rows[first:] + rows[:first]
+    (out / name).write_text("\n".join(change(rows)) + "\n")
+    _rehash(out)
+    assert check_records(out)["status"] == "INCONSISTENT"
+
+
+@pytest.mark.parametrize(
+    ("number", "written"),
+    [(1.0, "1"), (21.5, "21.5"), (0.00001, "0.00001"), (1e-7, "1e-7"), (1e21, "1e+21"),
+     (1e20, "100000000000000000000"), (-1.5e-9, "-1.5e-9"), (5e-324, "5e-324"), (0.0, "0")],
+)  # fmt: skip
+def test_the_binding_writes_numbers_as_rfc_8785_does(number: float, written: str) -> None:
+    from agentic_datacenter.scenarios.records import jcs
+
+    assert jcs({"v": number}) == '{"v":' + written + "}"

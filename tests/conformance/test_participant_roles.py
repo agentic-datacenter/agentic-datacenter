@@ -19,7 +19,7 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-pytestmark = pytest.mark.req("ADC-INT-018")
+pytestmark = pytest.mark.req("ADC-INT-020")
 sys.path.insert(0, str(REPO / "tools"))
 
 

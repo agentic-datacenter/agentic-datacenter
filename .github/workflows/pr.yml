@@ -1,5 +1,5 @@
 # Runs on every pull request, on every change of the main branch, and on request.
-# Budget: 10 minutes. Pull requests from forks get no secrets.
+# Budget: 10 minutes a job, 20 for conformance and 30 for a part of the suite. Pull requests from forks get no secrets.
 # Every job runs in one digest-pinned image with the frozen lock, and every
 # third-party action is pinned by commit SHA (ADC-CI-003, SDD 12.4).
 name: pr
@@ -70,7 +70,7 @@ jobs:
   conformance:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 10
+    timeout-minutes: 20  # in parallel; the suite outgrew 10 minutes on a hosted runner
     steps:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs && git config --global --add safe.directory "$GITHUB_WORKSPACE"

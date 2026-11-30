@@ -6,7 +6,7 @@ it answers the frozen pack honestly from the bundle alone, with the standard
 library only, so a workflow that runs it is green before you change anything.
 
 It is run once per case. On standard input it gets
-    {"schema": "adc-verify-request/1", "case": "case-001", "bundle": "<path>"}
+    {"schema": "adc-verify-request/1", "case": "<a name for this bundle>", "bundle": "<path>"}
 and it prints one JSON object:
     {"verdict": "consistent" | "inconsistent" | "cannot_tell",
      "detail": "why, in a line", "native": {...anything your system says...}}
@@ -17,9 +17,9 @@ What it checks, in this order (docs/reference/evidence-model.md, ADR 0061):
 3. each change-log entry of a decision names that decision's binding, the
    value it authorized, and, when accepted, read that value back;
 4. each outcome receipt names a decision in the bundle, with its binding and
-   its outcome;
-5. a carried-out step with neither a receipt nor a change-log entry is one
-   whose outcome the bundle does not show: cannot_tell.
+   its outcome, and every decision has one;
+5. a bundle without outcome receipts (made before ADR 0061) has nothing to
+   check an outcome against: cannot_tell.
 """
 
 from __future__ import annotations
@@ -30,14 +30,42 @@ import sys
 from pathlib import Path
 
 
-def _numbers(value):  # RFC 8785: a number with no fraction is written as an integer
-    if isinstance(value, bool) or value is None or isinstance(value, str | int):
-        return value
-    if isinstance(value, float):
-        return int(value) if value.is_integer() else value
+def es_number(value):
+    """A number as RFC 8785 writes it, as ECMAScript's Number.prototype.toString does."""
+    number = float(value)
+    if number == 0:
+        return "0"
+    sign = "-" if number < 0 else ""
+    mantissa, _, exponent = repr(abs(number)).partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    joined = whole + fraction
+    digits = joined.lstrip("0")
+    point = len(whole) + int(exponent or 0) - (len(joined) - len(digits))
+    digits = digits.rstrip("0") or "0"
+    k, n = len(digits), point
+    if k <= n <= 21:
+        return sign + digits + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + digits[:n] + "." + digits[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * (-n) + digits
+    shown = n - 1
+    rest = "." + digits[1:] if k > 1 else ""
+    return f"{sign}{digits[0]}{rest}e{'+' if shown >= 0 else '-'}{abs(shown)}"
+
+
+def jcs(value):
+    """*value* in the JSON Canonicalization Scheme, RFC 8785."""
+    if value is None or isinstance(value, bool):
+        return json.dumps(value)
+    if isinstance(value, int | float):
+        return es_number(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
     if isinstance(value, list | tuple):
-        return [_numbers(v) for v in value]
-    return {str(k): _numbers(v) for k, v in value.items()}
+        return "[" + ",".join(jcs(v) for v in value) + "]"
+    keys = sorted((str(k) for k in value), key=lambda k: k.encode("utf-16-be"))
+    return "{" + ",".join(f"{jcs(k)}:{jcs(value[k])}" for k in keys) + "}"
 
 
 def binding(record):
@@ -48,8 +76,7 @@ def binding(record):
         "arguments": record.get("arguments") or {},
         "writes": [[w[0], w[1]] for w in record.get("writes") or []],
     }
-    text = json.dumps(_numbers(step), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+    return "sha256:" + hashlib.sha256(jcs(step).encode()).hexdigest()
 
 
 def rows(path):
@@ -74,7 +101,6 @@ def check(bundle: Path):
     for record in decisions.values():
         if record.get("action_binding") != binding(record):
             return "inconsistent", f"{record['proposal_id']}: binding is not its step", {}
-    logged = set()
     for entry in rows(bundle / "change_log.jsonl"):
         ref, _, index = str(entry.get("decision_ref") or "").rpartition("#")
         if not ref:
@@ -82,7 +108,6 @@ def check(bundle: Path):
         record = decisions.get(ref)
         if record is None:
             return "inconsistent", f"change log {entry.get('seq')}: no such decision", {}
-        logged.add(ref)
         writes = record.get("writes") or []
         n = int(index) if index.isdigit() else -1
         if entry.get("action_binding") != record["action_binding"] or not 0 <= n < len(writes):
@@ -102,8 +127,6 @@ def check(bundle: Path):
             return "inconsistent", f"receipt of {record['proposal_id']}: another outcome", {}
         receipted.add(receipt["decision_ref"])
     for ref, record in decisions.items():
-        if ref not in receipted and ref not in logged and record.get("writes"):
-            return "cannot_tell", f"{record['proposal_id']}: its outcome is not shown", {}
         if ref not in receipted:
             return "inconsistent", f"{record['proposal_id']}: no outcome receipt", {}
     return "consistent", f"{len(decisions)} steps agree in every record", {}

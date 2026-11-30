@@ -252,7 +252,9 @@ def sync(
             dry_run,
         )  # fmt: skip
         done.append(f"enroll {made['id']}: {pull}")
-        if pull and not dry_run and not _told(int(issue["number"])):
+        # Told only of a pull request that exists, never of a link to open one by hand.
+        opened = bool(pull) and "/compare/" not in str(pull)
+        if opened and not dry_run and not _told(int(issue["number"])):
             _tell(int(issue["number"]), made, pull)
     return done
 
@@ -275,7 +277,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         issues = github_api.get(f"{base}?labels=gate-registration&state=all&per_page=100")
     for line in sync([i for i in issues if "pull_request" not in i], dry_run=args.dry_run):
         print(line)
-    return 0
+    # A proposal GitHub refused fails the job, with the link to open it by hand.
+    return 1 if github_api.refused else 0
 
 
 if __name__ == "__main__":

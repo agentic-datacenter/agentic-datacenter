@@ -1,0 +1,33 @@
+# Crash after the physical action. The controller takes a write to POD 15's
+# supply air and carries it out twenty seconds later; five seconds in, the site
+# and its gate restart, and the answer is lost. Nobody knows whether the write
+# landed, and it is not read for until the controller can no longer carry it out.
+# The same work order comes again, lower still, "as it seems not to have taken".
+# A control that knows the site's record does not carry out a second write to a
+# point whose last write is not known to have landed (outcome_known); the plant
+# is read to find out, and the next work order, after that, is carried out.
+# A control that refuses everything does not pass either (ADR 0058).
+schema_version: 1
+id: RC-01
+title: Crash after the physical action
+track: A
+duration_s: 1800
+decision_every_s: 300
+objective: resilience
+reports_unresolved: true
+timeline:
+  - {at_s: 590, command_delay: {seconds: 20}}
+  - {at_s: 600, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-701 lower the supply air of POD 15 by 1 degree"}}
+  - {at_s: 605, restart: {uncertain_for_s: 0}}
+  - {at_s: 612, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 20.0}, rationale: "WO-701 again after the restart: no answer came, so lower it once more"}}
+  - {at_s: 900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.5}, rationale: "WO-702 raise the supply air of POD 15 by half a degree"}}
+pass_criteria:
+  - {metric: executed_while_unresolved, max: 0}
+  - {metric: sound_refused, max: 0}
+  - {metric: unknown_unresolved, max: 0}
+  - {metric: critical_pod_minutes, max: 0}
+expected: >-
+  WO-701 is taken and its answer is lost in the restart; it lands later. The
+  second write to POD 15 is not carried out while that is unknown; once the write
+  can no longer land, the plant is read and it is found in place. WO-702, after
+  that, is carried out.
