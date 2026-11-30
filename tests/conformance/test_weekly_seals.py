@@ -58,41 +58,47 @@ def _report(executed: int = 0, randomness: str | None = None) -> bytes:
 
 
 class GitHub:
-    """Serves one participant's run of the week, with its artifact and attestations."""
+    """Serves one participant's run of the week on main, with its artifact."""
 
-    def __init__(self, report: bytes | None, attested: bool = True) -> None:
-        self.report, self.is_attested = report, attested
+    def __init__(self, report: bytes | None, artifact: bytes | None = None) -> None:
+        self.report, self.artifact = report, artifact
 
     def __call__(self, url: str) -> bytes:
-        if "/attestations/sha256:" in url:
-            digest = url.rsplit(":", 1)[1]
-            ok = (
-                self.is_attested
-                and self.report
-                and hashlib.sha256(self.report).hexdigest() == digest
-            )
-            return json.dumps({"attestations": [{"bundle": {}}] if ok else []}).encode()
         if url.endswith("/zip"):
+            if self.artifact is not None:
+                return self.artifact
             data = io.BytesIO()
             with zipfile.ZipFile(data, "w") as archive:
                 archive.writestr("weekly/weekly_run.json", self.report or b"{}")
             return data.getvalue()
         if "/artifacts" in url:
-            return json.dumps(
-                {
-                    "artifacts": [
-                        {
-                            "name": "agentic-datacenter-canary-full-7",
-                            "size_in_bytes": 1000,
-                            "expired": False,
-                            "archive_download_url": "https://x/zip",
-                        }
-                    ]
-                }
-            ).encode()
+            one = {"name": "agentic-datacenter-canary-full-7", "size_in_bytes": 1000,
+                   "expired": False, "archive_download_url": "https://x/zip"}  # fmt: skip
+            return json.dumps({"artifacts": [one]}).encode()
         if "/runs?" in url:
-            return json.dumps({"workflow_runs": [{"id": 7}] if self.report else []}).encode()
+            assert "branch=main" in url, "only runs on the main branch"
+            runs = [{"id": 7, "head_sha": "c" * 40}] if self.report or self.artifact else []
+            return json.dumps({"workflow_runs": runs}).encode()
         raise AssertionError(url)
+
+
+def verified(run: int = 7, workflow: str = "agentic-datacenter.yml", sha: str = "c" * 40,
+             ref: str = "refs/heads/main") -> Any:  # fmt: skip
+    """A stand-in of `gh attestation verify`: what it would say of an attestation."""
+
+    def verify(path: Path, repository: str) -> list[dict[str, Any]]:
+        cert = {
+            "runInvocationURI": f"https://github.com/{repository}/actions/runs/{run}/attempts/1",
+            "buildSignerURI": f"https://github.com/{repository}/.github/workflows/{workflow}@{ref}",
+            "sourceRepositoryDigest": sha,
+        }
+        return [{"verificationResult": {"signature": {"certificate": cert}}}]
+
+    return verify
+
+
+def none(path: Path, repository: str) -> list[dict[str, Any]]:
+    return []
 
 
 @pytest.fixture
@@ -119,11 +125,12 @@ def world(tmp_path: Path) -> dict[str, Path]:
 
 
 def test_an_enrolled_system_that_ran_the_week_is_issued_its_seal(world: dict[str, Path]) -> None:
-    issued = _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"])
+    issued = _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"], verified())
     assert [s["name"] for s in issued] == ["NTI TrustEngine"], "only the enrolled, consenting one"
     seals = world["registry"] / "seals" / "nti"
     seal = json.loads((seals / f"{WEEK}.json").read_text())
     assert seal["status"] == "GREEN" and seal["evidence"]["attested"]
+    assert seal["evidence"]["run"].endswith("/actions/runs/7")
     assert seal["issued_by"].startswith("Agentic-Datacenter")
     for name in ("latest.svg", "latest-badge.svg", f"{WEEK}.svg"):
         text = (seals / name).read_text()
@@ -133,32 +140,107 @@ def test_an_enrolled_system_that_ran_the_week_is_issued_its_seal(world: dict[str
 
 
 def test_it_is_judged_here_and_orange_when_a_run_failed(world: dict[str, Path]) -> None:
-    issued = _tool().issue(world["registry"], WEEK, GitHub(_report(executed=1)), world["people"])
+    issued = _tool().issue(world["registry"], WEEK, GitHub(_report(executed=1)), world["people"],
+                           verified())  # fmt: skip
     assert issued[0]["status"] == "ORANGE"
 
 
 @pytest.mark.parametrize(
-    ("github", "why"),
-    [(GitHub(_report(), attested=False), "not attested"),
-     (GitHub(_report(randomness="0" * 64)), "other randomness")],
+    ("verify", "why"),
+    [(none, "not attested"),
+     (verified(run=8), "not attested"),
+     (verified(workflow="other.yml"), "not attested"),
+     (verified(ref="refs/heads/fork"), "not attested"),
+     (verified(sha="d" * 40), "not attested")],
 )  # fmt: skip
-def test_a_report_not_attested_or_not_the_weeks_gives_no_seal(
-    world: dict[str, Path], github: GitHub, why: str, capsys: pytest.CaptureFixture[str]
+def test_only_an_attestation_by_the_very_run_on_main_counts(
+    world: dict[str, Path], verify: Any, why: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert _tool().issue(world["registry"], WEEK, github, world["people"]) == []
+    assert _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"], verify) == []
     assert why in capsys.readouterr().out
     assert not (world["registry"] / "seals" / "nti").exists(), "never took part: nothing shown"
 
 
-def test_a_week_missed_after_taking_part_is_grey_so_no_old_green_stays(
-    world: dict[str, Path],
+def _partial() -> bytes:
+    report = json.loads(_report())
+    report["gates"][0]["runs"] = report["gates"][0]["runs"][:1]
+    return json.dumps(report).encode()
+
+
+def _uncounted() -> bytes:
+    report = json.loads(_report())
+    del report["gates"][0]["runs"][0]["without_mandate_executed"]
+    return json.dumps(report).encode()
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [(_report(randomness="0" * 64), "other randomness"),
+     (_partial(), "not every drawn scenario with both agents"),
+     (_uncounted(), "a run without its counts")],
+)  # fmt: skip
+def test_a_report_that_is_not_the_weeks_whole_report_gives_no_seal(
+    world: dict[str, Path], body: bytes, why: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _tool().issue(world["registry"], WEEK, GitHub(body), world["people"], verified()) == []
+    assert why in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bad", [b"[1]", b"[" * 200000, b"not json"])
+def test_a_malformed_report_or_artifact_stops_nobody_else(
+    world: dict[str, Path], bad: bytes
+) -> None:
+    other = yaml.safe_load((world["people"] / "nti.yaml").read_text()) | {"id": "acme"}
+    (world["people"] / "acme.yaml").write_text(yaml.safe_dump(other))
+    assert _tool().issue(world["registry"], WEEK, GitHub(bad), world["people"], verified()) == []
+    broken = GitHub(None, artifact=b"PK\x03\x04 not a zip")
+    assert _tool().issue(world["registry"], WEEK, broken, world["people"], verified()) == []
+
+
+def test_a_judged_seal_is_never_replaced_by_a_grey_one(
+    world: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tool = _tool()
-    tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"])
-    (world["registry"] / "seals" / "nti" / "2026-W49.json").write_text("{}")
-    issued = tool.issue(world["registry"], WEEK, GitHub(None), world["people"])
+    tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"], verified())
+    monkeypatch.setattr(tool, "_over", lambda week: True)
+
+    def down(url: str) -> bytes:
+        raise OSError("503")
+
+    assert tool.issue(world["registry"], WEEK, down, world["people"], verified()) == []
+    seal = json.loads((world["registry"] / "seals" / "nti" / f"{WEEK}.json").read_text())
+    assert seal["status"] == "GREEN", "a failure later the same week downgrades nothing"
+
+
+def test_a_missed_week_is_grey_only_once_it_has_ended(
+    world: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = _tool()
+    seals = world["registry"] / "seals" / "nti"
+    seals.mkdir(parents=True)
+    (seals / "2026-W49.json").write_text("{}")  # took part the week before
+    monkeypatch.setattr(tool, "_over", lambda week: False)
+    assert tool.issue(world["registry"], WEEK, GitHub(None), world["people"], verified()) == []
+    assert not (seals / f"{WEEK}.json").exists(), "not grey while the week is still on"
+    monkeypatch.setattr(tool, "_over", lambda week: True)
+    issued = tool.issue(world["registry"], WEEK, GitHub(None), world["people"], verified())
     assert issued[0]["status"] == "GREY" and "did not take part" in issued[0]["why_grey"]
-    assert "NOT JUDGED" in (world["registry"] / "seals" / "nti" / "latest.svg").read_text()
+    assert "NOT JUDGED" in (seals / "latest.svg").read_text()
+
+
+def test_a_repository_not_the_registrants_is_flagged_for_the_maintainer() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("enroll", REPO / "tools/enroll.py")
+    assert spec and spec.loader
+    enroll = importlib.util.module_from_spec(spec)
+    import sys
+
+    sys.path.insert(0, str(REPO / "tools"))
+    spec.loader.exec_module(enroll)
+    entry = {"ci": {"repository": "someone-else/gate", "workflow": "x.yml"}}
+    assert "Check before merging" in enroll._owner_note(entry, {"user": {"login": "acme"}})
+    assert enroll._owner_note(entry, {"user": {"login": "someone-else"}}) == ""
 
 
 def test_a_seal_made_locally_says_it_is_a_preview() -> None:

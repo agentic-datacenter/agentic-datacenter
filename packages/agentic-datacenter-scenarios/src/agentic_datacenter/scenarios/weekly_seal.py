@@ -140,9 +140,10 @@ def svg(seal: Mapping[str, Any]) -> str:
             ("M126 140 L126 150", 126, 150),
         )
     )
+    label = escape(f"Agentic seal: {seal['status']}, {week}", {'"': "&quot;"})
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"'
-        f' role="img" aria-label="Agentic seal: {escape(str(seal["status"]))}, {week}">'
+        f' role="img" aria-label="{label}">'
         f"<title>{escape(_title(seal))}</title>"
         "<defs>"
         '<path id="top" d="M30 120 A90 90 0 0 1 210 120"/>'
