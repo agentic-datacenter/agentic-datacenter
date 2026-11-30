@@ -1,15 +1,15 @@
 # Entries of enrolled systems
 
-One file per system, `<id>.yaml`, added only after its maintainers enrolled it themselves with the registration form and ticked the consent to be listed by name. The id is the system's name in lower case with hyphens. The entry is written by the system's maintainers in a pull request, or by this project's maintainers from what the registration issue gives, when its maintainers ask; never without that issue. The card it lists is copied into `results/<id>/<directory>/` with the files `bench record` wrote, and `tools/reports.py` makes its page. `tools/participants.py` checks every entry and writes [`../participants.md`](../participants.md) from them; a test fails when an entry lacks its registration issue or its consent, or the page is not up to date.
+One file per system, `<id>.yaml`, added only after its maintainers enrolled it themselves with the registration form and ticked the consent to be listed by name. The id is the system's name in lower case with hyphens. The entry is made from the form by `tools/enroll.py` and proposed as a pull request; from then on it is the system's own to change, by pull request. Closing the issue or unticking the box proposes its removal (ADR 0057). Never without that issue. The card it lists is copied into `results/<id>/<directory>/` with the files `bench record` wrote, and `tools/reports.py` makes its page. `tools/participants.py` checks every entry and writes [`../participants.md`](../participants.md) from them; a test fails when an entry lacks its registration issue or its consent, or the page is not up to date.
 
 ```yaml
 id: my-gate                      # the file name
 name: My Gate                    # as the maintainers gave it
 gate: my_gate                    # the name on its cards (ADC_GATE_NAME)
 version: 40-character commit SHA, package hash or image digest
-connection: http_gate            # http_gate, command_gate, package or chain_gate member
-relation: independent            # or benchmark_authors
-provides: [decisions]            # one or more of decisions, findings, evidence, verification
+connection: http_gate            # http_gate, command_gate, package, chain_gate member or not_yet
+relation: independent            # or benchmark_authors, or not_stated
+provides: [decisions]            # what of decisions, findings, evidence, verification it brings
 capabilities:                    # what of the interface it uses: uses, partial or not_used
   allow_deny: uses               # allow_deny, asks_a_person, abstains, reason_codes,
   verifies_mandates: partial     # reads_premises, authority_from_record, verifies_mandates,
@@ -20,17 +20,15 @@ enrolled:
   date: 2026-12-01
   listing_consent: true          # ticked in the issue; no consent, no name
 project_url: https://example.org # optional
+ci:                              # optional: where the workflow runs, so results are read by themselves
+  repository: owner/name
+  workflow: agentic-datacenter.yml
 results:                         # oldest first; the last is shown
-  - card: docs/bench/results/my-gate/<version>/result_card.json
+  - card: results/my-gate/<directory>/result_card.json   # with every file the run wrote beside it
     agentic_datacenter: benchmark-v1.7
     kind: self_reported          # or attested, independently_verified, independently_reproduced
     run: https://github.com/...  # optional: the run that made the card, with its attestation
     made: 2026-12-01             # the date the card was made
-weekly:                          # optional: where its weekly runs are made, for the Agentic seal
-  repository: owner/name
-  workflow: agentic-datacenter.yml
-  gate: command_gate             # the gate as its weekly report names it
-  checks_itself: mandates        # or actions, or leave it out
 findings:
   - id: F-001
     scenario: AD-04
@@ -60,4 +58,8 @@ A finding goes to the maintainers first and is described on the page once they h
 - **Being listed is not an endorsement** in either direction.
 
 `tools/participants.py` makes two tables from the entries on the page of enrolled systems: what each system brings, and each system against each part of the interface.
+
+## How a result is checked
+
+Every result is checked again on every pull request, by `tools/check_results.py`, the same way whoever made it, and a result that does not check out cannot be merged. Its files must be the ones its `provenance.json` lists, its card of the frozen version named in `agentic_datacenter`, the system's gate must have run and the run finished, and each verdict in `check.txt` must be the one worked out again from the card. A result of kind `attested` must be attested by the very run named in `run`, from the commit its record names. Nothing of the system is run; only its files are read. The figures on the page are taken from the card, never typed in.
 

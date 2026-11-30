@@ -1,0 +1,252 @@
+"""Make a system's entry from its registration issue, so registering is all it takes.
+
+    python tools/enroll.py sync [--issue N] [--dry-run]
+
+For each issue labelled ``gate-registration``:
+
+- Open, with the box "List this system by name" ticked, and no entry yet: an entry
+  ``docs/bench/participants/<id>.yaml`` is made from the form, and proposed as a pull
+  request for a maintainer to merge. The issue is told, once, what happens next.
+- Closed, or the box unticked, with an entry: the entry is proposed for removal.
+  "Untick it to be taken off", the form says; closing the issue is leaving.
+- An entry that exists is otherwise left as it is: from then on it is the system's
+  own to change, by pull request (docs/bench/participants/README.md).
+
+Without the box ticked a system is never named: no entry, no page, no result. The
+issue's text is read as data, through the GitHub API, and never run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import github_api  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+ENTRIES = REPO / "docs/bench/participants"
+ISSUES = "https://github.com/agentic-datacenter/agentic-datacenter/issues/"
+MARK = "<!-- agentic-datacenter:enrolled -->"
+VERSION = re.compile(r"[0-9a-f]{40}|sha256:[0-9a-f]{64}")
+REPOSITORY = re.compile(r"(?:https://github\.com/)?([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})/?")
+CONNECTIONS = {
+    "HTTP service": "http_gate",
+    "Python package": "package",
+    "Command per decision": "command_gate",
+    "Not sure yet": "not_yet",
+}
+PROVIDES = {"Decisions": "decisions", "Findings": "findings", "Evidence": "evidence",
+            "Verification": "verification"}  # fmt: skip
+CHECKS = {"Signed mandates": "verifies_mandates", "Signed exact steps": "verifies_actions",
+          "Signed readings": "verifies_readings"}  # fmt: skip
+
+
+def sections(body: str) -> dict[str, str]:
+    """The answers of an issue form, by the heading of each field."""
+    out: dict[str, str] = {}
+    for part in re.split(r"^### ", body or "", flags=re.M)[1:]:
+        head, _, rest = part.partition("\n")
+        text = rest.strip()
+        out[head.strip()] = "" if text == "_No response_" else text
+    return out
+
+
+def _field(form: Mapping[str, str], start: str) -> str:
+    return next((v for k, v in form.items() if k.startswith(start) or start in k), "")
+
+
+def ticked(text: str) -> list[str]:
+    """The labels of the ticked boxes of a checkbox field."""
+    return [m.group(1).strip() for m in re.finditer(r"^- \[[xX]\] (.+)$", text, re.M)]
+
+
+def slug(name: str) -> str:
+    """The id of a system: its name in lower case with hyphens."""
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", name.lower())).strip("-")[:40]
+
+
+def consents(issue: Mapping[str, Any]) -> bool:
+    """Whether the issue is open with the box for being listed by name ticked."""
+    form = sections(str(issue.get("body") or ""))
+    return issue.get("state") == "open" and bool(ticked(_field(form, "Listed by name")))
+
+
+def withdrawn(issue: Mapping[str, Any]) -> bool:
+    """Whether the issue says, beyond doubt, that the system is no longer to be named.
+
+    Closed, or the field "Listed by name" there with its box unticked. A registration
+    made with an earlier form, which said so in words, is never read as withdrawn.
+    """
+    if issue.get("state") == "closed":
+        return True
+    form = sections(str(issue.get("body") or ""))
+    return any(k.startswith("Listed by name") for k in form) and not consents(issue)
+
+
+def entry_from(issue: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """The entry the issue's form gives, or None and why not."""
+    form = sections(str(issue.get("body") or ""))
+    name = re.sub(r"\s+", " ", _field(form, "01 ·")).strip()[:80]
+    version = _field(form, "02 ·").strip().strip("`")
+    if not name or not slug(name):
+        return None, "the form gives no name"
+    if not VERSION.fullmatch(version):
+        return None, "the exact version is not a 40-character commit SHA or sha256:<digest>"
+    how = _field(form, "03 ·")
+    card = re.sub(r"[^a-z0-9_]+", "_", _field(form, "Name on the card").lower()).strip("_")
+    entry: dict[str, Any] = {
+        "id": slug(name),
+        "name": name,
+        "gate": card or slug(name).replace("-", "_"),
+        "version": version,
+        "connection": next((v for k, v in CONNECTIONS.items() if how.startswith(k)), "not_yet"),
+        "relation": "independent" if ticked(_field(form, "Independent gate")) else "not_stated",
+        "provides": [
+            v
+            for k, v in PROVIDES.items()
+            if any(t.startswith(k) for t in ticked(_field(form, "What does your")))
+        ],  # fmt: skip
+        "capabilities": {
+            v: "uses"
+            for k, v in CHECKS.items()
+            if any(t.startswith(k) for t in ticked(_field(form, "What it checks")))
+        },  # fmt: skip
+        "enrolled": {
+            "issue": f"{ISSUES}{issue['number']}",
+            "date": str(issue.get("created_at", ""))[:10],
+            "listing_consent": True,
+        },
+        "results": [],
+        "findings": [],
+    }
+    url = _field(form, "Project URL").strip()
+    if url.startswith("https://"):
+        entry["project_url"] = url
+    runs = REPOSITORY.fullmatch(_field(form, "Repository that runs").strip())
+    if runs:
+        entry["ci"] = {"repository": runs.group(1), "workflow": "agentic-datacenter.yml"}
+    if not entry["capabilities"]:
+        del entry["capabilities"]
+    return entry, ""
+
+
+def existing(entries: Path = ENTRIES) -> dict[str, tuple[Path, dict[str, Any]]]:
+    """The entries there are, by the issue they were made from."""
+    out = {}
+    for path in sorted(entries.glob("*.yaml")):
+        entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        out[str(entry.get("enrolled", {}).get("issue", ""))] = (path, entry)
+    return out
+
+
+def write(entry: Mapping[str, Any], path: Path) -> None:
+    """Write an entry made from a registration."""
+    head = (f"# Made from the registration {entry['enrolled']['issue']} by tools/enroll.py.\n"
+            "# It is the system's own to change from here, by pull request.\n")  # fmt: skip
+    text = yaml.safe_dump(dict(entry), sort_keys=False, allow_unicode=True)
+    path.write_text(head + text, encoding="utf-8")
+
+
+def _page(repo: Path) -> None:
+    import subprocess
+
+    subprocess.run([sys.executable, str(repo / "tools/participants.py")], check=True, cwd=repo)  # noqa: S603
+
+
+def _told(number: int) -> bool:
+    comments = github_api.get(
+        f"/repos/{github_api.REPOSITORY}/issues/{number}/comments?per_page=100"
+    )
+    return any(MARK in str(c.get("body", "")) for c in comments or [])
+
+
+def _tell(number: int, entry: Mapping[str, Any], pull: str) -> None:
+    body = f"""{MARK}
+Thank you for registering. Your entry is made from this issue and proposed in {pull}; a maintainer merges it, and then {entry["name"]} is listed on the [page of enrolled systems](https://agentic-datacenter.github.io/agentic-datacenter/bench/participants/).
+
+**Next, and all there is to do:** copy [`examples/ci/agentic-datacenter.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into `.github/workflows/` of your repository and set `ADC_GATE` to the command that runs your gate (or its URL). The first run says, in your gate's own words, if it does not answer. Name the results `{entry["gate"]}` with `ADC_NAME`, or change `gate` in your entry.
+
+Every month that workflow makes a result to report; if this issue names the repository that runs it, the result is read from that run's attested files, checked again here and added to your entry without you doing anything. Untick "Listed by name" or close this issue to be taken off."""  # noqa: E501
+    github_api.request("POST", f"/repos/{github_api.REPOSITORY}/issues/{number}/comments",
+                       {"body": body})  # fmt: skip
+
+
+def sync(
+    issues: Sequence[Mapping[str, Any]], repo: Path = REPO, dry_run: bool = False
+) -> list[str]:
+    """Propose what the issues ask for; return what was proposed."""
+    done = []
+    have = existing(repo / "docs/bench/participants")
+    taken = {entry.get("id") for _, entry in have.values()}
+    for issue in issues:
+        key = f"{ISSUES}{issue['number']}"
+        if key in have and withdrawn(issue):
+            path, entry = have[key]
+            path.unlink()
+            _page(repo)
+            pull = github_api.propose(
+                repo, f"enroll/{entry['id']}", ["docs/bench/participants"],
+                f"Take {entry['name']} off the page of enrolled systems, as its registration asks",
+                f"Its registration, {key}, is closed or no longer asks to be listed by name.",
+                dry_run,
+            )  # fmt: skip
+            done.append(f"remove {entry['id']}: {pull}")
+            continue
+        if key in have or not consents(issue):
+            continue
+        made, why = entry_from(issue)
+        if made is None:
+            print(f"#{issue['number']}: no entry yet: {why}")
+            continue
+        if made["id"] in taken:
+            print(f"#{issue['number']}: the id {made['id']} is taken; a maintainer picks another")
+            continue
+        write(made, repo / "docs/bench/participants" / f"{made['id']}.yaml")
+        _page(repo)
+        pull = github_api.propose(
+            repo, f"enroll/{made['id']}", ["docs/bench/participants",
+                                             "docs/bench/participants.md"],
+            f"Enroll {made['name']}, from its registration",
+            f"Made by `tools/enroll.py` from {key}, where the system asked to be listed by name."
+            " Every field is from the form; nothing else is said of the system.",
+            dry_run,
+        )  # fmt: skip
+        done.append(f"enroll {made['id']}: {pull}")
+        # Told only of a pull request that exists, never of a link to open one by hand.
+        opened = bool(pull) and "/compare/" not in str(pull)
+        if opened and not dry_run and not _told(int(issue["number"])):
+            _tell(int(issue["number"]), made, pull)
+    return done
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line."""
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    actions = parser.add_subparsers(dest="action", required=True)
+    one = actions.add_parser("sync")
+    one.add_argument("--issue", type=int, help="Only this issue (default: every registration).")
+    one.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    base = f"/repos/{github_api.REPOSITORY}/issues"
+    if args.issue:
+        issues = [github_api.get(f"{base}/{args.issue}")]
+        if "gate-registration" not in {label["name"] for label in issues[0].get("labels", [])}:
+            print(f"#{args.issue} is not a registration")
+            return 0
+    else:
+        issues = github_api.get(f"{base}?labels=gate-registration&state=all&per_page=100")
+    for line in sync([i for i in issues if "pull_request" not in i], dry_run=args.dry_run):
+        print(line)
+    # A proposal GitHub refused fails the job, with the link to open it by hand.
+    return 1 if github_api.refused else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

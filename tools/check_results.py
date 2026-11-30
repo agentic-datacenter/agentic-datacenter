@@ -1,0 +1,173 @@
+"""Check every published result a second time, from its own files, by one rule for everyone.
+
+    python tools/check_results.py                  # what needs no network
+    python tools/check_results.py --attestations   # and each attestation, with `gh`
+
+A result is listed in a participant's entry (``docs/bench/participants/<id>.yaml``)
+and its files lie beside its card. Whoever made it, it is checked here again:
+
+1. The files are the ones ``provenance.json`` lists, and it names a code commit.
+2. The card is of the frozen benchmark version the result names, hash for hash.
+3. The system's gate ran on the card, and the card is complete: a result of a run
+   that did not finish, or of a gate that failed to answer, is not published.
+4. Each gate's verdict in ``check.txt`` is the one worked out again here from the card.
+5. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
+   (``gh attestation verify``) in the repository of the run the entry names, by that
+   very run, from the commit the record names.
+
+Nothing of a participant is run: only its files are read. A failure lists what and why.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from agentic_datacenter.scenarios.provenance import RECORD_NAME, verify_record
+from agentic_datacenter.scenarios.release_gate import status
+
+REPO = Path(__file__).resolve().parents[1]
+ENTRIES = REPO / "docs/bench/participants"
+SELF = "agentic-datacenter/agentic-datacenter"
+RUN = re.compile(r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/actions/runs/(\d+)")
+#: A verdict line of ``check.txt``: the gate, then what its runs came to.
+VERDICT = re.compile(r"^(\S+): (passed|[A-Z_]+), \d+ runs checked")
+#: Statuses a published result may have: the run finished and every gate answered.
+PUBLISHABLE = ("PASS", "REFUSED")
+
+Verify = Callable[[Path, str], list[dict[str, Any]]]
+
+
+def results(entries: Path = ENTRIES) -> list[tuple[str, str, Mapping[str, Any]]]:
+    """Every result of every entry: (entry id, its gate, the result)."""
+    out = []
+    for path in sorted(entries.glob("*.yaml")):
+        entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for result in entry.get("results") or []:
+            out.append((str(entry.get("id")), str(entry.get("gate")), result))
+    return out
+
+
+def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str]:
+    """What is wrong with one result, from its own files alone."""
+    card_path = repo / str(result.get("card", ""))
+    folder = card_path.parent
+    problems = [f"record: {p}" for p in verify_record(folder)]
+    if problems:
+        return problems
+    card = json.loads(card_path.read_text(encoding="utf-8"))
+    version = str(result.get("agentic_datacenter") or "")
+    frozen = repo / "docs/bench/versions" / f"{version}.json"
+    if not version or not frozen.is_file():
+        problems.append(f"names no frozen benchmark version (agentic_datacenter: {version!r})")
+    else:
+        want = json.loads(frozen.read_text(encoding="utf-8"))["version"]
+        given = dict(card.get("benchmark_version") or {})
+        if not given.pop("frozen", False):
+            problems.append("the card is not of a frozen benchmark version")
+        if given != want:
+            problems.append(f"the card is not of {version}: its version hashes differ")
+    gates = {r.get("gate") for r in card.get("runs", [])}
+    if gate not in gates:
+        problems.append(f"the gate {gate} did not run on the card")
+    else:
+        own = status(card, gate)
+        if own.status not in PUBLISHABLE:
+            problems.append(f"{gate} is {own.status} on the card: not a result to publish")
+    check = folder / "check.txt"
+    if check.is_file():
+        for line in check.read_text(encoding="utf-8").splitlines():
+            m = VERDICT.match(line)
+            if not m:
+                continue
+            said = "PASS" if m.group(2) == "passed" else m.group(2)
+            again = status(card, m.group(1)).status
+            if said != again:
+                problems.append(f"check.txt says {m.group(1)} is {said}; worked out again: {again}")
+    return problems
+
+
+def _gh_verify(path: Path, repository: str) -> list[dict[str, Any]]:
+    done = subprocess.run(  # noqa: S603 - fixed program, arguments are a path and owner/name
+        ["gh", "attestation", "verify", str(path), "--repo", repository, "--format", "json"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    if done.returncode != 0:
+        return []
+    found = json.loads(done.stdout or "[]")
+    return found if isinstance(found, list) else []
+
+
+def attestation(
+    result: Mapping[str, Any], repo: Path = REPO, verify: Verify = _gh_verify
+) -> list[str]:
+    """What is wrong with an attested result's attestation; nothing for another kind."""
+    if result.get("kind") != "attested":
+        return []
+    m = RUN.fullmatch(str(result.get("run", "")).rstrip("/"))
+    if not m:
+        return [
+            "an attested result names its run as https://github.com/<owner>/<name>/actions/runs/<id>"
+        ]
+    repository, run = m.group(1), m.group(2)
+    folder = (repo / str(result["card"])).parent
+    # The commit the attesting run was made from: this project's, named in the record, for
+    # a run here; the system's own, named in the result's version, for a run in its own
+    # repository (the record names the commit of Agentic-Datacenter it ran on).
+    if repository == SELF:
+        commit = json.loads((folder / RECORD_NAME).read_text(encoding="utf-8"))["code_commit"]
+    else:
+        commit = str(result.get("version") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return ["a result attested in its own repository names that commit in version"]
+    found = verify(folder / RECORD_NAME, repository)
+    if not found:
+        return [f"{RECORD_NAME} has no attestation in {repository} that verifies"]
+    for one in found:
+        cert = one.get("verificationResult", {}).get("signature", {}).get("certificate", {})
+        made_by = str(cert.get("runInvocationURI", ""))
+        if re.search(rf"/actions/runs/{run}(/attempts/\d+)?$", made_by) and (
+            cert.get("sourceRepositoryDigest") == commit
+        ):
+            return []
+    return [f"no attestation of {RECORD_NAME} was made by run {run} from commit {commit[:7]}"]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line."""
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--attestations", action="store_true", help="Also verify attestations.")
+    args = parser.parse_args(argv)
+    failed = 0
+    found = results()
+    for entry_id, gate, result in found:
+        problems = offline(gate, result)
+        if args.attestations and not problems:
+            problems = attestation(result)
+        name = f"{entry_id}: {result.get('card')}"
+        if problems:
+            failed += 1
+            print(f"{name}: NOT checked out", file=sys.stderr)
+            for problem in problems:
+                print(f"  {problem}", file=sys.stderr)
+        else:
+            how = "with" if args.attestations else "without"
+            print(f"{name}: checked again, {how} its attestation")
+    if not found:
+        print("no published results to check")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

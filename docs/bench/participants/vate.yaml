@@ -1,0 +1,17 @@
+# Made from the registration https://github.com/agentic-datacenter/agentic-datacenter/issues/117 by tools/enroll.py.
+# It is the system's own to change from here, by pull request.
+id: vate
+name: VATE
+gate: vate
+version: 7cd43f0e05916d58622298825c78b7035ae4ed72
+connection: not_yet
+relation: independent
+provides:
+- verification
+enrolled:
+  issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/117
+  date: '2026-11-30'
+  listing_consent: true
+results: []
+findings: []
+project_url: https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope

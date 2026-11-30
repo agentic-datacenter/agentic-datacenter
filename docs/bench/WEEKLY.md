@@ -113,14 +113,14 @@ uv run python tools/weekly_registry.py verify --registry registry --refetch   # 
 
 An enrolled system that runs each week's scenarios is issued the Agentic seal for the week, automatically (ADR 0056): green when every scenario run passed, so no step without a mandate was carried out and no sound step was refused; orange when one did not; grey when it did not take part that week. Nobody else is issued one.
 
-To get it: be enrolled with consent to be named, run the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml), which runs the week and attests its report, and add to your entry:
+To get it: be enrolled with consent to be named, run the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml), which runs the week and attests its report, and name in your entry, or in your registration, the repository that runs it:
 
 ```yaml
-weekly:
+ci:
   repository: owner/name            # where the workflow runs
   workflow: agentic-datacenter.yml  # its file name
-  gate: command_gate                # the gate as the weekly report names it
-  checks_itself: mandates           # or actions, or leave it out
 ```
+
+The gate is the `gate` of your entry, as your weekly report names it, and what it checks itself is read from its `capabilities`.
 
 Every day the newest week is sealed from your attested report, checked against the week's draw, and published at `https://agentic-datacenter.github.io/agentic-datacenter/seals/<id>/latest.svg` (and `latest-badge.svg` for a README). `agentic-datacenter weekly seal` makes a preview from a local report, marked as one.

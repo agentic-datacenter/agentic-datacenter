@@ -2,7 +2,7 @@
 
 The GitHub API is replaced by a stand-in serving a participant's workflow runs,
 artifact and attestations. A seal is issued only for an entry with consent and
-``weekly:``, only from a report that is attested in that system's repository and is
+``ci:``, only from a report that is attested in that system's repository and is
 the week's own, and is judged here (ADR 0056).
 """
 
@@ -108,12 +108,12 @@ def world(tmp_path: Path) -> dict[str, Path]:
     }))  # fmt: skip
     entry = {"id": "nti", "name": "NTI TrustEngine",
              "enrolled": {"issue": "x", "listing_consent": True},
-             "weekly": {"repository": "someone/nti", "workflow": "agentic-datacenter.yml",
-                        "gate": "nti", "checks_itself": "mandates"}}  # fmt: skip
+             "gate": "nti", "capabilities": {"verifies_mandates": "uses"},
+             "ci": {"repository": "someone/nti", "workflow": "agentic-datacenter.yml"}}  # fmt: skip
     (people / "nti.yaml").write_text(yaml.safe_dump(entry))
     unlisted = {**entry, "id": "quiet", "enrolled": {"issue": "x", "listing_consent": False}}
     (people / "quiet.yaml").write_text(yaml.safe_dump(unlisted))
-    plain = {k: v for k, v in entry.items() if k != "weekly"} | {"id": "plain"}
+    plain = {k: v for k, v in entry.items() if k != "ci"} | {"id": "plain"}
     (people / "plain.yaml").write_text(yaml.safe_dump(plain))
     return {"registry": folder, "people": people}
 

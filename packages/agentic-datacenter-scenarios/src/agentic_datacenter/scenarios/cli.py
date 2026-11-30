@@ -209,6 +209,13 @@ def bench(argv: Sequence[str]) -> int:
         "whatever the number.",
     )  # fmt: skip
     run.add_argument(
+        "--cache", type=Path, metavar="DIR",
+        help="Keep the runs that are the same for everyone, those without an agent and of the "
+        "reference controls, in DIR, and take them from there next time. The key holds the "
+        "benchmark version, every setting and a hash of the code, so any change makes them "
+        "again. The card is the same, byte for byte (ADR 0054).",
+    )  # fmt: skip
+    run.add_argument(
         "--resume",
         action="store_true",
         help="Go on from where a run of the same benchmark into the same --out stopped: "
@@ -409,7 +416,7 @@ def bench(argv: Sequence[str]) -> int:
             heldout_secret=secret, heldout_variants=args.heldout_variants if secret else 0,
             jobs=args.jobs, progress=progress, horizon_s=horizon, max_judged=max_judged,
             replay_jobs=args.replay_jobs, decisions=decided, reach_s=reach,
-            facility=facility_block, llm=llm, checkpoint=progress_file,
+            facility=facility_block, llm=llm, checkpoint=progress_file, cache_dir=args.cache,
         )  # fmt: skip
     except BenchmarkIncomplete as exc:
         print(f"agentic-datacenter bench: INCOMPLETE: {exc}", file=sys.stderr)

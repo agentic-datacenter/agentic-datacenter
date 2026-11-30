@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -26,6 +27,9 @@ def attests(step: dict[str, Any]) -> bool:
 PUBLISHING = {("docs", "deploy"): {"pages": "write", "id-token": "write"}}
 
 
+PROPOSING = {("enroll", "enroll"), ("results", "fetch")}
+
+
 def test_only_the_two_attesting_jobs_may_ask_for_a_signing_identity() -> None:
     for path in WORKFLOWS:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -45,6 +49,18 @@ def test_only_the_two_attesting_jobs_may_ask_for_a_signing_identity() -> None:
                 assert pushes and all("HEAD:refs/heads/weekly-registry" in p for p in pushes)
                 assert all(p.count("git push") == 1 for p in pushes)
                 assert not any(attests(s) for s in body["steps"])
+                continue
+            if (path.stem, name) in PROPOSING:
+                # The two jobs that propose: an entry from a registration, a result from a
+                # system's own run. Each pushes only a branch of its own, through
+                # tools/github_api.propose, and opens a pull request; never main, never a
+                # signing identity, and no step of theirs runs git push itself.
+                assert body.get("permissions") == {
+                    "contents": "write", "pull-requests": "write",
+                    "issues": "write", "actions": "write",
+                }  # fmt: skip
+                assert not any(attests(s) for s in body["steps"])
+                assert not any("git push" in str(s.get("run", "")) for s in body["steps"])
                 continue
             wanted = SIGNING if (path.stem, name) in ATTESTING else None
             assert body.get("permissions") == wanted, (path.name, name)
@@ -83,3 +99,15 @@ def test_the_benchmark_runner_records_what_it_made_and_attests_the_record() -> N
     kept = [i for i, s in enumerate(steps) if "upload-artifact" in str(s.get("uses", ""))][0]
     assert checked < recorded < attested < kept
     assert steps[attested]["with"]["subject-path"] == "${{ env.OUT }}/provenance.json"
+
+
+def test_a_proposal_pushes_only_a_branch_of_its_own() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("github_api", REPO / "tools/github_api.py")
+    assert spec and spec.loader
+    api = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(api)
+    for branch in ("main", "refs/heads/main", "weekly-registry", "enroll/../main", "x"):
+        with pytest.raises(ValueError):
+            api.propose(REPO, branch, ["docs"], "t", "b")

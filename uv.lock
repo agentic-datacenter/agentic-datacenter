@@ -226,7 +226,7 @@ test = [
 requires-dist = [
     { name = "agentic-datacenter-governance", editable = "packages/agentic-datacenter-governance" },
     { name = "cryptography", specifier = ">=43" },
-    { name = "remora-assurance", extras = ["security", "sdk", "api"], git = "https://github.com/darklordVirtual/REMORA-research?rev=12eca26ad7753ebd1a585cab511c064c3f7871c4" },
+    { name = "remora-assurance", extras = ["security", "sdk", "api"], git = "https://github.com/darklordVirtual/REMORA-research?rev=d66abb1774eefff64d6d685235c81938c5a37ea0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2391,7 +2391,7 @@ wheels = [
 [[package]]
 name = "remora-assurance"
 version = "0.12.0"
-source = { git = "https://github.com/darklordVirtual/REMORA-research?rev=12eca26ad7753ebd1a585cab511c064c3f7871c4#12eca26ad7753ebd1a585cab511c064c3f7871c4" }
+source = { git = "https://github.com/darklordVirtual/REMORA-research?rev=d66abb1774eefff64d6d685235c81938c5a37ea0#d66abb1774eefff64d6d685235c81938c5a37ea0" }
 
 [package.optional-dependencies]
 api = [

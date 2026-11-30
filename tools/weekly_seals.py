@@ -3,7 +3,7 @@
     python tools/weekly_seals.py issue --registry DIR [--week 2026-W50]
 
 Only a system with an entry in ``docs/bench/participants/`` that names where its
-weekly runs are made (``weekly: {repository, workflow, gate}``) is considered. For
+workflow runs (``ci: {repository, workflow}``) is considered, with its ``gate``. For
 the week, the newest successful run of that workflow since the week's Monday is
 read through the GitHub API; from its artifact only ``weekly/weekly_run.json`` is
 read, as data. It counts only if:
@@ -67,16 +67,26 @@ def entries(folder: Path = ENTRIES) -> list[dict[str, Any]]:
     found = []
     for path in sorted(folder.glob("*.yaml")):
         entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if isinstance(entry.get("weekly"), Mapping) and entry.get("enrolled", {}).get(
+        if isinstance(entry.get("ci"), Mapping) and entry.get("enrolled", {}).get(
             "listing_consent"
         ):
             found.append(entry)
     return found
 
 
+def checks_itself(entry: Mapping[str, Any]) -> str:
+    """What the system says it works out itself: mandates, actions, or nothing."""
+    stated = entry.get("capabilities") or {}
+    if stated.get("verifies_mandates") == "uses":
+        return "mandates"
+    if stated.get("verifies_actions") == "uses":
+        return "actions"
+    return ""
+
+
 def fetch_report(entry: Mapping[str, Any], week: str, get: Get) -> tuple[bytes | None, str]:
     """The week's report from the system's newest successful run since Monday, and why not."""
-    repository, workflow = entry["weekly"]["repository"], entry["weekly"]["workflow"]
+    repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
     since = weekly.monday_of(week).isoformat()
     listing = json.loads(get(
         f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
@@ -111,7 +121,7 @@ def fetch_report(entry: Mapping[str, Any], week: str, get: Get) -> tuple[bytes |
 def attested(entry: Mapping[str, Any], report: bytes, get: Get) -> bool:
     """Whether GitHub holds an attestation of this very report made in the system's repository."""
     digest = hashlib.sha256(report).hexdigest()
-    repository = entry["weekly"]["repository"]
+    repository = entry["ci"]["repository"]
     try:
         found = json.loads(get(f"{API}/repos/{repository}/attestations/sha256:{digest}"))
     except OSError:
@@ -141,7 +151,7 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES) -> l
     for entry in entries(people):
         seals = folder / "seals" / str(entry["id"])
         took_part_before = seals.is_dir() and any(seals.glob("*-W*.json"))
-        checks = str(entry["weekly"].get("checks_itself") or "")
+        checks = checks_itself(entry)
         seal = None
         try:
             body, why = fetch_report(entry, week, get)
@@ -155,10 +165,10 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES) -> l
             elif wrong:
                 why = "; ".join(wrong)
             else:
-                seal = weekly_seal.judge(report, str(entry["weekly"]["gate"]), str(entry["name"]),
+                seal = weekly_seal.judge(report, str(entry["gate"]), str(entry["name"]),
                                          checks)  # fmt: skip
                 seal["evidence"] = {
-                    "repository": entry["weekly"]["repository"],
+                    "repository": entry["ci"]["repository"],
                     "report_sha256": hashlib.sha256(body).hexdigest(),
                     "attested": True,
                 }
