@@ -1494,7 +1494,40 @@ def weekly(argv: Sequence[str]) -> int:
                 "--check", action="store_true",
                 help="Exit with status 1 if the week as drawn tests nothing (needs null_gate).",
             )  # fmt: skip
+    seal = actions.add_parser(
+        "seal", help="Make the Agentic seal of one gate from a weekly run report (ADR 0056)."
+    )
+    seal.add_argument("--report", type=Path, required=True, help="weekly_run.json")
+    seal.add_argument("--gate", required=True, help="The gate as the report names it.")
+    seal.add_argument("--name", default="", help="Your system's name, for the seal.")
+    seal.add_argument(
+        "--checks-itself", choices=("", "mandates", "actions"), default="",
+        help="What the gate worked out itself in that run, said on the seal.",
+    )  # fmt: skip
+    seal.add_argument("--out", type=Path, required=True, help="The SVG; a .json beside it.")
     args = parser.parse_args(argv)
+    if args.action == "seal":
+        from . import weekly_seal  # noqa: PLC0415
+
+        try:
+            report = json.loads(args.report.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"weekly seal: {exc}", file=sys.stderr)
+            return 2
+        sealed = weekly_seal.judge(report, args.gate, args.name, args.checks_itself)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(weekly_seal.svg(sealed), encoding="utf-8")
+        args.out.with_name(args.out.stem + "-badge.svg").write_text(
+            weekly_seal.badge(sealed), encoding="utf-8"
+        )
+        args.out.with_suffix(".json").write_text(
+            json.dumps(sealed, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        said = sealed["why_grey"] or f"{sealed['passed']} of {sealed['runs']} passed"
+        print(f"Agentic seal for {sealed['name']}: {sealed['status']}, {sealed['week']}: {said}")
+        for line in sealed["not_passed"]:
+            print(f"  not passed: {line}")
+        return {"GREEN": 0, "ORANGE": 1}.get(sealed["status"], 2)
     try:
         week = args.week or drawn.this_week()
         randomness = args.randomness or drawn.fetch_randomness(drawn.round_for(week))

@@ -163,7 +163,7 @@ Implementations of their own, written from this page and its vectors, that pass 
 | --- | --- | --- | --- | --- |
 | Python, `examples/mandate-verifier/verify.py` (this project's reference) | `main` | both files | every pull request, in CI | 45/45, 30/30 |
 | JavaScript, `examples/command-gate-node/mandates.mjs` (this project's port) | `main` | both files | every pull request, in CI | 45/45, 30/30 |
-| [NTI](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) `integrations/agentic-datacenter/mandates.py`, by its maintainer | `3559406` | both files at `19392c3` | NTI's maintainer, and this project's maintainers again on 2026-11-29 with NTI's own `mandates_vectors.py` | 45/45, 30/30 |
+| [NTI TrustEngine](https://github.com/abisheakp197/Neutral-Trust-Infrastructure) `integrations/agentic-datacenter/mandates.py`, by its maintainer | `3559406` | both files at `19392c3` | NTI's maintainer, and this project's maintainers again on 2026-11-29 with NTI's own `mandates_vectors.py` | 45/45, 30/30 |
 
 ## What a run is judged by
 

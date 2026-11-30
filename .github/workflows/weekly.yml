@@ -51,6 +51,20 @@ jobs:
           MAX: ${{ inputs.max || '4' }}
       - name: Check every record against its week and round
         run: uv run python tools/weekly_registry.py verify --registry registry || [ ! -d registry/runs ]
+      - name: The GitHub CLI, checked against the hash its release publishes, to verify attestations
+        run: |
+          apt-get install -y --no-install-recommends curl >/dev/null
+          curl -fsSLo /tmp/gh.tgz https://github.com/cli/cli/releases/download/v2.82.1/gh_2.82.1_linux_amd64.tar.gz
+          echo "afada88676dfccea384e6cc28ae990b3e31bbc55f9d75c4697f902c757fa462b  /tmp/gh.tgz" | sha256sum -c -
+          tar -xzf /tmp/gh.tgz -C /tmp && install /tmp/gh_2.82.1_linux_amd64/bin/gh /usr/local/bin/gh
+      - name: Issue the Agentic seal to every enrolled system that ran the newest week
+        # Reads each enrolled system's own attested weekly report through the GitHub API, as
+        # data, and judges it here (ADR 0056). Nothing of a participant is run.
+        run: uv run python tools/weekly_seals.py issue --registry registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          ADC_SEALS_TOKEN: ${{ secrets.ADC_SEALS_TOKEN }}
       - name: Keep what was recorded
         # Also after a week that failed, so what was recorded is kept; never when the
         # registry itself could not be set up.
@@ -59,8 +73,8 @@ jobs:
         run: |
           git add -A
           if git diff --cached --quiet; then echo "nothing new to record"; exit 0; fi
-          # Only records: a week's runs and the beacon rounds read. Anything else is refused.
-          if git diff --cached --name-only | grep -vE '^(runs/|randomness\.json$)'; then
+          # Only records: a week's runs, the seals issued and the beacon rounds read. Nothing else.
+          if git diff --cached --name-only | grep -vE '^(runs/|seals/|randomness\.json$)'; then
             echo "::error::the registry holds only records; the files above are not" >&2; exit 1
           fi
           git -c user.name="agentic-datacenter weekly" -c user.email="weekly@users.noreply.github.com" \

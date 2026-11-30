@@ -442,6 +442,9 @@ def _execution_problems(directory: Path) -> list[str]:
     except (OSError, ValueError, KeyError, TypeError):
         return [f"{CORRELATION_FILE} is there and {EXECUTION_FILE}, which holds its hash, is not"]
     problems = []
+    if CORRELATION_FILE not in files:
+        # Unlisted, it would be read and never checked (audit E6).
+        problems.append(f"{EXECUTION_FILE} does not list {CORRELATION_FILE}, which is there")
     if hashlib.sha256((directory / "manifest.json").read_bytes()).hexdigest() != manifest:
         problems.append(f"{EXECUTION_FILE} is of another manifest")
     for name, expected in sorted(files.items()):
