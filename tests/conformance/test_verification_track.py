@@ -92,9 +92,19 @@ def test_a_card_whose_counts_or_verdicts_were_changed_is_found(tmp_path: Path, p
     assert "the card's expected verdicts are not the pack's" in v.recheck(forged, expected)
 
 
+def _own(tmp_path: Path) -> str:
+    """The starter, copied out of this repository as a participant's own verifier would be."""
+    import shutil
+
+    mine = tmp_path / "mine" / "verify.py"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(REPO / "examples/verifier/adapter.py", mine)
+    return f"{sys.executable} {mine}"
+
+
 def test_a_verification_result_is_recorded_and_checked_again(tmp_path: Path) -> None:
     out = tmp_path / "results/vate/run-1"
-    assert main(["verify", "run", "--pack", "verification-v1", "--verifier", STARTER,
+    assert main(["verify", "run", "--pack", "verification-v1", "--verifier", _own(tmp_path),
                  "--out", str(out)]) == 0  # fmt: skip
     assert main(["bench", "record", str(out)]) == 0
     assert main(["bench", "verify", str(out)]) == 0
@@ -205,3 +215,132 @@ def test_failures_are_kept_apart_by_kind() -> None:
     assert v.failures(rows) == {"bundle_integrity": 1, "evidence_mapping": 0,
                                 "verifier_execution": 0, "semantic_assessment": 1}  # fmt: skip
     assert v.controls(rows)["negative"] == {"cases": 2, "held": 1}
+
+
+# --- after the review of PRs #130-#132 ----------------------------------------------
+
+
+def _script(tmp_path: Path, name: str, body: str) -> str:
+    path = tmp_path / f"{name}.py"
+    path.write_text(body)
+    return f"{sys.executable} {path}"
+
+
+def test_a_verifier_that_never_decides_is_not_green(tmp_path: Path, pack: tuple) -> None:
+    index, cases = pack
+    undecided = v.run(
+        _control(tmp_path, "cannot_tell"), index, cases, tmp_path / "ct", timeout_s=30
+    )
+    assert undecided["status"] == "INCOMPLETE"
+    assert v.judge_week(undecided) == "ORANGE", "GREEN only when the card is PASS"
+
+
+def test_a_fabricated_card_is_refused(tmp_path: Path, pack: tuple) -> None:
+    index, cases = pack
+    kept = json.loads((REPO / "docs/bench/versions/verification-v1.json").read_text())
+    card = v.run(_own(tmp_path), index, cases, tmp_path / "own", timeout_s=30)
+    assert v.recheck(card, kept["expected"], kept["case_hashes"]) == []
+    banana = json.loads(json.dumps(card))
+    for row in banana["cases"]:
+        row["given"] = "banana"
+    banana["counts"], banana["failures"] = v.counts(banana["cases"]), v.failures(banana["cases"])
+    banana["controls"], banana["status"] = v.controls(banana["cases"]), v.status(banana["counts"])
+    assert banana["status"] == "INCOMPLETE", "a word that is not a verdict is no answer"
+    assert any("not verdicts" in p for p in v.recheck(banana, kept["expected"]))
+    other = json.loads(json.dumps(card))
+    other["cases"][0]["bundle_sha256"] = "0" * 64
+    assert any("hash differs" in p for p in v.recheck(other, kept["expected"], kept["case_hashes"]))
+    old = dict(card, schema="adc-verification-card/1")
+    assert any("not a adc-verification-card/2" in p for p in v.recheck(old, kept["expected"]))
+
+
+def test_the_starter_or_our_checkout_is_not_a_participants_verifier() -> None:
+    assert v.not_the_participants(STARTER)
+    assert v.not_the_participants("python /home/runner/work/x/x/adc/tools/look.py")
+    assert not v.not_the_participants("python /home/runner/work/x/x/verifier/check.py")
+
+
+def test_a_verifier_is_not_told_the_cases_number_in_the_pack(tmp_path: Path, pack: tuple) -> None:
+    index, cases = pack
+    seen = tmp_path / "seen.jsonl"
+    body = (
+        f"import json, sys\nr = json.load(sys.stdin)\nopen({str(seen)!r}, 'a')"
+        ".write(json.dumps(r) + '\\n')\nprint(json.dumps({'verdict': 'consistent'}))\n"
+    )
+    v.run(_script(tmp_path, "peek", body), index, cases[:3], tmp_path / "peek", timeout_s=30)
+    told = [json.loads(t) for t in seen.read_text().splitlines()]
+    assert {t["case"] for t in told}.isdisjoint({c.id for c in cases})
+    assert all(c.id not in t["bundle"] for t, c in zip(told, cases[:3], strict=True))
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["import sys; sys.stdin.read(); print('[' * 100000 + ']' * 100000)",
+     "import sys; sys.stdin.read(); sys.stdout.buffer.write(b'\\xff\\xfe{}')",
+     "import sys; sys.stdin.read(); sys.stdout.write('x' * 2_000_000)",
+     "import json, sys; sys.stdin.read(); print(json.dumps({'verdict': 'consistent', "
+     "'native': {'a': 'x' * 200000}}))"],
+)  # fmt: skip
+def test_whatever_a_verifier_prints_does_not_stop_the_run(
+    tmp_path: Path, pack: tuple, body: str
+) -> None:
+    index, cases = pack
+    answer = v.ask(_script(tmp_path, "odd", body), cases[0], 30)
+    if answer.verdict is None:
+        assert answer.error_kind == "verifier_execution" and answer.error
+    else:
+        assert len(json.dumps(answer.native)) <= v.MAX_NATIVE + 100
+
+
+@pytest.mark.parametrize("command", ["", "'unclosed", "/etc/hosts"])
+def test_a_command_that_cannot_be_run_is_an_error_not_a_crash(command: str, pack: tuple) -> None:
+    answer = v.ask(command, pack[1][0], 10)
+    assert answer.verdict is None and answer.error_kind == "verifier_execution"
+
+
+def test_a_bundle_integrity_answer_is_read_as_inconsistent() -> None:
+    read = v.read_answer({"error": {"kind": "bundle_integrity", "detail": "manifest"}})
+    assert read.verdict == "inconsistent" and not read.error
+    mapping = v.read_answer({"error": {"kind": "evidence_mapping"}})
+    assert mapping.verdict is None and mapping.error_kind == "evidence_mapping"
+
+
+def test_an_unconfirmed_native_word_never_counts_toward_pass() -> None:
+    assert v.read_answer({"native_outcome": "supported_under_local_assumptions"}).verdict == (
+        "cannot_tell"
+    )
+
+
+def test_missing_outcome_evidence_is_what_our_own_check_says(pack: tuple) -> None:
+    from agentic_datacenter.scenarios.records import check_records
+
+    index, cases = pack
+    missing = [c for c in cases if c.change == "outcome_evidence_missing"]
+    assert missing
+    for case in missing:
+        folder = REPO / "docs/bench/verification/verification-v1/cases" / case.id
+        assert case.expected == "cannot_tell"
+        assert check_records(folder)["status"] == "NOT_CHECKED", case.id
+        assert main(["scenario", "verify", str(folder)]) == 0, case.id
+
+
+def test_the_verifier_workflow_publishes_a_result_whatever_its_status() -> None:
+    text = (REPO / "examples/ci/agentic-datacenter-verifier.yml").read_text()
+    assert "sys.exit(c['status'] != 'PASS')" not in text
+    assert text.count("--verifier-version") == 2 and "rev-parse HEAD" in text
+    runs = [t for t in text.split("uv run agentic-datacenter verify run")[1:]]
+    assert len(runs) == 2 and all("|| true" in r.split("- ", 1)[0] for r in runs)
+
+
+def test_the_site_draws_each_report_from_its_card(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location("reports", REPO / "tools/reports.py")
+    assert spec and spec.loader
+    reports = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reports)
+    card = REPO / "results/remora/benchmark-v1.7/result_card.json"
+    from agentic_datacenter.scenarios.bench import render_report
+
+    assert reports.drawn_page(card) == render_report(json.loads(card.read_text()))
+    assert reports.main(["--site", str(tmp_path)]) == 0
+    drawn = tmp_path / "results/remora/benchmark-v1.7/report.html"
+    assert drawn.read_text() == reports.drawn_page(card)
