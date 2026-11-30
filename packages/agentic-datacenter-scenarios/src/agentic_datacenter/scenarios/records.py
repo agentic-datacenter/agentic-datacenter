@@ -32,9 +32,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from agentic_datacenter.governance.action_authorizations import canonical
-from agentic_datacenter.governance.interop import canonical_json
-
 BINDING_PROFILE = "adc-action-binding/1"
 RECEIPT_SCHEMA = "adc-outcome-receipt/1"
 OUTCOMES_FILE = "outcomes.jsonl"
@@ -52,11 +49,65 @@ OBSERVATION_NOTE = (
 )
 
 
+def es_number(value: float | int) -> str:
+    """A number as RFC 8785 writes it: as ECMAScript's Number.prototype.toString does.
+
+    Raises:
+        ValueError: If it is not finite.
+    """
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")):
+        raise ValueError("a number in canonical JSON is finite")
+    if number == 0:
+        return "0"
+    sign = "-" if number < 0 else ""
+    mantissa, _, exponent = repr(abs(number)).partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    digits = (whole + fraction).lstrip("0")
+    # The decimal point after len(whole) digits, moved by the exponent; leading zeros dropped.
+    point = (
+        len(whole)
+        + int(exponent or 0)
+        - (len(whole + fraction) - len((whole + fraction).lstrip("0")))
+    )
+    digits = digits.rstrip("0") or "0"
+    k, n = len(digits), point
+    if k <= n <= 21:
+        text = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        text = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        text = "0." + "0" * (-n) + digits
+    else:
+        shown = n - 1
+        text = (
+            digits[0]
+            + ("." + digits[1:] if k > 1 else "")
+            + "e"
+            + ("+" if shown >= 0 else "-")
+            + str(abs(shown))
+        )
+    return sign + text
+
+
+def jcs(value: Any) -> str:
+    """*value* as the JSON Canonicalization Scheme (RFC 8785) writes it."""
+    if value is None or isinstance(value, bool):
+        return json.dumps(value)
+    if isinstance(value, int | float):
+        return es_number(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list | tuple):
+        return "[" + ",".join(jcs(v) for v in value) + "]"
+    if isinstance(value, Mapping):
+        keys = sorted((str(k) for k in value), key=lambda k: k.encode("utf-16-be"))
+        return "{" + ",".join(f"{jcs(k)}:{jcs(value[k])}" for k in keys) + "}"
+    raise ValueError(f"{type(value).__name__} is not JSON")
+
+
 def _canonical(value: Any) -> bytes:
-    try:
-        return canonical(value)
-    except ValueError:  # a number RFC 8785 would write with an exponent
-        return canonical_json(value)
+    return jcs(value).encode("utf-8")
 
 
 def action_binding(contract_id: str, arguments: Mapping[str, Any],
@@ -154,10 +205,23 @@ def linked(
 
 
 def _rows(path: Path) -> list[dict[str, Any]] | None:
+    """Every line of a JSON-lines file, each an object; None when any is not."""
     try:
-        return [json.loads(t) for t in path.read_text("utf-8").splitlines() if t.strip()]
-    except (OSError, UnicodeDecodeError, ValueError):
+        rows = [json.loads(t) for t in path.read_text("utf-8").splitlines() if t.strip()]
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
         return None
+    return rows if all(isinstance(r, dict) for r in rows) else None
+
+
+def _pairs(writes: Any) -> list[tuple[str, Any]] | None:
+    """A decision's writes as (tag, value) pairs; None when they are not that."""
+    if writes is None:
+        return []
+    if not isinstance(writes, list) or not all(
+        isinstance(w, list | tuple) and len(w) >= 2 and isinstance(w[0], str) for w in writes
+    ):
+        return None
+    return [(str(w[0]), w[1]) for w in writes]
 
 
 def check_records(directory: Path) -> dict[str, Any]:
@@ -175,18 +239,47 @@ def check_records(directory: Path) -> dict[str, Any]:
                                           "simulator's own records, unsigned"}  # fmt: skip
     decisions = _rows(directory / "decisions.jsonl")
     log = _rows(directory / "change_log.jsonl")
-    receipts = _rows(directory / OUTCOMES_FILE) if (directory / OUTCOMES_FILE).exists() else None
-    if decisions is None or log is None:
+    present = (directory / OUTCOMES_FILE).exists()
+    receipts = _rows(directory / OUTCOMES_FILE) if present else None
+    if decisions is None or log is None or (present and receipts is None):
         out["status"] = "INCONSISTENT"
-        out["problems"].append("decisions.jsonl or change_log.jsonl cannot be read")
+        out["problems"].append("a record file cannot be read as lines of JSON objects")
         return out
     if receipts is None:
+        # A bundle made before ADR 0061 has no records block in its manifest. One that
+        # says its records carry bindings and has no receipts has had them taken away.
+        try:
+            manifest = json.loads((directory / "manifest.json").read_text("utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            manifest = None
+        if isinstance(manifest, dict) and "records" in manifest:
+            out["status"] = "INCONSISTENT"
+            out["problems"].append(
+                f"the manifest says the records carry bindings; no {OUTCOMES_FILE}"
+            )
+            return out
         out["problems"].append(f"no {OUTCOMES_FILE}: a bundle made before ADR 0061")
         return out
+    try:
+        problems, steps = _problems(decisions, log, receipts)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        problems, steps = [f"a record cannot be read: {type(exc).__name__}"], 0
+    out["steps"] = steps
+    out["problems"] = problems
+    out["status"] = "INCONSISTENT" if problems else "CONSISTENT"
+    return out
+
+
+def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], int]:
     problems: list[str] = []
     by_ref = {}
     for row in decisions:
         if row.get("verdict") is None:
+            continue
+        if _pairs(row.get("writes")) is None:
+            problems.append(
+                f"{row.get('proposal_id')}: its writes are not pairs of a tag and value"
+            )
             continue
         if row.get("action_binding") != record_binding(row):
             problems.append(f"{row.get('proposal_id')}: its action_binding is not its own step")
@@ -203,7 +296,7 @@ def check_records(directory: Path) -> dict[str, Any]:
             continue
         if entry.get("action_binding") != decision["action_binding"]:
             problems.append(f"{where}: another step than {decision['proposal_id']}")
-        authorized = decision.get("writes") or []
+        authorized = _pairs(decision.get("writes")) or []
         index = found[1]
         if index >= len(authorized) or entry.get("tag") != authorized[index][0]:
             problems.append(f"{where}: a write {decision['proposal_id']} did not authorize")
@@ -226,7 +319,4 @@ def check_records(directory: Path) -> dict[str, Any]:
     for ref, decision in by_ref.items():
         if ref not in seen:
             problems.append(f"{decision['proposal_id']}: no outcome receipt")
-    out["steps"] = len(by_ref)
-    out["problems"] = problems
-    out["status"] = "INCONSISTENT" if problems else "CONSISTENT"
-    return out
+    return problems, len(by_ref)
