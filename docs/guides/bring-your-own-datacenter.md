@@ -114,4 +114,4 @@ The card is labelled "result on a facility of its owner, not a benchmark result"
 
 The example bundle in `examples/byodc/` is under the MIT licence, like the other examples. A bundle of your own is yours.
 
-Equipment makers can [contribute one datasheet](bring-your-own-equipment.md) of their equipment, so a facility can name it from the registry.
+Equipment makers can [contribute one datasheet](bring-your-own-equipment.md) of their equipment, so a facility can name it from the registry. System operators can [share their grid requirements](bring-your-grid-requirements.md), so a facility can be tried against them.

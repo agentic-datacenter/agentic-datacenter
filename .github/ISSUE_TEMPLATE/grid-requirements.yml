@@ -1,36 +1,19 @@
-name: Grid connection requirements
-description: Add a country's requirements for data centers as consumers of power, correct a value, or supply one that is missing. Words and a link are enough.
-title: "Grid: "
+name: Grid requirements
+description: Share a public grid requirement, a correction or a scenario. Two fields, under two minutes; no code.
+title: "Grid contribution: [Country / Organization]"
 labels: ["grid-requirements"]
 body:
   - type: markdown
     attributes:
       value: |
-        The files in `grid/` hold what system operators have set, proposed or recommended for data centers: the voltage dip to stay connected through, how soon consumption must be back, how fast it may change, and the frequency below which it must not rise. Anyone can run them against a facility, and hold a governance system to them.
+        **Share your grid requirements. We help with the rest.** One public document or link is enough. We read it, make it a requirements file a simulated facility can be tried against, and send a report for you to check. [What happens next](https://agentic-datacenter.github.io/agentic-datacenter/guides/how-contributions-are-handled/)
 
-        A file holds only values that someone has read in the document it names. That is where you come in: you have read a document we have not, or you see a value we read wrongly.
-
-        Issues are public. Give public documents only, and nothing from a connection agreement.
-
-        [What the files are used for, and their format](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/guides/grid-requirements.md)
-
-  - type: dropdown
-    id: kind
-    attributes:
-      label: What this is
-      options:
-        - A country or operator that has no file yet
-        - A value that is missing from a file (a curve, a time, a ramp limit, a frequency level)
-        - A value that is wrong, or a status that has changed
-        - A scenario for a control to be held to
-        - Something else
-    validations:
-      required: true
+        **This issue is public.** Give public documents only. Never post grid topology, protection settings, vulnerabilities, site-specific connection agreements or operational measurements here; for anything confidential, email `support@luftfiber.no` first and we agree on a private way. Email works for everything: no GitHub account is needed.
 
   - type: input
     id: where
     attributes:
-      label: Country and system operator
+      label: Country, region or operator
       placeholder: "Norway, Statnett"
     validations:
       required: true
@@ -38,37 +21,48 @@ body:
   - type: textarea
     id: document
     attributes:
-      label: The document
-      description: "Its title, its publisher, its date, a public address, and the sections or pages the values are in."
+      label: Public URL, document reference or a short description
+      description: "A link to the document, its title, or a few words on what you want to share."
     validations:
       required: true
+
+  - type: markdown
+    attributes:
+      value: "### Optional — add only what you have"
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What this is (optional)
+      options:
+        - A new requirement, or a country or operator with no file yet
+        - A correction of a value
+        - An updated regulatory status
+        - A missing technical value
+        - A scenario for a control to be held to
+        - Research or a public dataset
+        - Something else
 
   - type: dropdown
     id: status
     attributes:
-      label: Its status
+      label: The document's status (optional)
       options:
+        - In force
         - Proposed, in consultation or a draft
         - Recommended, a guideline or a position
-        - In force
         - I do not know
-    validations:
-      required: true
 
   - type: textarea
     id: values
     attributes:
-      label: The values
-      description: "As the document gives them, with units. For example: stay connected at 0 pu for 150 ms and 0.35 pu to 550 ms; back within 5 % in 1 s once the voltage is above 0.9 pu; at most 30 MW a minute; no more consumption below 49.5 Hz. Leave out what the document does not say."
-    validations:
-      required: true
+      label: Technical values, with units and the page or section (optional)
+      description: "For example: stay connected at 0.35 pu to 550 ms (section 8.3.1); back within 5 % in 1 s (10.3.2.1). Leave out what the document does not say."
 
   - type: textarea
-    id: file
+    id: interpretation
     attributes:
-      label: Requirements file (optional)
-      description: "If you wrote one and tried it with `agentic-datacenter grid check your-file.yaml`, paste it here with what it printed."
-      render: yaml
+      label: Suggested interpretation (optional)
 
   - type: checkboxes
     id: credit

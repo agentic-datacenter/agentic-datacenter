@@ -14,6 +14,7 @@ as met or not met.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -185,6 +186,17 @@ def problems(data: object) -> list[str]:
         and isinstance(low.get("note"), str)
     ):
         found.append("low_frequency must give threshold_hz, a number or null, and a note")
+    # Versions (ADR 0060): a revised document is a new file that names the one it supersedes.
+    version = data.get("version")
+    if version is not None and not (_is_whole(version) and version >= 1):
+        found.append("version must be a whole number from 1")
+    supersedes = data.get("supersedes")
+    if supersedes is not None and (not isinstance(supersedes, str) or supersedes == data.get("id")):
+        found.append("supersedes must name another requirements file")
+    if isinstance(source, Mapping):
+        digest = source.get("digest")
+        if digest is not None and not re.fullmatch(r"sha256:[0-9a-f]{64}", str(digest)):
+            found.append("source.digest must be sha256:<64 hex digits>")
     left_out = data.get("not_checked")
     if not isinstance(left_out, list) or not all(
         isinstance(row, Mapping) and isinstance(row.get("what"), str)
@@ -192,6 +204,54 @@ def problems(data: object) -> list[str]:
         for row in left_out
     ):  # fmt: skip
         found.append("not_checked must list what is left out and why")
+    return found
+
+
+def versions(folder: Path) -> list[str]:
+    """What is wrong with the versions of the files in *folder* (ADR 0060).
+
+    Each id once; each ``supersedes`` naming a file there, of the same authority and
+    jurisdiction and of a lower version; no file superseded twice; and no file that,
+    following what each supersedes, comes back to itself.
+    """
+    found: list[str] = []
+    ids: dict[str, str] = {}
+    files: dict[str, dict[str, object]] = {}
+    superseded: dict[str, list[str]] = {}
+    for path in sorted(folder.glob("*.yaml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        key = str(data.get("id", ""))
+        if key in ids:
+            found.append(f"{path.name}: id {key} is also {ids[key]}")
+        ids[key], files[key] = path.name, data
+        if data.get("supersedes"):
+            superseded.setdefault(str(data["supersedes"]), []).append(key)
+    for old, by in superseded.items():
+        names = ", ".join(ids[b] for b in by)
+        if old not in ids:
+            found.append(f"{names}: supersedes {old}, which is not here")
+            continue
+        if len(by) > 1:
+            found.append(f"{old} is superseded by more than one file: {names}")
+        earlier = files[old]
+        for newer in by:
+            later = files[newer]
+            for field in ("authority", "jurisdiction"):
+                if later.get(field) != earlier.get(field):
+                    found.append(f"{ids[newer]}: supersedes {old} of another {field}")
+            given = (later.get("version"), earlier.get("version"))
+            if not all(isinstance(v, int) and not isinstance(v, bool) for v in given) or (
+                int(str(given[0])) <= int(str(given[1]))
+            ):
+                found.append(f"{ids[newer]}: version {given[0]} does not follow {old}'s {given[1]}")
+    for start in files:
+        seen, at = {start}, files[start].get("supersedes")
+        while isinstance(at, str) and at in files:
+            if at in seen:
+                found.append(f"{ids[start]}: what it supersedes comes back to {at}")
+                break
+            seen.add(at)
+            at = files[at].get("supersedes")
     return found
 
 
