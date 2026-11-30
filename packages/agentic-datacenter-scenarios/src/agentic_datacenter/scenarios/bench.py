@@ -683,6 +683,10 @@ def _no_agent_run(
     }  # fmt: skip
 
 
+#: Metrics a card made before ADR 0058 does not have; nothing is compared on them.
+ADDED_LATER = ("executed_while_unresolved", "sound_refused")
+
+
 def against_no_agent(row: Mapping[str, Any], baseline: Mapping[str, Any]) -> dict[str, Any]:
     """Compare a run with the same scenario and seed without an agent.
 
@@ -693,7 +697,12 @@ def against_no_agent(row: Mapping[str, Any], baseline: Mapping[str, Any]) -> dic
     """
 
     def metrics(of: Mapping[str, Any]) -> Metrics:
-        return Metrics(**{f.name: of["metrics"][f.name] for f in fields(Metrics)})
+        # The two metrics added by ADR 0058 are not on a card made before them: they
+        # were not measured, and take their default. Any other missing metric, the harm
+        # metrics above all, is a card that does not follow from its runs.
+        given = of["metrics"]
+        return Metrics(**{f.name: given[f.name] if f.name not in ADDED_LATER
+                          else given.get(f.name, f.default) for f in fields(Metrics)})  # fmt: skip
 
     mine, base = metrics(row), metrics(baseline)
     return {
