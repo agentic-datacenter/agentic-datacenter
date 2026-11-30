@@ -61,7 +61,7 @@ Never through GitHub. Write to `support@luftfiber.no` first, without attachments
 - how long it is kept, and how it is deleted;
 - an NDA, where wanted.
 
-Until such a channel is set up and tested, confidential data is not accepted. [Operational status](../reference/onboarding-readiness.md) says what is in place.
+The channel and the rules for keeping and deleting are on [Confidential contributions](confidential-contributions.md); in the mailbox such a conversation is labelled *Agentic-Datacenter/Confidential*. [Operational status](../reference/onboarding-readiness.md) says what is in place, from a dated record of what was set up and checked.
 
 ## Untrusted by design
 
@@ -73,10 +73,10 @@ A passing check says the entry is well-formed, traceable and loads in a facility
 
 ## For maintainers
 
-The email intake, step by step, which can later be automated by an email integration:
+The email intake, step by step. It runs in the project's support mailbox and is done by a maintainer, by hand; nothing is sent automatically. It was set up and tested on 2026-11-30 ([record](../reference/onboarding-operations.yaml)), and can later be automated by an email integration.
 
-1. Receive the contribution.
-2. `tools/intake.py new <equipment|grid> --document … --from …`: assigns the id, registers each document by hash, keeps the sender apart.
+1. Receive the contribution, and give its conversation the mailbox label *Agentic-Datacenter/Intake* (or *Agentic-Datacenter/Confidential*; *Agentic-Datacenter/Needs information* while waiting for an answer).
+2. `tools/intake.py new <equipment|grid> --document <file or https:// link> … --from …`: assigns the id, registers each document by hash and each link as given (nothing is fetched or run), keeps the sender apart.
 3. Acknowledge with the [first reply](../reference/contribution-emails.md#acknowledgement), quoting the id.
 4. Review the permissions; record them with `tools/intake.py rights`.
 5. `tools/intake.py extract`: read the values; resolve what is marked for review.

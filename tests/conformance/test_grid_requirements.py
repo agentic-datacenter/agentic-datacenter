@@ -302,7 +302,9 @@ def test_a_country_can_be_added_in_words() -> None:
         field["id"] for field in form["body"]
         if field.get("validations", {}).get("required")
     }  # fmt: skip
-    assert required == {"kind", "where", "document", "status", "values"}
+    # Two fields, under two minutes: where, and the document (ADR 0060). Status and values
+    # are asked for, never required: a link is enough.
+    assert required == {"where", "document"}
     address = "issues/new?template=grid-requirements.yml"
     guide = (REPO / "docs/guides/grid-requirements.md").read_text(encoding="utf-8")
     assert address in guide and address in (REPO / "CONTRIBUTING.md").read_text("utf-8")

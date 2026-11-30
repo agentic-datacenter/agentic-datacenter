@@ -1,14 +1,14 @@
 {
   "schema": "agentic_datacenter.onboarding-readiness/1",
   "equipment": {
-    "overall": "BLOCKED",
+    "overall": "NOT_TESTED",
     "items": [
       {
         "id": "site",
         "item": "Documentation website is accessible",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "the pages build in CI (mkdocs --strict); the live site is checked after merge"
+        "evidence": "the live site is checked after merge, and recorded"
       },
       {
         "id": "links",
@@ -35,8 +35,8 @@
         "id": "email_operational",
         "item": "Email intake is operational and tested",
         "mandatory": true,
-        "status": "BLOCKED",
-        "evidence": "no mailbox integration is configured: replies and ids are by hand with tools/intake.py; no automated message was tested"
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: email_intake, 2026-11-30"
       },
       {
         "id": "demonstrated",
@@ -84,36 +84,160 @@
         "id": "confidential",
         "item": "Confidential data handling is established",
         "mandatory": true,
-        "status": "BLOCKED",
-        "evidence": "the process is written down; no private transfer channel, retention procedure or NDA template is in place yet"
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: private_channel, 2026-11-30"
       },
       {
         "id": "security",
         "item": "Security tests pass",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "tests/conformance/test_onboarding_equipment.py runs them in CI; this report does not run tests"
+        "evidence": "tests/conformance/test_onboarding_equipment.py runs them in CI; known only from a recorded CI run"
       },
       {
         "id": "ci",
         "item": "CI is green",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "known only from the pull request's checks"
+        "evidence": "known only from a recorded CI run on the main branch"
       },
       {
         "id": "claims",
         "item": "No misleading manufacturer claims",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "no sentence asserts it, in 8 pages"
+        "evidence": "no sentence asserts it, in 9 pages"
       },
       {
         "id": "promises",
         "item": "No unsupported promises",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "no sentence asserts it, in 8 pages"
+        "evidence": "no sentence asserts it, in 9 pages"
+      }
+    ]
+  },
+  "grid": {
+    "overall": "NOT_TESTED",
+    "items": [
+      {
+        "id": "site",
+        "item": "Landing page works",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "the live site is checked after merge, and recorded"
+      },
+      {
+        "id": "links",
+        "item": "Submission links work",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "docs/guides/bring-your-grid-requirements.md has the email link, the form link and the advanced path"
+      },
+      {
+        "id": "form",
+        "item": "GitHub form works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "valid; 2 required fields (where, document)"
+      },
+      {
+        "id": "no_account",
+        "item": "No GitHub account is needed for email contributions",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "the landing page and the form say so"
+      },
+      {
+        "id": "email_operational",
+        "item": "Email intake works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: email_intake, 2026-11-30"
+      },
+      {
+        "id": "ingestion",
+        "item": "Document ingestion is demonstrated",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/a-public-document/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "provenance",
+        "item": "Source provenance is preserved",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/a-public-document: the digest is the SHA-256 of requirements-issue-1.pdf, the document itself"
+      },
+      {
+        "id": "status",
+        "item": "Regulatory status is correctly classified",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/a-public-document/example-land-fictional-system-operator-synthetic-v1.yaml, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "versions",
+        "item": "Requirements are versioned",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/b-revised/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "validation",
+        "item": "Validation works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/b-revised/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "simulation",
+        "item": "Simulation integration works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/b-revised/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "report",
+        "item": "Contributor feedback works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/c-unclear/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "confidential",
+        "item": "Confidentiality controls are established",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: private_channel, 2026-11-30"
+      },
+      {
+        "id": "negative",
+        "item": "Negative controls pass",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "tests/conformance/test_onboarding_grid.py runs them in CI; known only from a recorded CI run"
+      },
+      {
+        "id": "doc_links",
+        "item": "Documentation links work",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "the live site is checked after merge, and recorded"
+      },
+      {
+        "id": "ci",
+        "item": "CI is green",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "known only from a recorded CI run on the main branch"
+      },
+      {
+        "id": "claims",
+        "item": "No misleading compliance or endorsement claims",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "no sentence asserts it, in 5 pages"
       }
     ]
   }
