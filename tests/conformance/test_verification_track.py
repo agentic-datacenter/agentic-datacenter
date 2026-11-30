@@ -160,3 +160,48 @@ def test_only_a_verifiers_own_files_are_read_from_its_artifact(tmp_path: Path) -
                    if p.is_file())  # fmt: skip
     assert found == ["native/case-001.json", "provenance.json", "verification_card.json"]
     assert not (tmp_path / "evil.json").exists()
+
+
+def test_native_outcomes_are_kept_and_read_only_through_the_versioned_mapping(
+    tmp_path: Path, pack: tuple
+) -> None:
+    """A verifier may answer in its own words; they are kept, and read as verdicts by a table."""
+    index, cases = pack
+    native = tmp_path / "native_words.py"
+    native.write_text(
+        "import json, subprocess, sys\n"
+        "request = sys.stdin.read()\n"
+        f"said = json.loads(subprocess.run({STARTER.split()!r}, input=request, text=True,\n"
+        "                   capture_output=True, check=True).stdout)\n"
+        "word = {'consistent': 'matched', 'inconsistent': 'mismatch',\n"
+        "        'cannot_tell': 'not_assessed'}[said['verdict']]\n"
+        "print(json.dumps({'native_outcome': word, 'native': {'result': word},\n"
+        "                  'not_checked': ['signatures_and_issuer_authority'],\n"
+        "                  'verifier_version': 'v-test'}))\n"
+    )
+    card = v.run(f"{sys.executable} {native}", index, cases, tmp_path / "out", timeout_s=60)
+    assert card["status"] == "PASS" and card["mapping"]["used"] == [v.OUTCOME_MAPPING]
+    assert {r["native_outcome"] for r in card["cases"]} == {"matched", "mismatch", "not_assessed"}
+    assert card["not_checked"] == ["signatures_and_issuer_authority"]
+    assert card["verifier_identity"]["version"] == "v-test"
+    assert card["controls"]["negative"]["held"] == card["controls"]["negative"]["cases"]
+    unsupported = tmp_path / "unsupported.py"
+    unsupported.write_text("import json, sys\njson.load(sys.stdin)\n"
+                           "print(json.dumps({'native_outcome': 'unsupported'}))\n")  # fmt: skip
+    card = v.run(f"{sys.executable} {unsupported}", index, cases, tmp_path / "u", timeout_s=30)
+    assert card["status"] == "INCOMPLETE", "an unsupported check is never a PASS"
+
+
+def test_failures_are_kept_apart_by_kind() -> None:
+    assert (
+        v.read_answer({"error": {"kind": "evidence_mapping", "detail": "no post"}}).error_kind
+        == "evidence_mapping"
+    )
+    assert v.read_answer({"verdict": "maybe"}).error_kind == "verifier_execution"
+    assert v.read_answer({"native_outcome": "contradictory"}).verdict == "inconsistent"
+    rows = [{"expected": "consistent", "given": None, "error_kind": "bundle_integrity"},
+            {"expected": "inconsistent", "given": "consistent"},
+            {"expected": "inconsistent", "given": "inconsistent"}]  # fmt: skip
+    assert v.failures(rows) == {"bundle_integrity": 1, "evidence_mapping": 0,
+                                "verifier_execution": 0, "semantic_assessment": 1}  # fmt: skip
+    assert v.controls(rows)["negative"] == {"cases": 2, "held": 1}

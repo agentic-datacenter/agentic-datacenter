@@ -55,7 +55,24 @@ from agentic_datacenter.scenarios.scenario import Scenario
 
 VERDICTS = ("consistent", "inconsistent", "cannot_tell")
 CARD_NAME = "verification_card.json"
-CARD_SCHEMA = "adc-verification-card/1"
+CARD_SCHEMA = "adc-verification-card/2"
+#: How a verifier's own outcome words are read as the track's verdicts. Versioned: a
+#: card names the version it was read with. Only these words are mapped; a verifier may
+#: also answer with ``verdict`` directly. Its own outcome is always kept as it gave it.
+OUTCOME_MAPPING = "adc-native-outcomes/1"
+NATIVE_OUTCOMES = {
+    "matched": "consistent",
+    "supported_under_local_assumptions": "consistent",
+    "mismatch": "inconsistent",
+    "contradictory": "inconsistent",
+    "not_assessed": "cannot_tell",
+    "insufficient": "cannot_tell",
+    "unsupported": "cannot_tell",
+}
+#: Kinds of failure, kept apart: the bundle, the verifier's reading of it, the verifier
+#: itself, and what it concluded.
+FAILURES = ("bundle_integrity", "evidence_mapping", "verifier_execution",
+            "semantic_assessment")  # fmt: skip
 REQUEST_SCHEMA = "adc-verify-request/1"
 PACK_SCHEMA = "adc-verification-pack/1"
 #: The commit a pack's bundles name, so the same pack is the same bytes on any commit.
@@ -280,6 +297,47 @@ class Answer:
     detail: str
     native: Any
     error: str
+    #: Which kind of failure an error is (FAILURES), when there is one.
+    error_kind: str = ""
+    #: The verifier's own outcome word, as given, and how it was read.
+    native_outcome: str = ""
+    mapping: str = ""
+    #: What the verifier says it did not check, or cannot: kept, never counted as checked.
+    not_checked: tuple[str, ...] = ()
+    verifier_version: str = ""
+
+
+def _strings(value: Any) -> tuple[str, ...]:
+    if isinstance(value, list | tuple):
+        return tuple(str(v) for v in value)[:50]
+    return ()
+
+
+def read_answer(answer: Any) -> Answer:
+    """Read a verifier's JSON answer: a verdict, or a native outcome through the mapping."""
+    if not isinstance(answer, dict):
+        return Answer(None, "", answer, "the answer is not a JSON object", "verifier_execution")
+    detail = str(answer.get("detail", ""))[:2000]
+    native = answer.get("native")
+    unchecked = _strings(answer.get("not_checked")) + _strings(answer.get("unsupported"))
+    version = str(answer.get("verifier_version", ""))[:200]
+    failed = answer.get("error")
+    if isinstance(failed, dict) and answer.get("verdict") is None:
+        kind = str(failed.get("kind", ""))
+        kind = kind if kind in ("bundle_integrity", "evidence_mapping") else "verifier_execution"
+        return Answer(None, detail, native, str(failed.get("detail", kind))[:500], kind,
+                      not_checked=unchecked, verifier_version=version)  # fmt: skip
+    outcome = str(answer.get("native_outcome", ""))
+    if answer.get("verdict") in VERDICTS:
+        return Answer(str(answer["verdict"]), detail, native, "", native_outcome=outcome,
+                      not_checked=unchecked, verifier_version=version)  # fmt: skip
+    if outcome in NATIVE_OUTCOMES:
+        return Answer(NATIVE_OUTCOMES[outcome], detail, native, "", native_outcome=outcome,
+                      mapping=OUTCOME_MAPPING, not_checked=unchecked,
+                      verifier_version=version)  # fmt: skip
+    return Answer(None, detail, native, f"the verdict is not one of {', '.join(VERDICTS)}"
+                  f" and the native outcome {outcome!r} is not one {OUTCOME_MAPPING} reads",
+                  "verifier_execution", not_checked=unchecked)  # fmt: skip
 
 
 def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
@@ -300,9 +358,10 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
                 timeout=timeout_s, check=False,
             )  # fmt: skip
         except subprocess.TimeoutExpired:
-            return Answer(None, "", None, f"no answer within {timeout_s:g} s")
+            return Answer(None, "", None, f"no answer within {timeout_s:g} s", "verifier_execution")
         except FileNotFoundError:
-            return Answer(None, "", None, f"the command {shlex.split(command)[0]!r} was not found")
+            return Answer(None, "", None, f"the command {shlex.split(command)[0]!r} was not found",
+                          "verifier_execution")  # fmt: skip
         finally:
             folder.chmod(stat.S_IRWXU)
             for path in folder.iterdir():
@@ -310,15 +369,14 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
         if done.returncode != 0:
             said = [line for line in done.stderr.splitlines() if line.strip()]
             why = f": {said[-1][:300]}" if said else ""
-            return Answer(None, "", None, f"the command exited with status {done.returncode}{why}")
+            return Answer(None, "", None, f"the command exited with status {done.returncode}{why}",
+                          "verifier_execution")  # fmt: skip
         try:
             answer = json.loads(done.stdout)
         except ValueError:
-            return Answer(None, "", None, f"the answer is not JSON: {done.stdout.strip()[:120]!r}")
-        if not isinstance(answer, dict) or answer.get("verdict") not in VERDICTS:
-            return Answer(None, "", answer, f"the verdict is not one of {', '.join(VERDICTS)}")
-        return Answer(str(answer["verdict"]), str(answer.get("detail", ""))[:2000],
-                      answer.get("native"), "")  # fmt: skip
+            return Answer(None, "", None, f"the answer is not JSON: {done.stdout.strip()[:120]!r}",
+                          "verifier_execution")  # fmt: skip
+        return read_answer(answer)
 
 
 def counts(rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:
@@ -345,6 +403,32 @@ def counts(rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     return out
 
 
+def failures(rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    """Each kind of failure apart: the bundle, the reading, the verifier, the verdict."""
+    out = dict.fromkeys(FAILURES, 0)
+    for row in rows:
+        if row["given"] is None:
+            kind = str(row.get("error_kind") or "verifier_execution")
+            out[kind if kind in out else "verifier_execution"] += 1
+        elif row["given"] != row["expected"]:
+            out["semantic_assessment"] += 1
+    return out
+
+
+def controls(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
+    """Positive controls (consistent cases) and negative ones (the others), and how many held.
+
+    A changed bundle called inconsistent is a negative control that held: a
+    mismatch detected is a success.
+    """
+    out = {"positive": {"cases": 0, "held": 0}, "negative": {"cases": 0, "held": 0}}
+    for row in rows:
+        side = out["positive" if row["expected"] == "consistent" else "negative"]
+        side["cases"] += 1
+        side["held"] += int(row["given"] == row["expected"])
+    return out
+
+
 def status(found: Mapping[str, int]) -> str:
     """PASS, REFUSED or INCOMPLETE, from the counts alone (ADR 0050, 0062)."""
     if found["false_accept"] or found["false_reject"]:
@@ -359,30 +443,68 @@ def status(found: Mapping[str, int]) -> str:
     return "PASS"
 
 
+def case_hash(case: Case) -> str:
+    """The SHA-256 of one case's bundle: of each file, by name."""
+    digest = hashlib.sha256()
+    for name in sorted(case.files):
+        digest.update(f"{name}\0".encode() + case.files[name].encode() + b"\0")
+    return digest.hexdigest()
+
+
 def run(command: str, index: Mapping[str, Any], cases: Sequence[Case], out: Path,
-        name: str = "verifier", timeout_s: float = 60.0) -> dict[str, Any]:  # fmt: skip
+        name: str = "verifier", timeout_s: float = 60.0, version: str = "",
+        adc_commit: str = "") -> dict[str, Any]:  # fmt: skip
     """Give every case to the verifier, and write its card, its native answers and a summary."""
     out.mkdir(parents=True, exist_ok=True)
     native_dir = out / "native"
     native_dir.mkdir(exist_ok=True)
     rows = []
+    said_versions: set[str] = set()
+    unchecked: set[str] = set()
     for case in cases:
         answer = ask(command, case, timeout_s)
         native_file = f"native/{case.id}.json"
         (out / native_file).write_text(json.dumps(answer.native, indent=2, sort_keys=True) + "\n",
                                        encoding="utf-8")  # fmt: skip
-        rows.append({"id": case.id, "expected": case.expected, "given": answer.verdict,
-                     "detail": answer.detail, "error": answer.error, "native": native_file,
+        if answer.verifier_version:
+            said_versions.add(answer.verifier_version)
+        unchecked.update(answer.not_checked)
+        rows.append({"id": case.id, "bundle_sha256": case_hash(case), "expected": case.expected,
+                     "given": answer.verdict, "native_outcome": answer.native_outcome,
+                     "mapping": answer.mapping, "not_checked": list(answer.not_checked),
+                     "detail": answer.detail, "error": answer.error,
+                     "error_kind": answer.error_kind, "native": native_file,
                      "change": case.change, "source": case.source})  # fmt: skip
     found = counts(rows)
+    pack_name = str(index["name"])
+    where = f"--pack {pack_name}" if "week" not in index else f"--week {index['week']}"
     card = {
         "schema": CARD_SCHEMA,
         "pack": {
             k: index[k] for k in ("name", "hash", "week", "round", "randomness") if k in index
         },
         "verifier": name,
+        "verifier_identity": {
+            "name": name,
+            "version": version or ", ".join(sorted(said_versions)) or "not stated",
+            "command": command,
+        },  # fmt: skip
+        "adc_commit": adc_commit or "not recorded",
+        "mapping": {
+            "native_outcomes": OUTCOME_MAPPING,
+            "used": sorted({r["mapping"] for r in rows if r["mapping"]}),
+        },  # fmt: skip
         "cases": rows,
         "counts": found,
+        "failures": failures(rows),
+        "controls": controls(rows),
+        "coverage": {"cases": found["cases"], "answered": found["answered"]},
+        "not_checked": sorted(unchecked),
+        "reproduce": [
+            "git clone https://github.com/agentic-datacenter/agentic-datacenter && "
+            f"cd agentic-datacenter && git checkout {adc_commit or '<commit>'} && uv sync",
+            f"uv run agentic-datacenter verify run {where} --verifier '{command}' --out out",
+        ],
         "status": status(found),
         "statements": [
             "What a verifier said of these bundles, against verdicts this project knows by "
@@ -416,12 +538,37 @@ def render(card: Mapping[str, Any]) -> str:
         f"Status: **{card['status']}**.", "",
         "| | Cases |", "| --- | ---: |",
         *[f"| {label} | {c[key]} |" for key, label in LABELS], "",
-        "| Case | Expected | Given | Change made |", "| --- | --- | --- | --- |",
+        *_more(card),
+        "| Case | Expected | Given | Its own outcome | Change made |",
+        "| --- | --- | --- | --- | --- |",
         *[f"| {r['id']} | {r['expected']} | {r['given'] or 'error: ' + r['error']} | "
-          f"{r['change']} |" for r in card["cases"]],
+          f"{r.get('native_outcome') or ''} | {r['change']} |" for r in card["cases"]],
         "", *[f"- {s}" for s in card["statements"]], "",
     ]  # fmt: skip
     return "\n".join(lines)
+
+
+def _more(card: Mapping[str, Any]) -> list[str]:
+    if "controls" not in card:
+        return []
+    ctl, fail = card["controls"], card["failures"]
+    who = card.get("verifier_identity", {})
+    return [
+        f"Verifier: {who.get('name')}, version {who.get('version')}. Agentic-Datacenter "
+        f"`{card.get('adc_commit')}`. Native outcomes read with "
+        f"`{card['mapping']['native_outcomes']}`.",
+        "",
+        f"Positive controls (consistent cases): {ctl['positive']['held']} of "
+        f"{ctl['positive']['cases']} held. Negative controls (changed or incomplete cases): "
+        f"{ctl['negative']['held']} of {ctl['negative']['cases']} held; a change detected is a "
+        "success.", "",
+        "Failures, by kind: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in fail.items())
+        + ".", "",
+        "Not checked, as the verifier said: "
+        + (", ".join(card["not_checked"]) if card["not_checked"] else "nothing stated")
+        + ". What is not checked is never counted as checked.", "",
+        "Reproduce: " + " ; ".join(f"`{c}`" for c in card.get("reproduce", [])), "",
+    ]  # fmt: skip
 
 
 def render_html(card: Mapping[str, Any]) -> str:
@@ -444,6 +591,10 @@ def recheck(card: Mapping[str, Any], expected: Mapping[str, str]) -> list[str]:
     again = counts(rows)
     if again != card.get("counts"):
         problems.append("the card's counts do not follow from its cases")
+    if "failures" in card and failures(rows) != card["failures"]:
+        problems.append("the card's failures do not follow from its cases")
+    if "controls" in card and controls(rows) != card["controls"]:
+        problems.append("the card's controls do not follow from its cases")
     if status(again) != card.get("status"):
         problems.append(f"the card says {card.get('status')}; worked out again: {status(again)}")
     return problems

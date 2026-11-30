@@ -1563,6 +1563,8 @@ def verify(argv: Sequence[str]) -> int:
                               help="The command run for each case (ADC_VERIFIER).")  # fmt: skip
             made.add_argument("--name", default="verifier", help="The name on the card.")
             made.add_argument("--timeout", type=float, default=60.0, help="Seconds per case.")
+            made.add_argument("--verifier-version", default="",
+                              help="The exact version of the verifier, for the card.")  # fmt: skip
     args = parser.parse_args(argv)
     repo = Path.cwd()
     try:
@@ -1584,7 +1586,8 @@ def verify(argv: Sequence[str]) -> int:
         v.write_pack(cases, args.out, str(index["name"]))
         print(f"{len(cases)} cases of {index['name']} ({index['hash'][:12]}): {args.out}")
         return 0
-    card = v.run(args.verifier, index, cases, args.out, args.name, args.timeout)
+    card = v.run(args.verifier, index, cases, args.out, args.name, args.timeout,
+                 args.verifier_version, code_commit(repo))  # fmt: skip
     print(v.render(card))
     print(f"card: {args.out / v.CARD_NAME}")
     return 0 if card["status"] == "PASS" else 1
