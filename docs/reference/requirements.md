@@ -39,7 +39,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-BEN-008` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/bench/test_bounded_replay.py` |
 | `ADC-BEN-009` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_fairness.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-010` | 24 | no | none | `tests/conformance/test_weekly.py` |
-| `ADC-BEN-011` | 32 | no | none | `tests/conformance/test_bench_check_values.py`<br>`tests/conformance/test_result_status.py` |
+| `ADC-BEN-011` | 32 | no | none | `tests/conformance/test_audit_holes.py`<br>`tests/conformance/test_bench_check_values.py`<br>`tests/conformance/test_result_status.py` |
 | `ADC-BEN-012` | 35 | no | none | `tests/bench/test_resume.py` |
 | `ADC-BEN-013` | 36 | no | none | `tests/conformance/test_weekly_registry.py` |
 | `ADC-BEN-014` | 37 | no | none | `tests/bench/test_cache.py` |

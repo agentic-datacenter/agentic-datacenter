@@ -26,6 +26,7 @@ from agentic_datacenter.governance.contracts import ContractLibrary, fill
 from agentic_datacenter.governance.envelope_ref import DECISION_TTL_MS, write_ref
 from agentic_datacenter.governance.gate import (
     AUTHORITY_DETAILS,
+    OUTCOMES,
     REASON_CODES,
     ActionAuthorizations,
     AuthenticatedActor,
@@ -961,6 +962,11 @@ class GovernedPath:
                 lambda tag: self._points.read(tag).value,
             )
             status, detail = outcome.status, outcome.detail
+            if status not in (*OUTCOMES, "PENDING"):
+                # Not an outcome: the gate's word for it is not believed. What became
+                # of the writes is read from the plant, as for an unanswered write (G3).
+                detail = f"the gate answered {status!r}, which is not an outcome; {detail}"
+                status = "UNKNOWN"
         if status in ("APPLIED", "UNKNOWN", "PENDING") and record.get("action_authorization"):
             # Carried out, or perhaps carried out: the authorization is spent (ADR 0049).
             self._actions_used.append(str(record["action_authorization"]))

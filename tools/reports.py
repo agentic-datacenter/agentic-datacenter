@@ -240,13 +240,12 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
     if isinstance(run, str) and run.startswith("https://"):
         made += f", run [{run.rsplit('/', 1)[-1]}]({run})"
     version = str(result.get("version") or entry["version"])
-    relation = (
-        "`benchmark_authors`: its maintainers are among this project's authors. The system, "
-        "the benchmark, its scenarios and its judge have the same owner"
-        if entry["relation"] == "benchmark_authors"
-        else "`independent`: its maintainers did not write this project's contracts, "
-        "scenarios or judge"
-    )
+    relation = {
+        "benchmark_authors": "`benchmark_authors`: its maintainers are among this project's "
+        "authors. The system, the benchmark, its scenarios and its judge have the same owner",
+        "independent": "`independent`: its maintainers did not write this project's "
+        "contracts, scenarios or judge",
+    }.get(str(entry["relation"]), f"`{entry['relation']}`: its registration did not say")
     kind = KIND_TEXT.get(str(result["kind"]), str(result["kind"]))
     how = told(gate, files / "decisions.jsonl")
     title = f"{entry['name']} on {result['agentic_datacenter']}: {tier(card).split(':')[0]}"

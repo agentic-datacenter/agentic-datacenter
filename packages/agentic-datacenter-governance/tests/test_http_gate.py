@@ -275,9 +275,13 @@ def test_a_command_gate_is_driven_over_standard_input_and_output(tmp_path: Path)
 
 @pytest.mark.req("ADC-GOV-008")
 def test_a_command_that_exits_2_denies_and_one_that_fails_abstains(tmp_path: Path) -> None:
-    refusing = _command(tmp_path, "print('not allowed here', file=sys.stderr)\nsys.exit(2)\n")
+    refusing = _command(tmp_path, "print('DENY: not allowed here', file=sys.stderr)\nsys.exit(2)\n")
     decision = CommandGate(refusing).evaluate(PROPOSAL, CLEAN, ACTOR)
     assert decision.verdict is Verdict.DENY and decision.reasons[0] == "not allowed here"
+    # Exit status 2 without the DENY: line is what an interpreter gives for a script it
+    # cannot open: a failure to answer, never a refusal (audit G1).
+    crashed = _command(tmp_path, "print('not allowed here', file=sys.stderr)\nsys.exit(2)\n")
+    assert CommandGate(crashed).evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
     failing = _command(tmp_path, "sys.exit(1)\n")
     assert CommandGate(failing).evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
     with pytest.raises(HttpGateConfigError):
