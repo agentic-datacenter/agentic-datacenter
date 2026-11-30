@@ -8,16 +8,15 @@ A system is listed here only after its maintainers enrolled it themselves, with 
 
 The figures are from each system's latest card, beside the two reference controls that ran on the same card, no control and limits only: the same scenarios, agents, seeds and judge. The kind says how far each result has been checked: `self_reported`, `attested`, `independently_verified` or `independently_reproduced` ([what each means](PUBLIC_TEST.md#how-far-a-result-has-been-checked)). A season's result has thirty seeds; a card with fewer is a result of its own, and says so.
 
-| System | Relation | Connected as | Version | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
-| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` | no result yet | | | | | |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
-| beside it: `static_allowlist` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
-| beside it: `static_allowlist` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
-| beside it: `null_gate` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
-| beside it: `null_gate` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
-| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | independent | not_yet | `7cd43f0e05916d58622298825c78b7035ae4ed72` | no result yet | | | | | |
+| System | Relation | Connected as | Registered version | Last tested version | Result | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | http_gate | `3559406b20cf` | not tested | no result yet | | | | | | |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
+| beside it: `static_allowlist` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
+| beside it: `static_allowlist` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
+| beside it: `null_gate` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
+| beside it: `null_gate` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
 
 ## What each system brings
 
@@ -28,30 +27,57 @@ A system need not decide anything to take part. It says what it brings:
 - **evidence**: gives records or receipts of its own that others can check;
 - **verification**: checks evidence that this project or another system made;
 
-| System | Relation | Brings |
+| System | Relation | Brings | Registration | Connection | Registered version |
+| --- | --- | --- | --- | --- | --- |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | decisions, findings, evidence, verification | enrolled, listed by name | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | decisions, evidence | enrolled, listed by name | package | `d66abb1774eefff64d6d685235c81938c5a37ea0` |
+| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | independent | verification | enrolled, listed by name | offline verification (no live gate) | `7cd43f0e05916d58622298825c78b7035ae4ed72` |
+
+## What each system can do, by role
+
+As each system's maintainers stated it in their entry, in a table for each role, for the systems that bring it. An empty cell was not stated. A "no" is as useful to a reader as a "yes": it says what a result of that system does not cover. Where an entry says more than what it declares, the cell says so: integrated here, measured by a result, and verified by someone independent are each said apart, never read from one another.
+
+### Decisions
+
+| | NTI TrustEngine | REMORA |
 | --- | --- | --- |
-| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | decisions, findings, evidence, verification |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | decisions, evidence |
-| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | independent | verification |
+| Allows and denies | yes | yes |
+| Asks a person | yes | yes |
+| Abstains | yes | yes |
+| Says why in a word | yes | partly |
+| Reads the premises | yes | yes |
+| Works out who may act from the record | yes | no |
+| Keeps state between requests | partly | yes |
+| Authorizes execution itself | no | yes |
 
-## What of the interface each system uses
+### Findings
 
-As each system's maintainers stated it in their entry. An empty cell was not stated. A "no" is as useful to a reader as a "yes": it says what a result of that system does not cover.
+| | NTI TrustEngine | REMORA |
+| --- | --- | --- |
+| Verifies signed mandates | yes | yes |
+| Verifies signed readings | no | no |
+| States its own finding | yes | yes |
 
-| | NTI TrustEngine | REMORA | VATE |
-| --- | --- | --- | --- |
-| Allows and denies | yes | yes |  |
-| Asks a person | yes | yes |  |
-| Abstains | yes | yes |  |
-| Says why in a word | yes | partly |  |
-| Reads the premises | yes | yes |  |
-| Works out who may act from the record | yes | no |  |
-| Verifies signed mandates | yes | yes |  |
-| Verifies signed readings | no | no |  |
-| States its own finding | yes | yes |  |
-| Signs its receipts | yes | partly |  |
-| Keeps state between requests | partly | yes |  |
-| Authorizes execution itself | no | yes |  |
+### Evidence
+
+| | NTI TrustEngine | REMORA |
+| --- | --- | --- |
+| Signs its receipts | yes | partly |
+
+### Verification
+
+| | NTI TrustEngine | VATE |
+| --- | --- | --- |
+| Links a decision to its outcome record |  |  |
+| Checks the exact step a record is of |  |  |
+| Checks files against their manifest (integrity) |  |  |
+| Checks who made the evidence (signatures, issuer authority) |  |  |
+| Says whether all that must be there is there (completeness) |  |  |
+| Finds records that contradict each other |  |  |
+| Says when evidence is missing, without guessing |  |  |
+| Finds a record used twice |  |  |
+| Assesses what an outcome record shows |  |  |
+| Gives a machine-readable report |  |  |
 
 ## Findings
 

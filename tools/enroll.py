@@ -40,12 +40,19 @@ CONNECTIONS = {
     "HTTP service": "http_gate",
     "Python package": "package",
     "Command per decision": "command_gate",
+    "Offline verification": "offline_verification",
     "Not sure yet": "not_yet",
 }
 PROVIDES = {"Decisions": "decisions", "Findings": "findings", "Evidence": "evidence",
             "Verification": "verification"}  # fmt: skip
-CHECKS = {"Signed mandates": "verifies_mandates", "Signed exact steps": "verifies_actions",
-          "Signed readings": "verifies_readings"}  # fmt: skip
+CHECKS = {"Signed mandates": "verifies_mandates", "Signed readings": "verifies_readings"}
+#: What a verifier ticks, and the capability of the verification role it is (ADR 0062).
+VERIFIES = {"Receipt linkage": "receipt_linkage", "Action binding": "action_binding",
+            "Evidence integrity": "evidence_integrity", "Authenticity": "authenticity",
+            "Completeness": "completeness", "Contradictory evidence": "contradictory_evidence",
+            "Missing evidence": "missing_evidence", "Replay protection": "replay_protection",
+            "Outcome assessment": "outcome_assessment",
+            "Machine-readable reports": "machine_readable_reports"}  # fmt: skip
 
 
 def sections(body: str) -> dict[str, str]:
@@ -132,6 +139,14 @@ def entry_from(issue: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
     runs = REPOSITORY.fullmatch(_field(form, "Repository that runs").strip())
     if runs:
         entry["ci"] = {"repository": runs.group(1), "workflow": "agentic-datacenter.yml"}
+    for tick in ticked(_field(form, "What it verifies")):
+        found = next((v for k, v in VERIFIES.items() if tick.startswith(k)), None)
+        if found:
+            # Declared by the system; not integrated, measured or verified by anyone yet.
+            entry["capabilities"][found] = {"declared": "native", "integrated": "not_tested",
+                                            "measured": "not_tested"}  # fmt: skip
+    if entry["connection"] == "offline_verification" and "verification" not in entry["provides"]:
+        entry["provides"].append("verification")
     if not entry["capabilities"]:
         del entry["capabilities"]
     return entry, ""
@@ -167,13 +182,31 @@ def _told(number: int) -> bool:
     return any(MARK in str(c.get("body", "")) for c in comments or [])
 
 
-def _tell(number: int, entry: Mapping[str, Any], pull: str) -> None:
-    body = f"""{MARK}
-Thank you for registering. Your entry is made from this issue and proposed in {pull}; a maintainer merges it, and then {entry["name"]} is listed on the [page of enrolled systems](https://agentic-datacenter.github.io/agentic-datacenter/bench/participants/).
+def first_message(entry: Mapping[str, Any], pull: str) -> str:
+    """What a registration is told once its entry is proposed: the next step for its role."""
+    listed = (f"Thank you for registering. Your entry is made from this issue and proposed in "
+              f"{pull}; a maintainer merges it, and then {entry['name']} is listed on the "
+              "[page of enrolled systems](https://agentic-datacenter.github.io/"
+              "agentic-datacenter/bench/participants/).")  # fmt: skip
+    leave = 'Untick "Listed by name" or close this issue to be taken off.'
+    brings = set(entry.get("provides") or [])
+    if entry.get("connection") == "offline_verification" or (brings and brings <= {"verification"}):
+        return f"""{MARK}
+{listed}
+
+Your system checks evidence; it needs no gate and no live service. **Next, and all there is to do:** copy [`examples/ci/agentic-datacenter-verifier.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter-verifier.yml) into `.github/workflows/` of your repository and set `ADC_VERIFIER` to the command that answers one case: it is given the path of an evidence bundle and prints a verdict, or your own outcome word, as JSON ([how](https://agentic-datacenter.github.io/agentic-datacenter/guides/verify-evidence/)). As given it runs a starter verifier, so it is green before you change anything.
+
+Every Monday it runs the week's new cases; on the first of each month, the frozen pack `verification-v1`. If this issue names the repository that runs it, that monthly result is read from your run's attested files, checked again here and added to your entry, in the verification section. A verifier is never ranked by a gate's figures. {leave}"""  # noqa: E501
+    return f"""{MARK}
+{listed}
 
 **Next, and all there is to do:** copy [`examples/ci/agentic-datacenter.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into `.github/workflows/` of your repository and set `ADC_GATE` to the command that runs your gate (or its URL). The first run says, in your gate's own words, if it does not answer. Name the results `{entry["gate"]}` with `ADC_NAME`, or change `gate` in your entry.
 
-Every month that workflow makes a result to report; if this issue names the repository that runs it, the result is read from that run's attested files, checked again here and added to your entry without you doing anything. Untick "Listed by name" or close this issue to be taken off."""  # noqa: E501
+Every month that workflow makes a result to report; if this issue names the repository that runs it, the result is read from that run's attested files, checked again here and added to your entry without you doing anything. {leave}"""  # noqa: E501
+
+
+def _tell(number: int, entry: Mapping[str, Any], pull: str) -> None:
+    body = first_message(entry, pull)
     github_api.request("POST", f"/repos/{github_api.REPOSITORY}/issues/{number}/comments",
                        {"body": body})  # fmt: skip
 

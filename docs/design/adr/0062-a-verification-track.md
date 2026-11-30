@@ -13,6 +13,12 @@
 4. **Published as any result:** `bench record` records the card, the participant's workflow attests it, and `tools/fetch_results.py` reads it from an enrolled system's run and `tools/check_results.py` checks it again against the frozen pack. It has its own section and report page, with counts and no gate figure.
 5. **The seal:** a verifier's week is GREEN when every case was answered with no false accept and no false reject, ORANGE otherwise, GREY without taking part (`verification.judge_week`, for ADR 0056).
 
+## Roles and what a system can do
+
+6. **Each capability belongs to one role** (decisions, findings, evidence, verification), and the page has a table per role for the systems that bring it. The verification role has ten: receipt linkage, action binding, evidence integrity, authenticity, completeness, contradictory evidence, missing evidence, replay protection, outcome assessment and machine-readable reports, after the properties of ADR 0051. A capability may say four things apart: what the system declares (`native`, `partial`, `unsupported`, `unknown`, `not_applicable`), whether it is integrated here, whether a result measured it, and whether someone independent verified that (`not_tested` until so). The first form of an entry (`uses`, `partial`, `not_used`) is what is declared, and renders as before.
+7. **A system that only verifies is never shown as a gate.** The page shows the registered version (the entry's) and the last tested version (the latest result's) apart, and the result's status, so an older tested version is never read as the registered one.
+8. **The registration form** has "Offline verification (no live gate)" and the ten capabilities to tick; an entry made from it says them as declared, and the first message tells a verifier to set `ADC_VERIFIER`, never to install a gate. A participant's capabilities read by this project from its documentation are a proposal for it to confirm, kept apart from its entry (`docs/bench/participants/proposals/`).
+
 ## What it does not show
 
 What a verifier said of these bundles, not that it verifies anything else. The bundles are the simulator's own, unsigned records (ADR 0061). The verifier runs in the participant's own workflow: a result is attested, not independently reproduced.

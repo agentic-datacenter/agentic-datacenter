@@ -4,7 +4,7 @@ id: vate
 name: VATE
 gate: vate
 version: 7cd43f0e05916d58622298825c78b7035ae4ed72
-connection: not_yet
+connection: offline_verification   # a verifier: no live gate (ADR 0062), completed by a maintainer
 relation: independent
 provides:
 - verification

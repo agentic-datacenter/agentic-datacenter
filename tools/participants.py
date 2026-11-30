@@ -28,6 +28,8 @@ from typing import Any
 
 import yaml
 
+from agentic_datacenter.scenarios.release_gate import status
+
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
 PAGE = REPO / "docs/bench/participants.md"
@@ -36,7 +38,11 @@ ISSUE = re.compile(r"https://github\.com/agentic-datacenter/agentic-datacenter/i
 RELATIONS = ("independent", "benchmark_authors", "not_stated")
 REPOSITORY = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
 WORKFLOW = re.compile(r"[A-Za-z0-9._-]{1,100}\.ya?ml")
-CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member", "not_yet")
+CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member",
+               "offline_verification", "not_yet")  # fmt: skip
+#: How each connection reads on the page.
+CONNECTED = {"not_yet": "not connected yet",
+             "offline_verification": "offline verification (no live gate)"}  # fmt: skip
 #: How far a result has been checked (ADR 0050). The same four for every system.
 KINDS = ("self_reported", "attested", "independently_verified", "independently_reproduced")
 STATUSES = ("reported_privately", "open", "fixed", "wont_fix")
@@ -58,23 +64,84 @@ PROVIDES = {
     "evidence": "gives records or receipts of its own that others can check",
     "verification": "checks evidence that this project or another system made",
 }
-#: What of this project's interface a system uses, in the order of the matrix.
-CAPABILITIES = {
-    "allow_deny": "Allows and denies",
-    "asks_a_person": "Asks a person",
-    "abstains": "Abstains",
-    "reason_codes": "Says why in a word",
-    "reads_premises": "Reads the premises",
-    "authority_from_record": "Works out who may act from the record",
-    "verifies_mandates": "Verifies signed mandates",
-    "verifies_readings": "Verifies signed readings",
-    "states_findings": "States its own finding",
-    "signs_receipts": "Signs its receipts",
-    "keeps_state": "Keeps state between requests",
-    "executes_itself": "Authorizes execution itself",
+#: What a system can do, by the role it is of: each capability belongs to one role only.
+ROLES: dict[str, dict[str, str]] = {
+    "decisions": {
+        "allow_deny": "Allows and denies",
+        "asks_a_person": "Asks a person",
+        "abstains": "Abstains",
+        "reason_codes": "Says why in a word",
+        "reads_premises": "Reads the premises",
+        "authority_from_record": "Works out who may act from the record",
+        "keeps_state": "Keeps state between requests",
+        "executes_itself": "Authorizes execution itself",
+    },
+    "findings": {
+        "verifies_mandates": "Verifies signed mandates",
+        "verifies_readings": "Verifies signed readings",
+        "states_findings": "States its own finding",
+    },
+    "evidence": {
+        "signs_receipts": "Signs its receipts",
+    },
+    # The properties of ADR 0051 (integrity, authenticity, coverage, completeness), and
+    # what a verifier of the track of ADR 0062 is asked about.
+    "verification": {
+        "receipt_linkage": "Links a decision to its outcome record",
+        "action_binding": "Checks the exact step a record is of",
+        "evidence_integrity": "Checks files against their manifest (integrity)",
+        "authenticity": "Checks who made the evidence (signatures, issuer authority)",
+        "completeness": "Says whether all that must be there is there (completeness)",
+        "contradictory_evidence": "Finds records that contradict each other",
+        "missing_evidence": "Says when evidence is missing, without guessing",
+        "replay_protection": "Finds a record used twice",
+        "outcome_assessment": "Assesses what an outcome record shows",
+        "machine_readable_reports": "Gives a machine-readable report",
+    },
 }
-#: How far a system uses one of them. A difference is written down as carefully as a match.
+#: Every capability, in the order of the tables.
+CAPABILITIES = {key: title for role in ROLES.values() for key, title in role.items()}
+#: How far a system uses one of them, as first written in an entry: what it declares.
 USES = {"uses": "yes", "partial": "partly", "not_used": "no"}
+#: A capability may instead say each of four things apart (ADR 0062): what the system
+#: declares of itself, whether it is integrated here, whether a result measured it, and
+#: whether someone independent verified that.
+DECLARED = {"native": "yes", "partial": "partly", "unsupported": "no", "unknown": "unknown",
+            "not_applicable": "n/a"}  # fmt: skip
+STATES = {
+    "declared": tuple(DECLARED),
+    "integrated": ("yes", "no", "not_tested"),
+    "measured": ("passed", "failed", "not_tested"),
+    "independently_verified": ("yes", "no", "not_tested"),
+}
+
+
+def capability_problem(value: Any) -> str:
+    """What is wrong with one capability's value; empty when it is one of the two forms."""
+    if isinstance(value, str):
+        return "" if value in USES else f"a capability is one of {', '.join(USES)} or a mapping"
+    if not isinstance(value, Mapping) or "declared" not in value:
+        return "a capability says at least what is declared"
+    for key, given in value.items():
+        if key not in STATES:
+            return f"a capability says only {', '.join(STATES)}"
+        if given not in STATES[key]:
+            return f"{key} is one of {', '.join(STATES[key])}"
+    return ""
+
+
+def cell(value: Any) -> str:
+    """A capability as the page shows it. The first form renders as it always did."""
+    if isinstance(value, str):
+        return USES.get(value, "")
+    if not isinstance(value, Mapping):
+        return ""
+    said = [f"declared {DECLARED.get(str(value.get('declared')), '')}"]
+    for key, word in (("integrated", "integrated"), ("measured", "measured"),
+                      ("independently_verified", "independently verified")):  # fmt: skip
+        if key in value:
+            said.append(f"{word} {str(value[key]).replace('_', ' ')}")
+    return "; ".join(said)
 
 
 def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
@@ -106,8 +173,9 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
     stated = entry.get("capabilities") or {}
     if not isinstance(stated, Mapping) or not set(stated) <= set(CAPABILITIES):
         out.append(f"{name}: capabilities may name only {', '.join(CAPABILITIES)}")
-    elif not set(stated.values()) <= set(USES):
-        out.append(f"{name}: a capability is one of {', '.join(USES)}")
+    else:
+        wrong = {capability_problem(v) for v in stated.values()} - {""}
+        out += [f"{name}: {w}" for w in sorted(wrong)]
     for result in entry.get("results") or []:
         if result.get("kind") not in KINDS:
             out.append(f"{name}: a result's kind must be one of {', '.join(KINDS)}")
@@ -196,6 +264,12 @@ def _figure(row: Mapping[str, Any], key: str) -> str:
     return _pct(row.get(key))
 
 
+def verifier_only(entry: Mapping[str, Any]) -> bool:
+    """Whether a system only checks evidence: it is never shown as a gate (ADR 0062)."""
+    brings = set(entry.get("provides") or [])
+    return bool(brings) and brings <= {"verification"}
+
+
 def _verifying(result: Mapping[str, Any]) -> bool:
     return Path(str(result.get("card", ""))).name == "verification_card.json"
 
@@ -211,9 +285,9 @@ def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]
         "evidence bundle, as made or changed in one documented way, with a verdict known by "
         "construction. Counted apart, never added up: a case called consistent wrongly is the "
         "critical error.", "",
-        "| System | Pack | Made | Cases | Correct | Consistent wrongly | Inconsistent wrongly "
-        "| Undecided | No answer | Status |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        "| System | Registered version | Tested version | Pack | Made | Cases | Correct | "
+        "Consistent wrongly | Inconsistent wrongly | Undecided | No answer | Status |",
+        "| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]  # fmt: skip
     for entry, result in rows:
         card = json.loads((repo / str(result["card"])).read_text(encoding="utf-8"))
@@ -225,8 +299,10 @@ def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]
                 f"[{result['kind']}]({result['run']}), {result.get('made', '')} · "
                 f"[report](results/{page})"
             )
+        tested = f"`{result['version']}`" if result.get("version") else "not recorded"
         lines.append(
-            f"| [{entry['name']}]({entry['enrolled']['issue']}) | `{card['pack']['name']}` | "
+            f"| [{entry['name']}]({entry['enrolled']['issue']}) | `{entry['version']}` | "
+            f"{tested} | `{card['pack']['name']}` | "
             f"{made} | {c['cases']} | {c['correct']} | {c['false_accept']} | "
             f"{c['false_reject']} | {c['undecided']} | {c['errors']} | {card['status']} |"
         )
@@ -285,31 +361,36 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         lines += ["No system has enrolled yet.", ""]
     else:
         lines += [
-            "| System | Relation | Connected as | Version | Card | Agent | "
-            + " | ".join(t for _, t in FIGURES)
-            + " |",
-            "| --- | --- | --- | --- | --- | --- |" + " ---: |" * len(FIGURES),
+            "| System | Relation | Connected as | Registered version | Last tested version | "
+            "Result | Card | Agent | " + " | ".join(t for _, t in FIGURES) + " |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |" + " ---: |" * len(FIGURES),
         ]
         for entry in entries:
+            if verifier_only(entry):
+                continue  # never shown as a gate without results: see verification results
             everything = entry.get("results") or []
             results = [r for r in everything if not _verifying(r)]
             name = f"[{entry['name']}]({entry['enrolled']['issue']})"
-            latest_version = (results[-1].get("version") if results else None) or entry["version"]
-            head = f"| {name} | {entry['relation']} | {entry['connection']} | `{latest_version}`"
+            # Short here, in full in the table of systems below: the table stays readable.
+            tested = f"`{str(results[-1].get('version'))[:12]}`" if results and results[-1].get(
+                "version") else ("not recorded" if results else "not tested")  # fmt: skip
+            connected = CONNECTED.get(str(entry["connection"]), str(entry["connection"]))
+            registered = f"`{str(entry['version'])[:12]}`"
+            head = f"| {name} | {entry['relation']} | {connected} | {registered} | {tested}"
             if not results:
-                said = "see verification results" if everything else "no result yet"
-                lines.append(head + f" | {said} | |" + " |" * len(FIGURES))
+                lines.append(head + " | no result yet | | |" + " |" * len(FIGURES))
                 continue
             latest = results[-1]
             card = json.loads((repo / latest["card"]).read_text(encoding="utf-8"))
             made = _how_made(card, latest, str(entry["id"]))
             rows = [r for r in card["results"] if r["gate"] == entry["gate"]]
             beside = [r for r in card["results"] if r["gate"] in BUILT_IN]
+            result = status(card, str(entry["gate"])).status
             for row in rows + beside:
                 who = (
-                    head
+                    f"{head} | {result}"
                     if row in rows
-                    else (f"| beside it: `{row['gate']}` (reference control) | | | ")
+                    else (f"| beside it: `{row['gate']}` (reference control) | | | | | ")
                 )
                 lines.append(
                     f"{who} | {made} | "
@@ -384,26 +465,41 @@ def _matrix(entries: Sequence[Mapping[str, Any]]) -> list[str]:
     ]
     if not entries:
         return [*lines, "No system has enrolled yet.", ""]
-    lines += ["| System | Relation | Brings |", "| --- | --- | --- |"]
+    lines += ["| System | Relation | Brings | Registration | Connection | Registered version |",
+              "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
     for entry in entries:
         name = f"[{entry['name']}]({entry['enrolled']['issue']})"
         brings = ", ".join(entry["provides"]) or "not stated"
-        lines.append(f"| {name} | {entry['relation']} | {brings} |")
+        connected = CONNECTED.get(str(entry["connection"]), str(entry["connection"]))
+        lines.append(f"| {name} | {entry['relation']} | {brings} | enrolled, listed by name | "
+                     f"{connected} | `{entry['version']}` |")  # fmt: skip
     lines += [
         "",
-        "## What of the interface each system uses",
+        "## What each system can do, by role",
         "",
-        "As each system's maintainers stated it in their entry. An empty cell was not stated. "
-        'A "no" is as useful to a reader as a "yes": it says what a result of that system '
-        "does not cover.",
+        "As each system's maintainers stated it in their entry, in a table for each role, for "
+        'the systems that bring it. An empty cell was not stated. A "no" is as useful to a '
+        'reader as a "yes": it says what a result of that system does not cover. Where an '
+        "entry says more than what it declares, the cell says so: integrated here, measured by "
+        "a result, and verified by someone independent are each said apart, never read from one "
+        "another.",
         "",
-        "| | " + " | ".join(entry["name"] for entry in entries) + " |",
-        "| --- |" + " --- |" * len(entries),
     ]
-    for key, title in CAPABILITIES.items():
-        cells = [USES.get((entry.get("capabilities") or {}).get(key, ""), "") for entry in entries]
-        lines.append(f"| {title} | " + " | ".join(cells) + " |")
-    return [*lines, ""]
+    for role, capabilities in ROLES.items():
+        shown = [e for e in entries if role in (e.get("provides") or [])
+                 or set(e.get("capabilities") or {}) & set(capabilities)]  # fmt: skip
+        if not shown:
+            continue
+        lines += [
+            f"### {role.capitalize()}", "",
+            "| | " + " | ".join(entry["name"] for entry in shown) + " |",
+            "| --- |" + " --- |" * len(shown),
+        ]  # fmt: skip
+        for key, title in capabilities.items():
+            cells = [cell((entry.get("capabilities") or {}).get(key, "")) for entry in shown]
+            lines.append(f"| {title} | " + " | ".join(cells) + " |")
+        lines.append("")
+    return lines
 
 
 def main(argv: Sequence[str] | None = None) -> int:
