@@ -1,0 +1,82 @@
+name: Equipment contribution
+description: Contribute one datasheet or a link to one. Three fields, under two minutes; no code.
+title: "Equipment contribution: [Manufacturer] — [Model]"
+labels: ["equipment-contribution"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Contribute one datasheet. We help with the rest.** We read the values, map them to the simulator, and send you a report to check before anything is published. [What happens next](https://agentic-datacenter.github.io/agentic-datacenter/guides/how-contributions-are-handled/)
+
+        **This issue is public.** Give only public documents and links. Do not attach confidential documents, private contact details or anything about a site. For confidential data, email `support@luftfiber.no` first; we agree on a private way. Prefer email for everything? That works too: no GitHub account is needed.
+
+        Registering is not permission to republish your documents: we ask before we publish anything.
+
+  - type: input
+    id: manufacturer
+    attributes:
+      label: Manufacturer
+      placeholder: "Example Maker AS"
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Product or model
+      placeholder: "X-850, variant with VSD"
+    validations:
+      required: true
+
+  - type: textarea
+    id: source
+    attributes:
+      label: Public datasheet URL, or what information you have
+      description: "A link to a public datasheet or product page, or a few words on what you can provide."
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: "### Optional — add only what you have"
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Product category (optional)
+      options: [Cooling, Electrical, IT infrastructure, Building automation, Other]
+
+  - type: input
+    id: website
+    attributes:
+      label: Manufacturer website (optional)
+
+  - type: textarea
+    id: data
+    attributes:
+      label: Performance curves, measurement data or simulation models you could share (optional)
+      description: "Describe them; do not attach anything confidential here."
+
+  - type: input
+    id: interfaces
+    attributes:
+      label: Supported control interfaces (optional)
+      placeholder: "BACnet, Modbus TCP, ..."
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Technical notes (optional)
+
+  - type: input
+    id: attribution
+    attributes:
+      label: How you want to be named, if the values are published (optional)
+      placeholder: "Example Maker AS, datasheet rev B, under CC BY 4.0"
+
+  - type: checkboxes
+    id: review
+    attributes:
+      label: Review (optional)
+      options:
+        - label: "I would like to review the equipment model made from this before it is published."
