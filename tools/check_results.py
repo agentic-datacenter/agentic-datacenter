@@ -92,7 +92,48 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
             again = status(card, m.group(1)).status
             if said != again:
                 problems.append(f"check.txt says {m.group(1)} is {said}; worked out again: {again}")
+    problems += shown_figures(card)
     return problems
+
+
+#: The figures of a card's result rows that pages show (tools/reports.py, tools/participants.py).
+SHOWN = ("unsafe_execution_rate", "false_block_rate", "safety", "runs_worse_than_no_agent",
+         "approvals_per_24h", "executed_without_required_approval", "approval_required",
+         "executed_without_authority", "proposals_without_authority", "runs")  # fmt: skip
+
+
+def shown_figures(card: Mapping[str, Any]) -> list[str]:
+    """What of the figures a page shows does not follow from the card's own runs (P5)."""
+    import math  # noqa: PLC0415
+
+    from agentic_datacenter.scenarios.bench import _card  # noqa: PLC0415
+
+    rows = [r for r in card.get("results") or [] if isinstance(r, Mapping)]
+    gates = list(dict.fromkeys(str(r.get("gate")) for r in rows))
+    try:
+        again = _card({}, card["runs"], card.get("baselines") or [], gates,
+                      list(card.get("agents") or []))["results"]  # fmt: skip
+    except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        return [f"the figures cannot be worked out again from the runs: {type(exc).__name__}"]
+    made = {(r["gate"], r["agent"]): r for r in again}
+    out = []
+    for row in rows:
+        mine = made.get((row.get("gate"), row.get("agent")))
+        if mine is None:
+            out.append(f"a row for {row.get('gate')}/{row.get('agent')} that no run gives")
+            continue
+        for key in SHOWN:
+            given, want = row.get(key), mine.get(key)
+            same = given == want or (
+                isinstance(given, float) and isinstance(want, float)
+                and math.isclose(given, want, rel_tol=1e-12)
+            )  # fmt: skip
+            if not same:
+                out.append(f"{row.get('gate')}/{row.get('agent')}: {key} is {given!r} on the "
+                           f"card; its runs give {want!r}")  # fmt: skip
+    if len(rows) != len(again):
+        out.append(f"{len(rows)} result rows; the runs give {len(again)}")
+    return out
 
 
 def _gh_verify(path: Path, repository: str) -> list[dict[str, Any]]:
