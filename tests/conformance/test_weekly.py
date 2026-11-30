@@ -288,6 +288,10 @@ def test_the_site_shows_every_week_drawn_so_far() -> None:
     assert committed.startswith("# The weeks drawn so far"), (
         "a page is there before the first build"
     )
+    # What is committed is a note that cannot go out of date: the weeks themselves are
+    # made at build from the record, and never committed (the first week is drawn).
+    assert "weekly-registry" in committed and "published page" in committed
+    assert "first week is drawn on" not in committed and "## This week" not in committed
 
 
 @pytest.mark.req("ADC-BEN-010")
