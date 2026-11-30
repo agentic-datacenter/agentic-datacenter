@@ -271,6 +271,9 @@ class Contribution:
     channel: str
     subject: dict[str, str]
     documents: list[Document] = field(default_factory=list)
+    #: Public links given in place of a file, such as a datasheet's URL. Recorded as
+    #: they were given; nothing is fetched or run when a contribution is received.
+    links: list[str] = field(default_factory=list)
     rights: dict[str, str] = field(default_factory=lambda: dict.fromkeys(PERMISSIONS, "unknown"))
     attribution: str = ""
     extracted: list[Extracted] = field(default_factory=list)
@@ -346,7 +349,8 @@ def move(c: Contribution, state: str, note: str, today: dt.date) -> None:
 
 
 def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str, bytes]],
-            channel: str, sender: str, base: Path, today: dt.date) -> Contribution:  # fmt: skip
+            channel: str, sender: str, base: Path, today: dt.date,
+            links: Sequence[str] = ()) -> Contribution:  # fmt: skip
     """Register a contribution: its id, its documents by hash, and who sent it, apart.
 
     A document already received for another contribution of the same subject is
@@ -356,13 +360,19 @@ def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str
     if not any(str(v).strip() for v in subject.values()):
         raise IntakeError("say at least what it is: a maker and a product, or a country")
     docs = [inspect_document(data, name) for name, data in documents]
+    bad = [link for link in links if not re.fullmatch(r"https://[^\s<>\"']{4,2000}", link)]
+    if bad:
+        raise IntakeError(f"a link is an https:// address, not {bad[0][:80]!r}")
     c = Contribution(next_id(kind, base, today), kind, "RECEIVED", today.isoformat(), channel,
-                     {k: str(v) for k, v in subject.items() if str(v).strip()}, docs)  # fmt: skip
+                     {k: str(v) for k, v in subject.items() if str(v).strip()}, docs,
+                     list(dict.fromkeys(links)))  # fmt: skip
     for other in sorted(base.glob(f"{KINDS[kind]}-*/record.yaml")):
         seen = yaml.safe_load(other.read_text("utf-8"))
         same = {d["sha256"] for d in seen.get("documents", [])} & {d.sha256 for d in docs}
         if same:
             c.notes.append(f"a document was already received in {seen['id']}: the same one")
+        if set(seen.get("links", [])) & set(c.links):
+            c.notes.append(f"a link was already received in {seen['id']}: the same one")
     folder = save(c, base)
     store = folder / "documents"
     store.mkdir(exist_ok=True)
@@ -827,7 +837,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     new.add_argument("--maker", default="")
     new.add_argument("--product", default="")
     new.add_argument("--where", default="", help="Country, region or operator, for grid.")
-    new.add_argument("--document", type=Path, action="append", default=[])
+    new.add_argument("--document", action="append", default=[],
+                     help="A file, or the https:// link of a public document.")  # fmt: skip
     new.add_argument("--channel", default="email", choices=["email", "github", "file"])
     new.add_argument("--from", dest="sender", default="")
     step = actions.add_parser("extract")
@@ -845,10 +856,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     today = dt.date.today()  # noqa: TID251 - a maintainer's tool dating a record
     try:
         if args.action == "new":
-            docs = [(p.name, p.read_bytes()) for p in args.document]
+            links = [d for d in args.document if d.startswith(("http://", "https://"))]
+            files = [Path(d) for d in args.document if d not in links]
+            missing = [str(p) for p in files if not p.is_file()]
+            if missing:
+                raise IntakeError(f"{missing[0][:80]!r} is neither a file nor an https:// link")
+            docs = [(p.name, p.read_bytes()) for p in files]
             subject = {"maker": args.maker, "product": args.product, "where": args.where}
-            c = receive(args.kind, subject, docs, args.channel, args.sender, base, today)
-            print(f"{c.id}: received; {len(c.documents)} document(s)")
+            c = receive(args.kind, subject, docs, args.channel, args.sender, base, today, links)
+            print(f"{c.id}: received; {len(c.documents)} document(s), {len(c.links)} link(s)")
             return 0
         c = load(args.id, base)
         if args.action == "extract":

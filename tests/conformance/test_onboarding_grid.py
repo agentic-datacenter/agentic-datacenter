@@ -68,10 +68,22 @@ def test_the_form_asks_two_things_and_never_for_anything_sensitive() -> None:
     assert "protection settings" in text and "connection agreements" in text
 
 
-def test_the_grid_track_is_not_pass_while_any_mandatory_item_is_not() -> None:
+def test_the_grid_track_is_not_pass_while_any_mandatory_item_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     found = readiness.assess()["grid"]
-    assert found["overall"] != "PASS"
+    states = {r["id"]: r["status"] for r in found["items"]}
+    assert states["email_operational"] == "PASS", "tested, and recorded for the grid track"
+    if states["site"] != "PASS" or states["ci"] != "PASS":
+        assert found["overall"] != "PASS"
+    real = readiness._read
+    without = {readiness.OPERATIONS: ""}
+    monkeypatch.setattr(
+        readiness, "_read", lambda path: without[path] if path in without else real(path)
+    )
+    found = readiness.assess()["grid"]
     assert {r["id"]: r["status"] for r in found["items"]}["email_operational"] == "BLOCKED"
+    assert found["overall"] != "PASS"
 
 
 @pytest.mark.parametrize(("given", "status"), [("in force", "in_force"),

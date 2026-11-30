@@ -1,14 +1,14 @@
 {
   "schema": "agentic_datacenter.onboarding-readiness/1",
   "equipment": {
-    "overall": "BLOCKED",
+    "overall": "NOT_TESTED",
     "items": [
       {
         "id": "site",
         "item": "Documentation website is accessible",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "the pages build in CI (mkdocs --strict); the live site is checked after merge"
+        "evidence": "the live site is checked after merge, and recorded"
       },
       {
         "id": "links",
@@ -35,8 +35,8 @@
         "id": "email_operational",
         "item": "Email intake is operational and tested",
         "mandatory": true,
-        "status": "BLOCKED",
-        "evidence": "no mailbox integration is configured: replies and ids are by hand with tools/intake.py; no automated message was tested"
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: email_intake, 2026-11-30"
       },
       {
         "id": "demonstrated",
@@ -84,22 +84,22 @@
         "id": "confidential",
         "item": "Confidential data handling is established",
         "mandatory": true,
-        "status": "BLOCKED",
-        "evidence": "the process is written down; no private transfer channel, retention procedure or NDA template is in place yet"
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: private_channel, 2026-11-30"
       },
       {
         "id": "security",
         "item": "Security tests pass",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "tests/conformance/test_onboarding_equipment.py runs them in CI; this report does not run tests"
+        "evidence": "tests/conformance/test_onboarding_equipment.py runs them in CI; known only from a recorded CI run"
       },
       {
         "id": "ci",
         "item": "CI is green",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "known only from the pull request's checks"
+        "evidence": "known only from a recorded CI run on the main branch"
       },
       {
         "id": "claims",
@@ -118,14 +118,14 @@
     ]
   },
   "grid": {
-    "overall": "BLOCKED",
+    "overall": "NOT_TESTED",
     "items": [
       {
         "id": "site",
         "item": "Landing page works",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "the page builds in CI (mkdocs --strict); the live site is checked after merge"
+        "evidence": "the live site is checked after merge, and recorded"
       },
       {
         "id": "links",
@@ -152,8 +152,8 @@
         "id": "email_operational",
         "item": "Email intake works",
         "mandatory": true,
-        "status": "BLOCKED",
-        "evidence": "no mailbox integration is configured; the same intake as equipment is run by hand"
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: email_intake, 2026-11-30"
       },
       {
         "id": "ingestion",
@@ -208,29 +208,29 @@
         "id": "confidential",
         "item": "Confidentiality controls are established",
         "mandatory": true,
-        "status": "BLOCKED",
-        "evidence": "the rules are written down; no private transfer channel, retention procedure or NDA template is in place yet"
+        "status": "PASS",
+        "evidence": "docs/reference/onboarding-operations.yaml: private_channel, 2026-11-30"
       },
       {
         "id": "negative",
         "item": "Negative controls pass",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "tests/conformance/test_onboarding_grid.py runs them in CI; this report does not run tests"
+        "evidence": "tests/conformance/test_onboarding_grid.py runs them in CI; known only from a recorded CI run"
       },
       {
         "id": "doc_links",
         "item": "Documentation links work",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "internal links are checked by the strict docs build in CI; external links are not checked"
+        "evidence": "the live site is checked after merge, and recorded"
       },
       {
         "id": "ci",
         "item": "CI is green",
         "mandatory": true,
         "status": "NOT_TESTED",
-        "evidence": "known only from the pull request's checks"
+        "evidence": "known only from a recorded CI run on the main branch"
       },
       {
         "id": "claims",

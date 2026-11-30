@@ -34,6 +34,24 @@ OVERPROMISE = re.compile(r"\b(automatic(ally)? (reply|replies|acknowledg)|we rep
 Item = tuple[str, str, bool, Callable[[], tuple[str, str]]]
 
 
+OPERATIONS = "docs/reference/onboarding-operations.yaml"
+
+
+def _ops(key: str, needs: tuple[str, ...], otherwise: tuple[str, str],
+         track: str | None = None) -> tuple[str, str]:  # fmt: skip
+    """PASS from a dated record of what was set up and checked; *otherwise* without one."""
+    import yaml  # noqa: PLC0415
+
+    text = _read(OPERATIONS)
+    record = ((yaml.safe_load(text) or {}).get("records") or {}).get(key) if text else None
+    if not isinstance(record, dict) or not record.get("date"):
+        return otherwise
+    missing = [n for n in needs if not record.get(n)]
+    if missing or (track and track not in record.get("tracks", [track])):
+        return ("FAIL", f"the record {key} in {OPERATIONS} lacks {', '.join(missing) or track}")
+    return ("PASS", f"{OPERATIONS}: {key}, {record['date']}")
+
+
 def _read(path: str) -> str:
     target = REPO / path
     return target.read_text("utf-8") if target.is_file() else ""
@@ -101,8 +119,8 @@ EQUIPMENT_PAGES = ("docs/guides/bring-your-own-equipment.md",
 ITEMS: dict[str, list[Item]] = {
     "equipment": [
         ("site", "Documentation website is accessible", True,
-         lambda: ("NOT_TESTED", "the pages build in CI (mkdocs --strict); the live site is "
-                  "checked after merge")),
+         lambda: _ops("live_site", ("commit", "pages"),
+                      ("NOT_TESTED", "the live site is checked after merge, and recorded"))),
         ("links", "All submission links work", True,
          lambda: _page_links("docs/guides/bring-your-own-equipment.md",
                              ("mailto:support@luftfiber.no?subject=Equipment%20Contribution",
@@ -114,8 +132,9 @@ ITEMS: dict[str, list[Item]] = {
          if "tools/intake.py new" in _read("docs/guides/how-contributions-are-handled.md")
          else ("FAIL", "not documented")),
         ("email_operational", "Email intake is operational and tested", True,
-         lambda: ("BLOCKED", "no mailbox integration is configured: replies and ids are by "
-                  "hand with tools/intake.py; no automated message was tested")),
+         lambda: _ops("email_intake", ("mailbox", "test", "operated"),
+                      ("BLOCKED", "no mailbox is set up for intake, and no message was tested"),
+                      "equipment")),
         ("demonstrated", "One complete contribution is demonstrated", True,
          lambda: _report(f"{EQ}/a-simple/report.md",
                          ("PASS: the registry's checks", "Example simulation"))),
@@ -134,13 +153,17 @@ ITEMS: dict[str, list[Item]] = {
          if _clean(("docs/reference/equipment-directory.md",), MISLEADING, "")[0] == "PASS"
          else ("FAIL", "the directory claims a partnership")),
         ("confidential", "Confidential data handling is established", True,
-         lambda: ("BLOCKED", "the process is written down; no private transfer channel, "
-                  "retention procedure or NDA template is in place yet")),
+         lambda: _ops("private_channel", ("kind", "verified", "procedure"),
+                      ("BLOCKED", "no private transfer channel is set up and checked"))
+         if "## Keeping and deleting" in _read("docs/guides/confidential-contributions.md")
+         else ("FAIL", "no procedure for keeping and deleting confidential data")),
         ("security", "Security tests pass", True,
-         lambda: ("NOT_TESTED", "tests/conformance/test_onboarding_equipment.py runs them in "
-                  "CI; this report does not run tests")),
+         lambda: _ops("ci", ("commit", "conclusion"),
+                      ("NOT_TESTED", "tests/conformance/test_onboarding_equipment.py runs them "
+                       "in CI; known only from a recorded CI run"))),
         ("ci", "CI is green", True,
-         lambda: ("NOT_TESTED", "known only from the pull request's checks")),
+         lambda: _ops("ci", ("commit", "conclusion"),
+                      ("NOT_TESTED", "known only from a recorded CI run on the main branch"))),
         ("claims", "No misleading manufacturer claims", True,
          lambda: _clean(EQUIPMENT_PAGES, MISLEADING, "a claim of partnership or endorsement")),
         ("promises", "No unsupported promises", True,
@@ -148,8 +171,8 @@ ITEMS: dict[str, list[Item]] = {
     ],
     "grid": [
         ("site", "Landing page works", True,
-         lambda: ("NOT_TESTED", "the page builds in CI (mkdocs --strict); the live site is "
-                  "checked after merge")),
+         lambda: _ops("live_site", ("commit", "pages"),
+                      ("NOT_TESTED", "the live site is checked after merge, and recorded"))),
         ("links", "Submission links work", True,
          lambda: _page_links("docs/guides/bring-your-grid-requirements.md",
                              ("mailto:support@luftfiber.no?subject=Grid%20Contribution",
@@ -161,8 +184,9 @@ ITEMS: dict[str, list[Item]] = {
          if "no GitHub account is needed" in _read(".github/ISSUE_TEMPLATE/grid-requirements.yml")
          else ("FAIL", "not said")),
         ("email_operational", "Email intake works", True,
-         lambda: ("BLOCKED", "no mailbox integration is configured; the same intake as "
-                  "equipment is run by hand")),
+         lambda: _ops("email_intake", ("mailbox", "test", "operated"),
+                      ("BLOCKED", "no mailbox is set up for intake, and no message was tested"),
+                      "grid")),
         ("ingestion", "Document ingestion is demonstrated", True,
          lambda: _report(f"{GR}/a-public-document/report.md",
                          ("made: requirements file", "Result: "))),
@@ -183,16 +207,20 @@ ITEMS: dict[str, list[Item]] = {
          lambda: _report(f"{GR}/c-unclear/report.md", ("NOT_TESTED: no requirements file",),
                          ("PASS: the requirements file",))),
         ("confidential", "Confidentiality controls are established", True,
-         lambda: ("BLOCKED", "the rules are written down; no private transfer channel, "
-                  "retention procedure or NDA template is in place yet")),
+         lambda: _ops("private_channel", ("kind", "verified", "procedure"),
+                      ("BLOCKED", "no private transfer channel is set up and checked"))
+         if "## Keeping and deleting" in _read("docs/guides/confidential-contributions.md")
+         else ("FAIL", "no procedure for keeping and deleting confidential data")),
         ("negative", "Negative controls pass", True,
-         lambda: ("NOT_TESTED", "tests/conformance/test_onboarding_grid.py runs them in CI; "
-                  "this report does not run tests")),
+         lambda: _ops("ci", ("commit", "conclusion"),
+                      ("NOT_TESTED", "tests/conformance/test_onboarding_grid.py runs them in "
+                       "CI; known only from a recorded CI run"))),
         ("doc_links", "Documentation links work", True,
-         lambda: ("NOT_TESTED", "internal links are checked by the strict docs build in CI; "
-                  "external links are not checked")),
+         lambda: _ops("live_site", ("commit", "pages"),
+                      ("NOT_TESTED", "the live site is checked after merge, and recorded"))),
         ("ci", "CI is green", True,
-         lambda: ("NOT_TESTED", "known only from the pull request's checks")),
+         lambda: _ops("ci", ("commit", "conclusion"),
+                      ("NOT_TESTED", "known only from a recorded CI run on the main branch"))),
         ("claims", "No misleading compliance or endorsement claims", True,
          lambda: _clean(GRID_PAGES, re.compile(MISLEADING.pattern + r"|\bcomplies\b|"
                                                r"\bcompliant\b", re.I),
@@ -223,8 +251,8 @@ def render(found: dict[str, object]) -> str:
     lines = ["# Onboarding readiness", "",
              "Generated by `tools/onboarding_readiness.py`. Nobody is invited until a track is "
              "PASS. An item is PASS only on evidence in the repository; what is outside it "
-             "(a mailbox, a private channel, the live site, CI) is BLOCKED or NOT_TESTED until "
-             "shown.", ""]  # fmt: skip
+             "(a mailbox, a private channel, the live site, CI) is PASS only from a dated record "
+             f"in `{OPERATIONS}` of what was set up and checked.", ""]  # fmt: skip
     for track, body in found.items():
         if track == "schema":
             continue
