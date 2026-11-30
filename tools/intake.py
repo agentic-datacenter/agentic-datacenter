@@ -114,7 +114,7 @@ def sniff(data: bytes, name: str = "") -> str:
     if data.startswith((b"\xd0\xcf\x11\xe0",)):
         return "ole"  # old Office files, which carry macros
     try:
-        text = data.decode("utf-8")
+        text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return "binary"
     suffix = Path(name).suffix.lower()
@@ -122,7 +122,10 @@ def sniff(data: bytes, name: str = "") -> str:
         return "yaml"
     if suffix == ".json" or text.lstrip().startswith(("{", "[")):
         return "json"
-    if suffix == ".csv" or ("," in text.splitlines()[0] if text.strip() else False):
+    first = text.splitlines()[0].lower() if text.strip() else ""
+    # A table names its columns; a sentence with a comma in it is text (an email body).
+    header = {c.strip() for c in first.split(",")}
+    if suffix == ".csv" or ("," in first and header & {"parameter", "name", "value"}):
         return "csv"
     if text.lstrip().lower().startswith(("http://", "https://")) and len(text.split()) == 1:
         return "url"
@@ -142,6 +145,15 @@ def _formula(cell: str) -> bool:
         and not re.fullmatch(r"[+-]\d+([.,]\d+)?([eE][+-]?\d+)?", cell)
         and (cell[1].isalpha() or cell[1] in "(")
     )
+
+
+def _yaml_aliases(data: bytes) -> bool:
+    """Whether YAML uses anchors or aliases, which can make a small file read as a huge one."""
+    try:
+        return any(isinstance(e, yaml.AliasEvent) or getattr(e, "anchor", None)
+                   for e in yaml.parse(data))  # fmt: skip
+    except yaml.YAMLError:
+        return False  # not read anyway: _rows refuses it
 
 
 def inspect_document(data: bytes, name: str) -> Document:
@@ -165,13 +177,16 @@ def inspect_document(data: bytes, name: str) -> Document:
     elif kind in ("pdf", "zip", "binary", "url"):
         flags.append(f"{kind}: accepted for a person to read, not parsed")
     if kind in ("csv", "json", "yaml", "text", "url"):
-        text = data.decode("utf-8", errors="replace")
+        text = data.decode("utf-8-sig", errors="replace")
         if ADDRESSED.search(text):
             flags.append("contains text addressed to an automated reader: ignored, for review")
         if kind == "csv":
             rows = list(csv.reader(io.StringIO(text)))
             if any(_formula(c) for row in rows for c in row):
-                flags.append("a cell is a formula: not evaluated; the cell is left out")
+                flags.append("a cell is a formula: not evaluated; its row is left out")
+        if kind == "yaml" and _yaml_aliases(data):
+            flags.append("uses YAML anchors or aliases: not read")
+            parsed = False
     return Document(name, digest, len(data), kind, parsed, flags)
 
 
@@ -331,10 +346,16 @@ def move(c: Contribution, state: str, note: str, today: dt.date) -> None:
         raise IntakeError(f"no state {state!r}")
     if c.state in FINAL:
         raise IntakeError(f"{c.id} has ended ({c.state})")
+    if c.state in HOLDS and state not in HOLDS:
+        held = held_step(c)
+        if state != held:
+            raise IntakeError(f"{c.id} is held at {held}: it returns to {held}, not {state}")
+    if state == "APPROVED" and c.state != "CONTRIBUTOR_REVIEW":
+        raise IntakeError("a contribution is approved only after the contributor's review")
+    if state in ("APPROVED", "PUBLISHED") and not publishable(c)[0]:
+        raise IntakeError(f"not {state.lower()}: {'; '.join(publishable(c)[1])}")
     if state == "PUBLISHED" and c.state != "APPROVED":
         raise IntakeError("only an approved contribution is published")
-    if state == "APPROVED" and not publishable(c)[0]:
-        raise IntakeError(f"not approved: {'; '.join(publishable(c)[1])}")
     if (
         state in LIFECYCLE
         and c.state in LIFECYCLE
@@ -345,6 +366,14 @@ def move(c: Contribution, state: str, note: str, today: dt.date) -> None:
     c.state = state
 
 
+def held_step(c: Contribution) -> str:
+    """The step of the lifecycle a contribution on hold was taken from."""
+    for _day, came_from, _to, _note in reversed(c.history):
+        if came_from in LIFECYCLE:
+            return str(came_from)
+    return "RECEIVED"
+
+
 def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str, bytes]],
             channel: str, sender: str, base: Path, today: dt.date) -> Contribution:  # fmt: skip
     """Register a contribution: its id, its documents by hash, and who sent it, apart.
@@ -352,6 +381,7 @@ def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str
     A document already received for another contribution of the same subject is
     noted, so a second email or form is one contribution, not two.
     """
+    base = staging(base)
     base.mkdir(parents=True, exist_ok=True)
     if not any(str(v).strip() for v in subject.values()):
         raise IntakeError("say at least what it is: a maker and a product, or a country")
@@ -384,27 +414,62 @@ EQUIPMENT_PARAMETERS = {
 }
 
 
+#: A cell that is not a plain value, such as a list or a table: its row is left out.
+NOT_SCALAR = "\x00not a plain value"
+
+
+def _cell(value: Any) -> str:
+    return NOT_SCALAR if isinstance(value, Mapping | list | tuple | set) else str(value)
+
+
 def _rows(doc_bytes: bytes, kind: str) -> list[dict[str, str]]:
+    """The rows of a table, every cell a string. Only plain values are kept as cells.
+
+    Raises:
+        IntakeError: If it is not a table that can be read safely.
+    """
     if kind == "csv":
-        text = doc_bytes.decode("utf-8")
+        text = doc_bytes.decode("utf-8-sig")
         return [{k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
                 for row in csv.DictReader(io.StringIO(text))]  # fmt: skip
-    data = json.loads(doc_bytes) if kind == "json" else yaml.safe_load(doc_bytes)
+    if kind == "yaml" and _yaml_aliases(doc_bytes):
+        raise IntakeError("YAML anchors and aliases are not read")
+    try:
+        data = json.loads(doc_bytes) if kind == "json" else yaml.safe_load(doc_bytes)
+    except (RecursionError, ValueError, yaml.YAMLError) as exc:
+        raise IntakeError(f"not a table that can be read: {type(exc).__name__}") from None
     rows = data.get("values", data) if isinstance(data, Mapping) else data
     if not isinstance(rows, list):
         raise IntakeError("a table of values is a list of rows")
-    return [{str(k).lower(): str(v) for k, v in r.items()} for r in rows if isinstance(r, Mapping)]
+    return [{str(k).lower(): _cell(v) for k, v in r.items()} for r in rows
+            if isinstance(r, Mapping)]  # fmt: skip
 
 
 def extract(c: Contribution, base: Path) -> list[str]:
-    """Read every table sent; return what a person must look at. Nothing is guessed."""
+    """Read every table sent; return what a person must look at. Nothing is guessed.
+
+    Values are read only with the permission to inspect the documents and to extract
+    values from them. Reading again replaces what was read of a document before.
+
+    Raises:
+        IntakeError: If either permission is not granted.
+    """
+    missing = [p for p in ("inspect", "extract_values") if c.rights.get(p) != "granted"]
+    if missing:
+        raise IntakeError(f"not read: permission to {' and '.join(missing)} is not granted")
     review: list[str] = []
     for doc in c.documents:
         if not doc.parsed:
             review.append(f"{doc.name}: {', '.join(doc.flags) or 'read by a person'}")
             continue
+        c.extracted = [e for e in c.extracted if e.source_sha256 != doc.sha256]
         data = (_path(base, c.id) / "documents" / doc.sha256).read_bytes()
-        for row in _rows(data, doc.kind):
+        try:
+            rows = _rows(data, doc.kind)
+        except IntakeError as exc:
+            review.append(f"{doc.name}: {exc}")
+            continue
+        for row in rows:
             name = row.get("parameter") or row.get("name") or ""
             raw = row.get("value", "")
             unit = row.get("unit", "")
@@ -415,8 +480,15 @@ def extract(c: Contribution, base: Path) -> list[str]:
                              "extracted", doc.sha256)  # fmt: skip
             if row.get("provided_by") == "maker":
                 item.kind_of_fact = "manufacturer_provided"
-            if not name or _formula(raw) or _formula(name):
-                item.review, item.note = "rejected", "a formula or a row without a name"
+            cells = list(row.values())
+            if any(_formula(v) for v in cells):
+                item.review, item.note = "rejected", "a cell is a formula: the row is left out"
+                item.rated_conditions, item.reference = {}, ""
+            elif NOT_SCALAR in cells:
+                item.review, item.note = "rejected", "a cell is not a plain value"
+                item.rated_conditions = {}
+            elif not name:
+                item.review, item.note = "rejected", "a row without a name"
             elif not ref:
                 item.review, item.note = "needs_review", "no page, table or section given"
             try:
@@ -425,7 +497,7 @@ def extract(c: Contribution, base: Path) -> list[str]:
                 item.review = "needs_review" if item.review != "rejected" else item.review
                 item.note = f"{item.note}; {exc}".strip("; ") if isinstance(exc, IntakeError) \
                     else f"{item.note}; not a number: {raw!r}".strip("; ")  # fmt: skip
-            if ADDRESSED.search(" ".join(row.values())):
+            if ADDRESSED.search(" ".join(row.values())) and item.review != "rejected":
                 item.review, item.note = "needs_review", "text addressed to an automated reader"
             c.extracted.append(item)
             if item.review != "extracted":
@@ -472,7 +544,10 @@ def map_equipment(c: Contribution, module: str) -> Mapped:
         return Mapped(module, {}, [], [e.parameter for e in c.extracted], [], [], None)
     params: dict[str, dict[str, Any]] = {}
     unsupported, waiting, warnings = [], [], []
+    used: dict[str, Extracted] = {}
     for e in c.extracted:
+        if e.review == "rejected":
+            continue  # never mapped, and nothing of it reaches an entry
         target = next((p for p, (_, names) in wanted.items()
                        if e.parameter.strip().lower() in names), None)  # fmt: skip
         if target is None:
@@ -486,6 +561,7 @@ def map_equipment(c: Contribution, module: str) -> Mapped:
             warnings.append(f"{target} = {e.normalized_value:g} is outside {low:g} to {high:g}")
         params[target] = {"value": round(e.normalized_value, 4), "unit": NORMAL_UNIT[target],
                           "source": f"{_source_id(c)} {e.reference}".strip()}  # fmt: skip
+        used[target] = e
     # Two documents, or two revisions, that disagree: neither is chosen by itself.
     for target in list(params):
         given = {round(e.normalized_value, 6) for e in c.extracted
@@ -499,7 +575,7 @@ def map_equipment(c: Contribution, module: str) -> Mapped:
     missing = sorted(set(wanted) - set(params) - {w.split(":")[0] for w in waiting})
     entry = None
     if not missing and not waiting:
-        entry = _entry(c, module, params)
+        entry = _entry(c, module, params, [used[t] for t in params])
     return Mapped(module, params, missing, unsupported, waiting, warnings, entry)
 
 
@@ -514,10 +590,11 @@ def _slug(text: str) -> str:
     return re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", text.lower())).strip("_")
 
 
-def _entry(c: Contribution, module: str, params: Mapping[str, Any]) -> dict[str, Any]:
+def _entry(c: Contribution, module: str, params: Mapping[str, Any],
+           used: Sequence[Extracted]) -> dict[str, Any]:  # fmt: skip
     maker, product = c.subject.get("maker", ""), c.subject.get("product", "")
-    rated = {}
-    for e in c.extracted:
+    rated: dict[str, Any] = {}
+    for e in used:  # the rated conditions of the rows used, and of no other
         rated.update(e.rated_conditions)
     return {
         "id": f"{_slug(maker).replace('_', '')}.{_slug(product)}",
@@ -674,6 +751,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     show = actions.add_parser("report")
     show.add_argument("id")
     show.add_argument("--module", default="cooling.chw_plant")
+    step_to = actions.add_parser("move", help="Move a contribution to a state of its lifecycle.")
+    step_to.add_argument("id")
+    step_to.add_argument("state", choices=STATES)
+    step_to.add_argument("--note", default="")
+    for name in ("approve", "publish"):
+        one = actions.add_parser(name, help=f"Move a contribution to {name.upper()}D.")
+        one.add_argument("id")
+        one.add_argument("--note", default="")
     args = parser.parse_args(argv)
     base = staging(args.dir)
     today = dt.date.today()  # noqa: TID251 - a maintainer's tool dating a record
@@ -688,9 +773,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.action == "extract":
             if c.state == "RECEIVED":
                 move(c, "RIGHTS_REVIEW", "extraction asked for", today)
-            for note in extract(c, base):
+            notes = extract(c, base)  # refused without the permissions
+            if c.state == "RIGHTS_REVIEW":
+                move(c, "DATA_EXTRACTION", "permitted; values read", today)
+            for note in notes:
                 print(f"  review: {note}")
             save(c, base)
+        elif args.action in ("move", "approve", "publish"):
+            target = {"approve": "APPROVED", "publish": "PUBLISHED"}.get(args.action)
+            move(c, target or args.state, args.note, today)
+            save(c, base)
+            print(f"{c.id}: {c.state}")
         elif args.action == "rights":
             for name in PERMISSIONS:
                 given = getattr(args, name)
@@ -702,7 +795,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{c.id}: {'may be published' if publishable(c)[0] else 'may not be published'}")
         elif args.action == "report":
             mapped = map_equipment(c, args.module) if c.kind == "equipment" else None
-            print(report(c, mapped))
+            found = None
+            if mapped is not None and mapped.entry is not None:
+                found = validate_equipment(mapped.entry, source_record(c))
+            print(report(c, mapped, found))
     except IntakeError as exc:
         print(f"intake: {exc}", file=sys.stderr)
         return 1

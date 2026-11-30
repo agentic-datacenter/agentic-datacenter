@@ -63,7 +63,11 @@ def _page_links(path: str, needles: tuple[str, ...]) -> tuple[str, str]:
     return "PASS", f"{path} has the email link, the form link and the advanced path"
 
 
-def _report(path: str, must: tuple[str, ...], must_not: tuple[str, ...] = ()) -> tuple[str, str]:
+FIXTURES = "examples/onboarding/run_fixtures.py --check"
+
+
+def _report(path: str, must: tuple[str, ...], must_not: tuple[str, ...] = (),
+            by: str = FIXTURES) -> tuple[str, str]:  # fmt: skip
     text = _read(path)
     if not text:
         return "FAIL", f"{path} is missing"
@@ -71,29 +75,44 @@ def _report(path: str, must: tuple[str, ...], must_not: tuple[str, ...] = ()) ->
     present = [m for m in must_not if m in text]
     if absent or present:
         return "FAIL", f"{path}: lacks {absent}, has {present}"
-    return "PASS", f"{path}, checked by run_fixtures.py --check in the tests"
+    return "PASS", f"{path}, kept current by {by} in the tests"
 
 
 NEGATION = re.compile(r"\b(no|not|none|never|nothing|without|cannot|isn't|is not)\b", re.I)
 
 
+def _denied(sentence: str, start: int) -> bool:
+    """Whether a word at *start* is denied in its own clause ("no maker is a partner")."""
+    clause = re.split(r"[,;:\u2014\u2013(]|\bbut\b", sentence[:start])[-1]
+    return bool(NEGATION.search(" ".join(clause.split()[-6:])))
+
+
 def _clean(paths: tuple[str, ...], pattern: re.Pattern[str], what: str) -> tuple[str, str]:
-    """No sentence asserts *pattern*; one that denies it ("Is this a partnership? No.") may."""
+    """No sentence asserts *pattern*.
+
+    A word is denied only in its own clause, before it ("no maker is named a partner"), or
+    by a question answered with a no ("Is this a partnership? No."). A denial elsewhere in
+    the sentence ("our partner, not a reseller") does not count.
+    """
     for path in paths:
         text = _read(path)
-        sentences = re.split(r"(?<=[.!])\s+|\n", text)
+        sentences = re.split(r"(?<=[.!?])\s+|(?<=[.!?]\*\*)\s+|\n", text)
         for i, sentence in enumerate(sentences):
-            found = pattern.search(sentence)
-            following = sentences[i + 1] if i + 1 < len(sentences) else ""
-            if found and not NEGATION.search(sentence) and not NEGATION.match(following.strip()):
-                return "FAIL", f"{path} says {found.group(0)!r}: {what}"
+            following = sentences[i + 1].strip(" *_") if i + 1 < len(sentences) else ""
+            answered = sentence.rstrip(" *_").endswith("?") and NEGATION.match(following)
+            for found in pattern.finditer(sentence):
+                if not answered and not _denied(sentence, found.start()):
+                    return "FAIL", f"{path} says {found.group(0)!r}: {what}"
     return "PASS", f"no sentence asserts it, in {len(paths)} pages"
 
 
 EQ = "examples/onboarding/equipment"
 EQUIPMENT_PAGES = ("docs/guides/bring-your-own-equipment.md",
                    "docs/guides/how-contributions-are-handled.md",
-                   "docs/reference/equipment-directory.md")  # fmt: skip
+                   "docs/reference/equipment-directory.md",
+                   "docs/reference/contribution-emails.md",
+                   ".github/ISSUE_TEMPLATE/equipment-registration.yml",
+                   "outreach/README.md", "outreach/equipment.md", "README.md")  # fmt: skip
 
 ITEMS: dict[str, list[Item]] = {
     "equipment": [
@@ -120,14 +139,15 @@ ITEMS: dict[str, list[Item]] = {
          lambda: _report(f"{EQ}/c-incomplete/report.md", ("approval refused, as it must be",))),
         ("validation", "Equipment validation works", True,
          lambda: _report(f"{EQ}/b-curve/report.md", ("PASS: the registry's checks",
-                                                     "within the tolerance of 1 %"))),
+                                                     "against a tolerance of 1 %: PASS"))),
         ("facility", "Facility integration works", True,
          lambda: _report(f"{EQ}/a-simple/report.md", ("facility energy",))),
         ("report", "Contributor feedback report works", True,
          lambda: _report(f"{EQ}/c-incomplete/report.md", ("NOT_TESTED: no entry could be made",),
                          ("PASS: the registry's checks",))),
         ("attribution", "Manufacturer attribution is correct", True,
-         lambda: _report("docs/reference/equipment-directory.md", ("named as a data source",))
+         lambda: _report("docs/reference/equipment-directory.md", ("named as a data source",),
+                         by="tools/onboarding_pages.py --check")
          if _clean(("docs/reference/equipment-directory.md",), MISLEADING, "")[0] == "PASS"
          else ("FAIL", "the directory claims a partnership")),
         ("confidential", "Confidential data handling is established", True,

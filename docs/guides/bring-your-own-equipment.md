@@ -51,7 +51,7 @@ Give the rated conditions with each value (for a chiller: leaving chilled water 
 
 - **Public entries are under CC BY 4.0**, with the attribution you name: anyone may use the values, commercially too, and must name you. You keep your datasheet: we do not redistribute the document unless you allow it, and we use your trademarks or logo only with your permission.
 - **A public datasheet is not assumed free to republish.** We ask.
-- **Confidential data** (measurements, unpublished curves) never goes through GitHub. Write to `support@luftfiber.no` **before** attaching anything; we agree on the transfer, what is kept, for how long, and what may be published. An NDA is available. Private calibration data stays private: only the outputs you allow are published.
+- **Confidential data** (measurements, unpublished curves) never goes through GitHub. Write to `support@luftfiber.no` **before** attaching anything; we agree on the transfer, what is kept, for how long, and what may be published. Where you want a non-disclosure agreement, it is agreed for your case and signed by Luftfiber AS; there is no standard template yet. Private calibration data stays private: only the outputs you allow are published.
 
 ## What simulation can and cannot establish
 
