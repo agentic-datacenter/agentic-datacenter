@@ -12,13 +12,13 @@ copied recording, with the preview after the summary and links to the
 copies beside it. ``--check`` writes nothing and says whether the committed
 reports are what the generator makes from the committed recording.
 
-The picture, ``docs/media/result-report.png``, is a screenshot of
-``docs/demo/result-report.html`` in light mode, taken with a headless browser
+The picture, ``docs/media/development-run.png``, is a screenshot of
+``docs/demo/development-run.html`` in light mode, taken with a headless browser
 after the example is made, for instance:
 
     chromium --headless --hide-scrollbars --window-size=1012,1830 \
         --blink-settings=preferredColorScheme=1 \
-        --screenshot=docs/media/result-report.png docs/demo/result-report.html
+        --screenshot=docs/media/development-run.png docs/demo/development-run.html
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ COPIES = {
     "demo.json": "demo.json",
     "three-scenarios.html": "index.html",
 }
-SCREENSHOT = "../media/result-report.png"
+SCREENSHOT = "../media/development-run.png"
 
 
 def reports(recording: Path) -> dict[str, str]:
@@ -44,11 +44,11 @@ def reports(recording: Path) -> dict[str, str]:
     demo = json.loads(recording.read_text(encoding="utf-8"))
     comparison = recording.parent / "comparison" / "recording.zip"
     rendered = {
-        "result-report.html": render_executive(demo),
-        "result-report.md": render_executive_markdown(
+        "development-run.html": render_executive(demo),
+        "development-run.md": render_executive_markdown(
             demo,
             screenshot=SCREENSHOT,
-            page="result-report.html",
+            page="development-run.html",
             technical="three-scenarios.html",
             comparison="comparison/result-report.md" if comparison.is_file() else "",
         ),
