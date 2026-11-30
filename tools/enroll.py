@@ -219,7 +219,9 @@ def sync(
             dry_run,
         )  # fmt: skip
         done.append(f"enroll {made['id']}: {pull}")
-        if pull and not dry_run and not _told(int(issue["number"])):
+        # Told only of a pull request that exists, never of a link to open one by hand.
+        opened = bool(pull) and "/compare/" not in str(pull)
+        if opened and not dry_run and not _told(int(issue["number"])):
             _tell(int(issue["number"]), made, pull)
     return done
 

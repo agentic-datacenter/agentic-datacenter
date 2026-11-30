@@ -179,3 +179,12 @@ def test_a_refused_pull_request_gives_its_link_and_fails_the_job(
     assert link.endswith("/compare/main...enroll/acme?expand=1")
     assert api.refused and "refused the pull request (403)" in api.refused[0]
     assert not any(url.endswith("/dispatches") for _, url in calls), "no checks without a PR"
+
+
+def test_a_registration_is_not_told_of_a_pull_request_that_was_refused(
+    repo: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = "https://github.com/x/compare/main...enroll/acme-gate?expand=1"
+    monkeypatch.setattr(enroll.github_api, "propose", lambda *a, **k: link)
+    assert enroll.sync([_issue()], repo["root"]) == [f"enroll acme-gate: {link}"]
+    assert repo["told"] == [], "no message about a pull request that does not exist"
