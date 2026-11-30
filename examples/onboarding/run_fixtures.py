@@ -101,12 +101,14 @@ def fixture_b(base: Path) -> str:
     intake.move(c, "MODEL_MAPPING", "values read", TODAY)
     mapped = intake.map_equipment(c, MODULE)
     rated = mapped.params["cop"]["value"]
-    full = next(e for e in c.extracted if e.parameter == "COP")
-    curve = [e for e in c.extracted if e.parameter.startswith("COP at")]
+    # The rated point (its own row) against the curve's own 100 % row: two values the
+    # sheet gives separately, so a difference between them is a real one.
+    full = next(e for e in c.extracted if e.parameter == "COP at 100 %")
+    curve = [e for e in c.extracted if e.parameter.startswith("COP at") and e is not full]
     residual = abs(full.normalized_value - rated) / rated  # type: ignore[operator]
     lines = ["", "## Reference check of the curve", "",
-             f"- Rated point: COP {rated:g}; the curve's 100 % row {full.normalized_value:g}: "
-             f"{residual:.2%} apart, within the tolerance of 1 %: "
+             f"- Rated point: COP {rated:g}; the curve's own 100 % row: "
+             f"{full.normalized_value:g}; {residual:.2%} apart, against a tolerance of 1 %: "
              f"{'PASS' if residual <= 0.01 else 'FAIL'}.",
              f"- {len(curve)} part-load points are kept as given. `cooling.chw_plant` uses the "
              "rated point only, so they are not used and nothing is fitted to them: NOT_TESTED "
@@ -127,7 +129,9 @@ def fixture_c(base: Path) -> str:
     c = _receive(HERE / "equipment/c-incomplete", base,
                  {"maker": "Fictional Cooling Co.", "product": "FC-1200"})  # fmt: skip
     intake.move(c, "RIGHTS_REVIEW", "sent by email", TODAY)
-    intake.move(c, "DATA_EXTRACTION", "rights not yet given; values read for review only", TODAY)
+    # Read for review, with permission to read; nothing is permitted to be published.
+    c.rights.update(inspect="granted", extract_values="granted")
+    intake.move(c, "DATA_EXTRACTION", "permitted to read; publication not permitted", TODAY)
     intake.extract(c, base)
     mapped = intake.map_equipment(c, MODULE)
     assert mapped.entry is None, "nothing is made from an incomplete contribution"

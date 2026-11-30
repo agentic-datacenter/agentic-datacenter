@@ -32,7 +32,7 @@ PREPARED — NOT SENT. Send only once the equipment track of the readiness repor
 
 ## For engineering teams
 
-> We model cooling and power at F1 fidelity: generic, uncalibrated modules that read rated values (for a chiller: capacity and COP at stated water temperatures). [What the simulator can use](https://agentic-datacenter.github.io/agentic-datacenter/reference/equipment-capabilities/) is generated from the code. Part-load curves, start and restart times and failure modes are welcome; we say which the model uses and never fit a curve to one point. An entry is `factual` from a datasheet, `calibrated` from measurements, `vendor_verified` with your signed statement of the values checked. Engineers can also submit an entry directly and check it with one command.
+> We model cooling and power at F1 fidelity: generic, uncalibrated modules that read rated values (for a chiller: capacity and COP at stated water temperatures). [What the simulator can use](https://agentic-datacenter.github.io/agentic-datacenter/reference/equipment-capabilities/) lists what each module reads, taken from the modules themselves. Part-load curves, start and restart times and failure modes are welcome; we say which the model uses and never fit a curve to one point. An entry is `factual` from a datasheet, `calibrated` from measurements, `vendor_verified` with your signed statement of the values checked. Engineers can also submit an entry directly and check it with one command.
 
 ## For industry organizations (for example the Open Compute Project)
 

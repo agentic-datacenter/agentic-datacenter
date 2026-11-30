@@ -43,42 +43,42 @@
         "item": "One complete contribution is demonstrated",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/equipment/a-simple/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/equipment/a-simple/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "rights",
         "item": "Rights review prevents unauthorized publication",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/equipment/c-incomplete/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/equipment/c-incomplete/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "validation",
         "item": "Equipment validation works",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/equipment/b-curve/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/equipment/b-curve/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "facility",
         "item": "Facility integration works",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/equipment/a-simple/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/equipment/a-simple/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "report",
         "item": "Contributor feedback report works",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/equipment/c-incomplete/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/equipment/c-incomplete/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "attribution",
         "item": "Manufacturer attribution is correct",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "docs/reference/equipment-directory.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "docs/reference/equipment-directory.md, kept current by tools/onboarding_pages.py --check in the tests"
       },
       {
         "id": "confidential",
@@ -106,14 +106,14 @@
         "item": "No misleading manufacturer claims",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "no sentence asserts it, in 3 pages"
+        "evidence": "no sentence asserts it, in 8 pages"
       },
       {
         "id": "promises",
         "item": "No unsupported promises",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "no sentence asserts it, in 3 pages"
+        "evidence": "no sentence asserts it, in 8 pages"
       }
     ]
   },
@@ -160,49 +160,49 @@
         "item": "Document ingestion is demonstrated",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/a-public-document/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/a-public-document/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "provenance",
         "item": "Source provenance is preserved",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "status",
         "item": "Regulatory status is correctly classified",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "versions",
         "item": "Requirements are versioned",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/b-revised/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/b-revised/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "validation",
         "item": "Validation works",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/b-revised/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/b-revised/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "simulation",
         "item": "Simulation integration works",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/b-revised/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/b-revised/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "report",
         "item": "Contributor feedback works",
         "mandatory": true,
         "status": "PASS",
-        "evidence": "examples/onboarding/grid/c-unclear/report.md, checked by run_fixtures.py --check in the tests"
+        "evidence": "examples/onboarding/grid/c-unclear/report.md, kept current by examples/onboarding/run_fixtures.py --check in the tests"
       },
       {
         "id": "confidential",

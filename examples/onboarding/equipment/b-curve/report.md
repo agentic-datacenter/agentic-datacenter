@@ -6,14 +6,15 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 ## Documents
 
-- performance.csv (csv, SHA-256 `92e8e68f8080d658…`)
+- performance.csv (csv, SHA-256 `de47289e9a1e2cca…`)
 
 ## Values read
 
 | Parameter | As given | Normalized | Reference | Status |
 | --- | --- | --- | --- | --- |
 | cooling capacity | 300 TR | 1055.06 kW | curve sheet 1 | extracted |
-| COP | 5.80 - | 5.8 - | curve sheet 1 row 100% | extracted |
+| COP | 5.80 - | 5.8 - | curve sheet 1 rated point | extracted |
+| COP at 100 % | 5.76 - | 5.76 - | curve sheet 1 row 100% | extracted |
 | COP at 75 % | 6.35 - | 6.35 - | curve sheet 1 row 75% | extracted |
 | COP at 50 % | 6.70 - | 6.7 - | curve sheet 1 row 50% | extracted |
 | COP at 25 % | 5.90 - | 5.9 - | curve sheet 1 row 25% | extracted |
@@ -22,6 +23,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 - accepted: `chiller_kw` = 1055.0559 kW
 - accepted: `cop` = 5.8 -
+- not used by the simulator: COP at 100 %
 - not used by the simulator: COP at 75 %
 - not used by the simulator: COP at 50 %
 - not used by the simulator: COP at 25 %
@@ -32,7 +34,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 
 ## Reference check of the curve
 
-- Rated point: COP 5.8; the curve's 100 % row 5.8: 0.00% apart, within the tolerance of 1 %: PASS.
+- Rated point: COP 5.8; the curve's own 100 % row: 5.76; 0.69% apart, against a tolerance of 1 %: PASS.
 - 3 part-load points are kept as given. `cooling.chw_plant` uses the rated point only, so they are not used and nothing is fitted to them: NOT_TESTED against the model.
 - Units normalized: capacity 300 TR to 1055.06 kW; rated temperatures 44 F and 85 F to 6.667 and 29.444 degC.
 
