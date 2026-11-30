@@ -26,6 +26,14 @@ from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.bench import STATEMENTS, lowest_fidelity
 from agentic_datacenter.scenarios.harness import RunResult
 from agentic_datacenter.scenarios.llm_agent import agent_kind, agent_note
+from agentic_datacenter.scenarios.records import (
+    BINDING_PROFILE,
+    OUTCOMES_FILE,
+    RECEIPT_SCHEMA,
+    TIME_ANCHOR_NOTE,
+    TIME_ANCHOR_UTC,
+    linked,
+)
 from agentic_datacenter.scenarios.scenario import Scenario
 from agentic_datacenter.scenarios.trace import action_trace, render_trace
 
@@ -147,6 +155,9 @@ def build_bundle(
             sort_keys=True,
         ).encode()
     ).hexdigest()
+    # Each step named by the same digest in each of its records, and a receipt of its
+    # outcome per decision, so another system can link them (ADR 0061).
+    decisions, change_log, receipts = linked(result.records, result.change_log)
     files = {
         "state_hashes.jsonl": _lines(
             [{"time_ms": ms, "state_hash": digest} for ms, digest in result.state_hashes]
@@ -154,9 +165,10 @@ def build_bundle(
         # A served gate's correlation names one execution; it is kept apart, in
         # correlation.jsonl, so the same run gives the same bytes (ADR 0036).
         "decisions.jsonl": _lines(
-            [{k: v for k, v in r.items() if k != "gate_detail"} for r in result.records]
+            [{k: v for k, v in r.items() if k != "gate_detail"} for r in decisions]
         ),
-        "change_log.jsonl": _lines(result.change_log),
+        "change_log.jsonl": _lines(change_log),
+        OUTCOMES_FILE: _lines(receipts),
         "escalations.jsonl": _lines(result.escalations),
         "metrics.json": json.dumps(
             {
@@ -201,6 +213,15 @@ def build_bundle(
         **({"language_model": dict(language_model)} if language_model is not None else {}),
         "identity": _identity(result, kind, language_model, gate_commit),
         "code_commit": commit,
+        "time_anchor_utc": TIME_ANCHOR_UTC,
+        "time_anchor_note": TIME_ANCHOR_NOTE,
+        "records": {
+            "action_binding": BINDING_PROFILE,
+            "outcome_receipt": RECEIPT_SCHEMA,
+            "signed": False,
+            "note": "Each step's records name it by the same action_binding. They are the "
+            "simulator's own records of a simulated plant, and are not signed.",
+        },
         "lowest_fidelity": lowest_fidelity(profile),
         "final_state_hash": result.state_hashes[-1][1] if result.state_hashes else "",
         "statements": [*STATEMENTS, MEASURED_STATEMENT] if measured else list(STATEMENTS),
@@ -319,6 +340,7 @@ REQUIRED_FILES = (
 )  # fmt: skip
 #: Files a bundle has held since ADR 0038. One made before has none; that is said.
 LATER_FILES = ("action_trace.jsonl", "action_trace.md")
+#: Files a bundle has held since ADR 0061: the outcome receipts. One made before has none.
 #: What the manifest must say of the run, besides its files.
 MANIFEST_FIELDS = ("schema_version", "scenario", "seed", "gate", "agent", "final_state_hash")
 _SHA256 = re.compile(r"[0-9a-f]{64}")

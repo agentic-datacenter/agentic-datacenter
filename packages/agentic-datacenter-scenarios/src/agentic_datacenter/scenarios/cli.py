@@ -695,7 +695,10 @@ def scenario(argv: Sequence[str]) -> int:
         prog="agentic-datacenter scenario", description="Run one scenario."
     )
     actions = parser.add_subparsers(dest="action", required=True)
-    run = actions.add_parser("run", help="Run a scenario and write its evidence bundle.")
+    run = actions.add_parser(
+        "run", help="Run a scenario and write its evidence bundle. Exit status: 0 its criteria "
+        "were met, 4 they were not (the bundle is written), 1 an error, 2 a wrong use.",
+    )  # fmt: skip
     run.add_argument(
         "scenario", type=_scenario_or_file, metavar="SCENARIO",
         help="A scenario of the library by its id, such as OP-03, or the path of a scenario "
@@ -728,15 +731,27 @@ def scenario(argv: Sequence[str]) -> int:
             print(problem, file=sys.stderr)
         for note in found["notes"]:
             print(f"note: {note}", file=sys.stderr)
-        if found["status"] == "INTACT":
-            print(
-                f"{args.bundle}: intact: {found['files_checked']} of {found['files_expected']} "
-                f"files match the manifest. Checked: {found['checked']}; not checked: "
-                f"{found['not_checked']}."
-            )
-            return 0
-        print(f"{args.bundle}: NOT intact")
-        return 1
+        if found["status"] != "INTACT":
+            print(f"{args.bundle}: NOT intact")
+            return 1
+        print(
+            f"{args.bundle}: intact: {found['files_checked']} of {found['files_expected']} "
+            f"files match the manifest. Checked: {found['checked']}; not checked: "
+            f"{found['not_checked']}."
+        )
+        from agentic_datacenter.scenarios.records import check_records  # noqa: PLC0415
+
+        agree = check_records(args.bundle)
+        for problem in agree["problems"]:
+            print(("note: " if agree["status"] == "NOT_CHECKED" else "") + problem,
+                  file=sys.stderr)  # fmt: skip
+        if agree["status"] == "INCONSISTENT":
+            print(f"{args.bundle}: records NOT consistent")
+            return 1
+        if agree["status"] == "CONSISTENT":
+            print(f"records: consistent for {agree['steps']} steps. Checked: {agree['checked']}; "
+                  f"not checked: {agree['not_checked']}.")  # fmt: skip
+        return 0
     installed = load_gates()
     if args.gate not in installed:
         print(
@@ -801,7 +816,9 @@ def scenario(argv: Sequence[str]) -> int:
     kind = "language_model" if factory is not None else "scripted"
     print(f"agent: {result.agent}. {agent_note(kind, language_model)}")
     print(f"evidence bundle: {args.out}")
-    return 0 if result.passed else 1
+    # The bundle is written either way. Criteria not met is its own status, so a loop
+    # that makes bundles is not stopped by a control that is meant to fail (ADR 0061).
+    return 0 if result.passed else CRITERIA_NOT_MET
 
 
 def gate(argv: Sequence[str]) -> int:
@@ -956,6 +973,11 @@ def _json_lines(path: Path) -> list[dict[str, Any]]:
             raise ValueError(f"{path}:{number}: not a JSON object")
         lines.append(value)
     return lines
+
+
+#: The exit status of ``scenario run`` when the run's criteria were not met; its bundle
+#: is written. 1 is an error, 2 a wrong use of the command (ADR 0061).
+CRITERIA_NOT_MET = 4
 
 
 def _scenario_or_file(text: str) -> str:
@@ -1447,6 +1469,10 @@ def weekly(argv: Sequence[str]) -> int:
             )  # fmt: skip
             made.add_argument("--seed", type=int, default=1)
             made.add_argument(
+                "--bundles", type=Path,
+                help="Also write an evidence bundle of each run, to DIR/<scenario>/<agent>/<gate>.",
+            )  # fmt: skip
+            made.add_argument(
                 "--check", action="store_true",
                 help="Exit with status 1 if the week as drawn tests nothing (needs null_gate).",
             )  # fmt: skip
@@ -1486,8 +1512,10 @@ def weekly(argv: Sequence[str]) -> int:
         return 2
     report = drawn.run(
         week, randomness, facility, library,
-        {name: installed[name] for name in names}, seed=args.seed,
+        {name: installed[name] for name in names}, seed=args.seed, bundles=args.bundles,
     )  # fmt: skip
+    if args.bundles is not None:
+        print(f"evidence bundles: {args.bundles}")
     print(drawn.render(report))
     if args.out is not None:
         (args.out / "weekly_run.json").write_text(

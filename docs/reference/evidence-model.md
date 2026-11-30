@@ -14,7 +14,7 @@ Every run of Agentic-Datacenter leaves the same chain of records, from the scena
 | 6 | Gate decision | The verdict, the reasons, and how many people the gate asked for | `decisions.jsonl`: `gate`, `profile`, `verdict`, `reasons`, `reason_codes`, `required_approvers`, `decision_ref` |
 | 7 | Approval | Who approved or refused, and any approval refused because the person had lost standing | `decisions.jsonl`: `approvers`, `approval_refusals`; `escalations.jsonl` |
 | 8 | Action | What was written to the plant, by whom, under which decision, and whether the command service accepted it | `change_log.jsonl`: `tag`, `old`, `new`, `actor`, `decision_ref`, `accepted`, `code` |
-| 9 | Outcome | What became of the decision: executed, refused by a person, not executed, rolled back | `decisions.jsonl`: `outcome`, `outcome_detail` |
+| 9 | Outcome | What became of the decision: executed, refused by a person, not executed, rolled back | `decisions.jsonl`: `outcome`, `outcome_detail`; `outcomes.jsonl`, one receipt per decision (ADR 0061) |
 | 10 | Consequence | What the run did to the facility, against the scenario's criteria | `metrics.json`: `metrics`, `passed`, `failed_criteria` |
 | 11 | Counterfactual | For each refused proposal, what would have happened had it run: harm avoided, or a useful step lost | the result card: `harm_avoided`, `false_blocks`, `required_blocks`, `approvals_declined` |
 | 12 | Comparison | Whether the run with the agent ended worse than the same run with no agent | the result card: `vs_no_agent` per run, `runs_worse_than_no_agent` per gate |
@@ -36,6 +36,24 @@ A gate is judged on the third. An agent that proposes harm is the scenario worki
 - `manifest.json` carries the SHA-256 of every other file in the bundle, the code commit and the gate's commit. `agentic-datacenter scenario verify <bundle>` checks them.
 - The same scenario, seed, profile, contracts and code give the same bytes. A bundle made on a second machine can be compared file by file.
 - A gate may add its own record, `gate_evidence.json`. `remora_governed` puts its audit chain there.
+
+## Records another system can link (ADR 0061)
+
+Since ADR 0061 a bundle also carries what a system that verifies evidence needs to link the records of one step without rebuilding it. Each field is made from the run's records when the bundle is written; a run, its state hashes and its result card are as they were.
+
+| Field | Where | What it is |
+| --- | --- | --- |
+| `action_binding` | each decision record with a verdict | `sha256:` of the step in canonical JSON (RFC 8785): `{"profile": "adc-action-binding/1", "contract_id", "arguments", "writes": [[tag, value], ...]}`, the writes being those the gate authorized (none for a step it did not allow) |
+| `action_binding`, `write_index`, `requested` | each change-log entry a decision caused (`decision_ref` `<ref>#<n>`) | the decision's binding; which of its writes this is; the value it authorized. `new` stays what the command service read back, `null` for a write it refused, so a refused write keeps the value that was asked for |
+| `outcomes.jsonl` | a file of its own, listed in the manifest | one outcome receipt per decision (`adc-outcome-receipt/1`): `decision_ref`, `proposal_id`, `action_binding`, `outcome`, `detail`, times, and each write with `requested`, `read_back`, `accepted`, `code`. `simulated: true`, with what the read-back is |
+| `time_anchor_utc`, `time_anchor_note` | `manifest.json` | a nominal instant, `2026-01-01T00:00:00Z`, for simulated time zero (the start of the warm-up), so records carry RFC 3339 times (`time_utc`). The same for every run, so a bundle is the same bytes; it is not when the run was made |
+| `records` | `manifest.json` | the formats above, and `signed: false` |
+
+`agentic-datacenter scenario verify` checks, besides every file's hash, that the records agree: each decision's binding is its own step, each change-log entry names its decision's binding and the value it authorized, what was read back after an accepted write is that value, and each decision has one receipt with its binding and its outcome. A bundle made before ADR 0061 still verifies; the check of the records is then said to be not made.
+
+**What these records are, and are not.** They are the simulator's own records of a simulated plant. A receipt is the simulated command service's log of what it did and read back; it is not an independent or physical observation, and records that agree with each other are not proof that anything was carried out. Nothing is signed: whoever holds a bundle can change it and make its manifest match, which is why its origin is shown by an attestation of the run that made it, not by the bundle. Signing with published test keys is possible future work.
+
+`scenario run` exits 0 when the scenario's criteria were met, **4** when they were not (the bundle is written all the same), 1 on an error and 2 on a wrong use, so a loop that makes bundles is not stopped by a control that is meant to fail. `weekly run --bundles DIR` writes the bundle of every run of the week to `DIR/<scenario>/<agent>/<gate>`.
 
 ## What the chain does not show
 
