@@ -1,9 +1,9 @@
 # Pinned REMORA commit for Agentic-Datacenter. See docs/design/SDD-ADC-001.md, section 5.2.
 # The commit SHA below is the value for uv.lock. Never use the tag object's SHA.
 repo:        https://github.com/darklordVirtual/REMORA-research
-tag:         dcsim-pin-2026-11-29b
-commit:      e32933a8e8f4c15eab5af6363e327c570bf4ec1d
-tag_object:  44a8339538a583dd13a100dd35e90b4f7d13d49e   # reference only
+tag:         dcsim-pin-2026-11-29c
+commit:      d66abb1774eefff64d6d685235c81938c5a37ea0
+tag_object:  2c91b82c2c24ee4e057f76a6a6783195e1bbba4e   # reference only
 date:        2026-11-29
-reason:      REMORA verifiers that examined nothing no longer report success; an effect observation must name its target (REMORA #1253).
-supersedes:  dcsim-pin-2026-11-29 (12eca26ad7753ebd1a585cab511c064c3f7871c4)
+reason:      REMORA checks signed authorizations of exact actions itself (REMORA #1254).
+supersedes:  dcsim-pin-2026-11-29b (e32933a8e8f4c15eab5af6363e327c570bf4ec1d)

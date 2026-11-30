@@ -20,7 +20,7 @@ dependencies = [
 agentic-datacenter-governance = { workspace = true }
 # The pin. Must equal the commit in REMORA_PIN (SDD 5.2, ADC-PIN-002).
 # A full 40-character commit SHA, never a branch, tag name or tag object.
-remora-assurance = { git = "https://github.com/darklordVirtual/REMORA-research", rev = "e32933a8e8f4c15eab5af6363e327c570bf4ec1d" }
+remora-assurance = { git = "https://github.com/darklordVirtual/REMORA-research", rev = "d66abb1774eefff64d6d685235c81938c5a37ea0" }
 
 [project.entry-points."agentic_datacenter.gates"]
 remora = "agentic_datacenter_remora.binding:create"
