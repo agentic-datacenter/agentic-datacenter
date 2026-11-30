@@ -206,3 +206,13 @@ def test_the_node_starter_checks_the_signatures_as_the_rule_says(
     found = orders(scenario_id, gate)
     assert [(r["authorized"], r.get("action_detail")) for r in found] == EXPECTED[scenario_id]
     assert all((r["outcome"] == "APPLIED") is r["authorized"] for r in found)
+
+
+def test_a_small_number_python_and_javascript_write_differently_is_refused() -> None:
+    """1e-05 in Python, 0.00001 in JavaScript: refused, so both sides sign the same bytes."""
+    from agentic_datacenter.governance.action_authorizations import canonical
+
+    assert canonical({"x": 0.0001}) == b'{"x":0.0001}'
+    for small in (0.00001, 0.000099, -0.00005):
+        with pytest.raises(ValueError):
+            canonical({"x": small})
