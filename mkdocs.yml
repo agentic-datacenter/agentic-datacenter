@@ -62,6 +62,7 @@ nav:
       - 0047 Drawn from a beacon: design/adr/0047-drawn-from-a-beacon.md
       - 0048 A declared authorization model: design/adr/0048-a-declared-authorization-model.md
       - 0059 One intake for contributions of data: design/adr/0059-one-intake-for-contributions.md
+      - 0060 Grid requirements through the same intake: design/adr/0060-grid-requirements-through-the-same-intake.md
   - Guides:
       - Your first half hour, for a governance system: guides/first-half-hour.md
       - Propose a scenario: guides/propose-a-scenario.md
@@ -70,6 +71,8 @@ nav:
       - Bring your own equipment, for makers: guides/bring-your-own-equipment.md
       - Bring your equipment, as an entry: guides/equipment.md
       - How contributions are handled: guides/how-contributions-are-handled.md
+      - Confidential contributions: guides/confidential-contributions.md
+      - Bring your grid requirements, for grid actors: guides/bring-your-grid-requirements.md
       - What the grid sees: guides/grid-requirements.md
       - Bring your agent: guides/bring-your-own-agent.md
       - Run a scenario on measured weather: guides/measured-weather.md
@@ -106,6 +109,7 @@ nav:
       - Profile schema: reference/profile_schema.md
       - What equipment the simulator can use: reference/equipment-capabilities.md
       - Makers in the equipment registry: reference/equipment-directory.md
+      - What the simulator can try of grid requirements: reference/grid-capabilities.md
       - Contribution emails: reference/contribution-emails.md
       - Onboarding readiness: reference/onboarding-readiness.md
 validation:

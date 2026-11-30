@@ -1,0 +1,44 @@
+schema: agentic_datacenter.grid-requirements/1
+id: example-land-v1
+version: 1
+jurisdiction: Example Land
+authority: Fictional System Operator (synthetic)
+status: proposed
+status_note: 'As the document states: consultation. Read from contribution GR-2026-0001;
+  what is finally required may differ.'
+source:
+  title: Requirements for data centers as consumers of power, issue 1
+  publisher: Fictional System Operator
+  published: '2026-11-01'
+  url: https://example.invalid/requirements-issue-1.pdf
+  sections: 4.2 to 4.5
+  revision: issue 1
+  digest: sha256:6994f88b5e805379d0b35f4bc28440d26f6ee6106a82002100c7e38654c4a406
+read_on: '2026-11-30'
+applies_to: 'Synthetic: consumption facilities of 50 MW or more.'
+contribution: GR-2026-0001
+ride_through:
+  curve_ms_pu:
+  - - 0
+    - 0.0
+  - - 150
+    - 0.0
+  - - 150
+    - 0.5
+  - - 600
+    - 0.5
+  - - 1500
+    - 0.9
+recovery:
+  voltage_back_pu: 0.9
+  levels:
+  - name: as stated
+    min_share: 0.9500000000000001
+    max_share: null
+    within_s: 1.0
+ramp:
+  limit_share_per_s: null
+  limit_mw_per_min: 30.0
+not_checked:
+- what: reactive power
+  why: the model has no reactive power
