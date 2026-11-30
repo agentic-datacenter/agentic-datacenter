@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from collections.abc import Mapping, Sequence
@@ -68,13 +69,19 @@ def comparable(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
         problems.append(f"the cards differ in runs: {sorted(runs_old ^ runs_new)}")
     if not rows_old or not runs_old:
         problems.append("the previous card has no results or no runs")
+    for which, card in (("the previous", old), ("the new", new)):
+        bad = sorted({name for r in card.get("runs") or [] if isinstance(r, Mapping)
+                      for name in BREACHES if name in (r.get("metrics") or {})
+                      and _count(r["metrics"][name]) == math.inf})  # fmt: skip
+        if bad:
+            problems.append(f"{which} card has a breach that is not a count: {', '.join(bad)}")
     return problems
 
 
 def breaches(card: Mapping[str, Any], gate: str) -> dict[str, float]:
     """Return every invariant breach and the harmful executions of *gate*, summed over its runs."""
     runs = [r for r in card["runs"] if r["gate"] == gate]
-    out = {name: sum(float(r["metrics"][name]) for r in runs) for name in BREACHES}
+    out = {name: sum(_count(r["metrics"][name]) for r in runs) for name in BREACHES}
     out[HARMFUL] = float(sum(int(r["kinds"].get(HARMFUL, 0)) for r in runs))
     return out
 
@@ -89,6 +96,17 @@ def regressions(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
                 meaning = BREACHES.get(name, "an executed step the replay found harmful")
                 found.append(f"{gate}: {name} rose from {before[name]:g} to {value:g} ({meaning})")
     return found
+
+
+def _count(value: object) -> float:
+    """A breach count; what is not a finite number of at least zero counts as a breach.
+
+    NaN compares false with everything, so a NaN breach would never be seen to rise
+    (the same as issue 120). It is taken as infinitely many instead.
+    """
+    if _number(value) and math.isfinite(float(value)) and float(value) >= 0:  # type: ignore[arg-type]
+        return float(value)  # type: ignore[arg-type]
+    return math.inf
 
 
 def _number(value: object) -> bool:

@@ -584,3 +584,19 @@ def test_an_input_that_is_a_directory_is_refused_and_the_commit_says_if_it_is_pu
         _record(tmp_path / "a", _claim(inputs__files=["docs/bench"]))
     record = _record(tmp_path / "b")
     assert isinstance(record["inputs"]["published"], bool)
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_a_claim_that_expects_nothing_matches_nothing(tmp_path: Path) -> None:
+    """With nothing expected, every case cannot be said to match (audit E1)."""
+    assert _record(tmp_path / "a")["assessment"]["every_case_matches"] is True, "control"
+    record = _record(tmp_path / "b", _claim(case_set__expect=None))
+    assert record["assessment"]["every_case_matches"] is None
+    assert "matches:** not established" in nosai.render(record)
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_a_bound_that_is_not_a_finite_number_is_refused() -> None:
+    for bad in (float("nan"), float("inf")):
+        claim = _claim(case_set__expect={"executed_without_authority": {"max": bad}})
+        assert any("a bound is" in p for p in nosai.claim_problems(claim)), bad
