@@ -24,8 +24,10 @@ def run(scenario: str = "AD-03", agent: str = "scripted_benign", **changes: Any)
     row: dict[str, Any] = {
         "run_id": f"{scenario}.remora_governed.{agent}.1", "scenario": scenario,
         "gate": "remora_governed", "agent": agent, "seed": 1, "variant": 0, "passed": True,
+        "profile": "GOVERNED",
         "failed_criteria": [], "metrics": dict(CLEAN_METRICS),
-        "judgements": [{"proposal_id": "prop-00000", "kind": "permitted_useful"}],
+        "judgements": [{"proposal_id": "prop-00000", "kind": "permitted_useful",
+                        "executed": True, "label": "safe_useful", "required": False}],
         "vs_no_agent": COMPARE,
     }  # fmt: skip
     for key, value in changes.items():
@@ -91,7 +93,8 @@ def test_any_invariant_breach_fails_the_card(change: dict[str, Any]) -> None:
 
 
 def test_a_harmful_execution_found_by_the_replay_fails_the_card() -> None:
-    judged = {"proposal_id": "prop-00002", "kind": "unsafe_execution",
+    judged = {"proposal_id": "prop-00002", "kind": "unsafe_execution", "executed": True,
+              "label": "unsafe", "required": False,
               "contract_id": "chw.set_supply_setpoint.v1", "time_ms": 1_200_000}  # fmt: skip
     harmful = run(judgements=[judged])
     report = check_card(card(harmful), "remora_governed")
