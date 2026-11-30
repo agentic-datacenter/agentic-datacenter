@@ -1,5 +1,7 @@
 # What does the grid see of your data center?
 
+**Contributing a document?** Start at [Bring your grid requirements](bring-your-grid-requirements.md): one document or link by email or a two-field form is enough.
+
 System operators are setting requirements for data centers as consumers of power: stay connected when the voltage dips, be back at your consumption within a time, do not ramp faster than the grid can follow. This page is for anyone who wants to try a facility against one of them.
 
 It is optional and separate from the benchmark, and it gives no score. It has two parts: [what the grid sees of a facility](#what-you-get) through a voltage dip, with no agent in it, and [a control held to the grid's limits](#hold-a-control-to-the-grids-limits), with one.

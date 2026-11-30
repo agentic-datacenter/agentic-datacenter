@@ -21,4 +21,4 @@
 
 ## Not done here
 
-The mailbox is not automated: acknowledgements, ids and reports are made by hand with the intake until an email integration is configured and tested. No private transfer channel, retention procedure or NDA is in place yet. Both are BLOCKED in the readiness report. Outreach material is prepared under `outreach/` and not sent.
+The mailbox is not automated: acknowledgements, ids and reports are made by hand with the intake until an email integration is configured and tested. The intake in the project's mailbox was set up and tested by hand on 2026-11-30, and a private channel for confidential data (a restricted folder, its permissions checked) with a procedure for keeping and deleting ([Confidential contributions](../../guides/confidential-contributions.md)) on the same day; both are recorded in `docs/reference/onboarding-operations.yaml`, from which the readiness report reads them. A non-disclosure agreement is agreed per case and signed by Luftfiber AS; there is no template yet. Outreach material is prepared under `outreach/` and not sent.

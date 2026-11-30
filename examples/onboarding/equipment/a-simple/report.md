@@ -78,7 +78,7 @@ rights:
 
 ## What happens next
 
-- The entry is ready for your review. Reply to confirm or correct it; it is published only after that.
+- It is ready for your review. Reply to confirm or correct it; it is published only after that.
 
 ## What this does not establish
 
