@@ -540,12 +540,19 @@ class HttpGate:
             pass
 
 
+#: What a command that refuses by exit status 2 writes first on standard error.
+DENY_MARK = "DENY:"
+
+
 class CommandGate(HttpGate):
     """The same binding, with each request answered by a command instead of a URL.
 
     The command gets ``{"endpoint": "/evaluate" or "/outcome", "request": ...}``
     on standard input and writes the answer as JSON on standard output. Exit
-    status 2 with nothing written means ``DENY``, as a hook that blocks would.
+    status 2 with nothing written, and a first line on standard error that starts
+    with ``DENY:``, means ``DENY`` for the reason after it, as a hook that blocks
+    would. Exit status 2 without that line is a failure to answer: it is also what
+    an interpreter gives for a script it cannot open (audit G1).
     """
 
     def __init__(
@@ -581,12 +588,17 @@ class CommandGate(HttpGate):
             raise TimeoutError(f"no answer within {self.timeout_s:g} s") from error
         except FileNotFoundError as error:
             raise OSError(f"the command {self.command[0]!r} was not found") from error
-        if done.returncode == 2 and not done.stdout.strip():
-            reason = done.stderr.strip() or "the command refused (exit status 2)"
+        said = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+        if (
+            done.returncode == 2
+            and not done.stdout.strip()
+            and said
+            and said[0].startswith(DENY_MARK)
+        ):
+            reason = said[0][len(DENY_MARK) :].strip() or "the command refused"
             return {"schema": SCHEMA, "verdict": "DENY", "reasons": [reason]}
         if done.returncode != 0:
             # Its own last words, so whoever runs it sees why, such as a missing package.
-            said = [line.strip() for line in done.stderr.splitlines() if line.strip()]
             why = f": {said[-1][:300]}" if said else ""
             raise OSError(f"the command exited with status {done.returncode}{why}")
         if path != "/evaluate":

@@ -41,6 +41,7 @@ import datetime
 import hashlib
 import itertools
 import json
+import math
 import re
 import subprocess
 import sys
@@ -200,7 +201,8 @@ def claim_problems(claim: object) -> list[str]:
             if not isinstance(wanted, Mapping):
                 continue
             numbers = all(
-                isinstance(v, int | float) and not isinstance(v, bool) for v in wanted.values()
+                isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+                for v in wanted.values()
             )
             if not wanted or not set(wanted) <= {"min", "max"} or not numbers:
                 found.append(f"case_set.expect.{name}: a bound is min, max or both, each a number")
@@ -530,7 +532,8 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
         independent = {"holds": None, "reasons": held}
         implementation = {"holds": None, "reasons": held}
 
-    every = bool(wanted) and not not_run and not differences
+    # Nothing expected is nothing matched: not established, never "yes" (audit E1).
+    every = (bool(wanted) and not not_run and not differences) if expect else None
     note = [STANDING_NOTE]
     if not_run:
         note.append(
