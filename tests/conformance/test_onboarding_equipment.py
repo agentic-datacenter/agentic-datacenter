@@ -60,11 +60,42 @@ def test_the_generated_pages_and_the_readiness_report_are_current() -> None:
     assert readiness.main(["--check"]) == 0
 
 
-def test_readiness_is_not_pass_while_any_mandatory_item_is_not() -> None:
+def test_readiness_is_not_pass_while_any_mandatory_item_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    found = readiness.assess()["equipment"]
+    states = {row["id"]: row["status"] for row in found["items"]}
+    # Set up and tested, and recorded with its date: PASS from that record alone.
+    assert states["email_operational"] == "PASS" and states["confidential"] == "PASS"
+    assert "onboarding-operations.yaml" in str(found["items"])
+    if states["site"] != "PASS" or states["ci"] != "PASS":
+        assert found["overall"] != "PASS"
+    # Without the record, what is outside the code is BLOCKED, and the whole is not PASS.
+    real = readiness._read
+    without = {readiness.OPERATIONS: ""}
+    monkeypatch.setattr(
+        readiness, "_read", lambda path: without[path] if path in without else real(path)
+    )
     found = readiness.assess()["equipment"]
     states = {row["id"]: row["status"] for row in found["items"]}
     assert states["email_operational"] == "BLOCKED" and states["confidential"] == "BLOCKED"
     assert found["overall"] != "PASS"
+
+
+def test_a_link_is_recorded_as_given_and_nothing_else_is_taken(tmp_path: Path) -> None:
+    import datetime as dt
+
+    day, link = dt.date(2026, 11, 30), ["https://example.org/p.pdf"]
+    c = intake.receive("equipment", {"maker": "M", "product": "P"}, [], "email", "a@b",
+                       tmp_path, day, link)  # fmt: skip
+    assert c.links == ["https://example.org/p.pdf"] and c.documents == []
+    again = intake.receive("equipment", {"maker": "M", "product": "P"}, [], "email", "a@b",
+                           tmp_path, day, link)  # fmt: skip
+    assert any("already received" in n for n in again.notes)
+    for bad in ("javascript:alert(1)", "http://plain.example", "https://x y"):
+        with pytest.raises(intake.IntakeError):
+            intake.receive("equipment", {"maker": "M"}, [], "email", "a@b", tmp_path,
+                           dt.date(2026, 11, 30), [bad])  # fmt: skip
 
 
 def test_the_form_asks_three_things_and_says_it_is_public() -> None:
