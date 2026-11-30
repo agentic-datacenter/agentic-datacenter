@@ -1630,6 +1630,7 @@ def _freeze_pack(repo: Path, profile: Profile, contracts: ContractLibrary) -> in
         "name": name, "hash": index["hash"], "code_commit": made_by,
         "sources": [list(s) for s in v.SOURCES_V1],
         "expected": {c["id"]: c["expected"] for c in index["cases"]},
+        "case_hashes": {c.id: v.case_hash(c) for c in cases},
     }, indent=2) + "\n", encoding="utf-8")  # fmt: skip
     print(f"froze {name}: {len(cases)} cases, {index['hash'][:12]}")
     return 0

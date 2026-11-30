@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -222,6 +221,18 @@ def _table(card: Mapping[str, Any], gate: str) -> list[str]:
     return lines
 
 
+def drawn_page(card_path: Path) -> str:
+    """The drawn report of a card, made here from the card alone."""
+    card = json.loads(card_path.read_text(encoding="utf-8"))
+    if card_path.name == "verification_card.json":
+        from agentic_datacenter.scenarios.verification import render_html  # noqa: PLC0415
+
+        return render_html(card)
+    from agentic_datacenter.scenarios.bench import render_report  # noqa: PLC0415
+
+    return render_report(card)
+
+
 def is_verification(result: Mapping[str, Any]) -> bool:
     """Whether a result is of the verification track (ADR 0062)."""
     return Path(str(result["card"])).name == "verification_card.json"
@@ -252,16 +263,12 @@ def verification_report(entry: Mapping[str, Any], result: Mapping[str, Any],
         f"**Status: {card['status']}.** {counts['cases']} cases of the frozen pack "
         f"`{pack['name']}` (`{pack['hash'][:12]}`), each an evidence bundle as it was made or "
         "changed in one documented way, with a verdict this project knows by construction "
-        "([ADR 0062](../../design/adr/0062-a-verification-track.md)). A result of a system that "
-        "checks evidence; it is not ranked by any figure of a gate.", "",
+        "([ADR 0062](../../design/adr/0062-a-verification-track.md)).", "",
         "| | Cases |", "| --- | ---: |",
         *[f"| {label} | {counts[key]} |" for key, label in VERIFY_COUNTS], "",
         f"How far it has been checked: {made}, made {result.get('made', '')}, by version "
         f"`{result.get('version', '')}`. [Every case]({SITE}/{where}/report.html), with what the "
         "verifier said and its own answer.", "",
-        "What it shows: what this verifier said of these bundles. Not that it verifies "
-        "anything else, and the bundles are the simulator's own, unsigned records of a simulated "
-        "plant: a verdict about them is not a verdict about any real execution.", "",
     ]  # fmt: skip
     return "\n".join(lines)
 
@@ -444,12 +451,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     made = pages(entries)
     if args.site is not None:
         for _, result in public(entries):
-            drawn = REPO / str(result["card"])
-            source = drawn.parent / "report.html"
-            if source.is_file():
-                target = args.site / source.parent.relative_to(REPO) / "report.html"
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, target)
+            # Drawn here from the card, never served as the participant's run wrote it:
+            # a page on this site is this project's rendering of the card (ADR 0062).
+            card_path = REPO / str(result["card"])
+            target = args.site / card_path.parent.relative_to(REPO) / "report.html"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(drawn_page(card_path), encoding="utf-8")
         return 0
     stale = [
         name

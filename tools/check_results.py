@@ -103,7 +103,10 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
 
 def _offline_verification(result: Mapping[str, Any], card_path: Path, repo: Path) -> list[str]:
     """A verification result (ADR 0062): of a frozen pack, counts and status worked out again."""
-    from agentic_datacenter.scenarios.verification import recheck  # noqa: PLC0415
+    from agentic_datacenter.scenarios.verification import (  # noqa: PLC0415
+        not_the_participants,
+        recheck,
+    )
 
     problems = []
     card = json.loads(card_path.read_text(encoding="utf-8"))
@@ -115,7 +118,12 @@ def _offline_verification(result: Mapping[str, Any], card_path: Path, repo: Path
     pack = card.get("pack") or {}
     if pack.get("name") != name or pack.get("hash") != kept.get("hash"):
         problems.append(f"the card is not of {name}: its pack's hash differs")
-    problems += recheck(card, kept.get("expected") or {})
+    problems += recheck(card, kept.get("expected") or {}, kept.get("case_hashes"))
+    if "case_hashes" not in kept:
+        problems.append(f"{name}'s record keeps no hash of each case")
+    whose = not_the_participants(str((card.get("verifier_identity") or {}).get("command", "")))
+    if whose:
+        problems.append(f"{whose}: not a result of the system to publish")
     if card.get("status") not in PUBLISHABLE:
         problems.append(f"the card is {card.get('status')}: not a result to publish")
     return problems
