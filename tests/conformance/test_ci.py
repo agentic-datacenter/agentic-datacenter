@@ -216,11 +216,10 @@ def test_ruleset_requires_a_pull_request_and_its_checks() -> None:
     }
     assert {"static", "traceability", "conformance"} <= checks
     assert "deletion" in rules and "non_fast_forward" in rules
-    # Each change is checked on top of the main branch as it will be, in the merge queue,
-    # so none is held back for being behind; the checks are the same (ADR 0057).
-    assert rules["merge_queue"]["grouping_strategy"] == "ALLGREEN"
-    assert rules["required_status_checks"]["strict_required_status_checks_policy"] is False
-    assert "merge_group" in yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text())[True]
+    # A change is checked on top of the main branch as it is: no merge queue, which would
+    # let no pull request of the maintainer's merge without a second reviewer (ADR 0057).
+    assert "merge_queue" not in rules
+    assert rules["required_status_checks"]["strict_required_status_checks_policy"] is True
 
 
 @pytest.mark.req("ADC-CI-005")

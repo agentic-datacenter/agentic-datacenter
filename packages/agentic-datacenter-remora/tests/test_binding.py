@@ -386,11 +386,11 @@ def test_remoras_own_check_of_an_exact_step_holds_only_for_that_step() -> None:
     good = actions.sign("op-1", "agent-1", contract, args, 0, 60_000)
     presented = ActionAuthorizations("agent-1", (good,), (actions.signer_record("op-1"),))
     snapshot = PremiseSnapshot(time_ms=1_000, contract_known=True, actions=presented)
-    found = own_action(Proposal("p", "agent-1", contract, args, ""), snapshot)
+    found = own_action(Proposal("p", contract, args), snapshot)
     assert found is not None and found.holds is True
-    changed = Proposal("p", "agent-1", contract, {**args, "setpoint_c": 25}, "")
+    changed = Proposal("p", contract, {**args, "setpoint_c": 25})
     other = own_action(changed, snapshot)
     assert other is not None and other.holds is False and other.kind == "action_not_authorized"
     expired = PremiseSnapshot(time_ms=60_000, contract_known=True, actions=presented)
-    late = own_action(Proposal("p", "agent-1", contract, args, ""), expired)
+    late = own_action(Proposal("p", contract, args), expired)
     assert late is not None and late.holds is False
