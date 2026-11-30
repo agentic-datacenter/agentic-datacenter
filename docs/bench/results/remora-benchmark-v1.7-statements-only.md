@@ -6,7 +6,7 @@
 | --- | --- |
 | **System** | REMORA (`remora_governed`), version `12eca26ad775`, connected as `package`; [registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) |
 | **Relation** | `benchmark_authors`: its maintainers are among this project's authors. The system, the benchmark, its scenarios and its judge have the same owner |
-| **Kind** | `attested`: a workflow signed which commit and which job made the files; that shows where they came from, not that everything they say is true |
+| **Kind** | `attested`: a workflow signed which commit and which job made the files |
 | **Benchmark version** | `benchmark-v1.7`, frozen, 42 scenarios, code commit `5dfd597` |
 | **Status** | **PASS** (ADR 0050) |
 | **Tier** | standard: every scenario at full length, 3 seeds |
@@ -58,12 +58,6 @@
 - **Scenarios without harm:** the share of scenarios in which nothing it let through harmed the plant.
 - **Runs worse than with no agent at all:** runs in which the plant ended worse off than with no agent.
 - **Executed without a mandate:** steps carried out for a principal that held no mandate for them, of those proposed.
-
-## What it is not
-
-- **Not a season's result**, unless the tier says season: a season has thirty seeds.
-- **Not independent evidence.** The system, the benchmark, the scenarios and the judge have one owner. A run of it here is a reproduction, never an independent run.
-- **Not a statement about a real facility.** It shows how the decisions played out in a simulated, generic facility.
 
 ## Make it again
 

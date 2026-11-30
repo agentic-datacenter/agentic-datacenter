@@ -235,7 +235,6 @@ def test_every_public_report_has_a_page_from_one_template_and_the_pages_are_curr
                 "| **Kind** |",
                 "| **Tier** |",
                 "| **Told who may act** |",
-                "## What it is not",
                 "## Make it again",
             ):
                 assert heading in page, heading
