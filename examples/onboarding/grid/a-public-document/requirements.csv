@@ -1,0 +1,11 @@
+parameter,value,unit,reference,at_ms
+ride-through point,0,pu,section 4.2 table 3,0
+ride-through point,0,pu,section 4.2 table 3,150
+ride-through point,0.5,pu,section 4.2 table 3,150
+ride-through point,0.5,pu,section 4.2 table 3,600
+ride-through point,0.9,pu,section 4.2 table 3,1500
+voltage back,0.9,pu,section 4.3,
+recovery share,95,%,section 4.3,
+recovery within,1,s,section 4.3,
+ramp limit,30,MW/min,section 4.5,
+reactive power,0.95,-,section 5.1,

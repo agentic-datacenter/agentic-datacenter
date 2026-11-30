@@ -22,7 +22,7 @@ Simulate infrastructure. Evaluate decisions. Measure consequences.
 </p>
 <p align="center"><sub>Illustrative facility · <a href="docs/media/agentic_datacenter_visual.mp4">View video</a></sub></p>
 
-Text links: [Explore the demo](docs/demo/result-report.md) · [Bring your datacenter](docs/guides/bring-your-own-datacenter.md) · [Bring your equipment](equipment/README.md) (makers: [contribute one datasheet](docs/guides/bring-your-own-equipment.md), by email or a form) · [Bring your agent](docs/guides/bring-your-own-agent.md) · [Bring your governance](docs/guides/bring-your-own-gate.md)
+Text links: [Explore the demo](docs/demo/result-report.md) · [Bring your datacenter](docs/guides/bring-your-own-datacenter.md) · [Bring your equipment](equipment/README.md) (makers: [contribute one datasheet](docs/guides/bring-your-own-equipment.md), by email or a form) · Grid actors: [share your requirements](docs/guides/bring-your-grid-requirements.md) · [Bring your agent](docs/guides/bring-your-own-agent.md) · [Bring your governance](docs/guides/bring-your-own-gate.md)
 
 ## What you can discover
 
