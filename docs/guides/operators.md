@@ -38,9 +38,9 @@ uv run agentic-datacenter demo --scenario OP-03 --gate static_allowlist --out bu
 
 ## The one-page result report
 
-For a decision maker: three scenarios, no control against REMORA's governed execution, in plain terms. Read it in [result-report.md](../demo/result-report.md).
+For a decision maker: the newest published result, [result-report.md](../demo/result-report.md), and a development run of three scenarios, no control against REMORA's governed execution, in plain terms:
 
-[![The one-page result report of three scenarios](../media/result-report.png)](../demo/result-report.md)
+[![The one-page report of a development run of three scenarios](../media/development-run.png)](../demo/development-run.md)
 
 Make your own with `uv sync --all-groups`, which installs REMORA, and then `uv run agentic-datacenter demo` (about 20 minutes on one core). It writes `build/demo/executive.html` and `executive.md` beside the decision pages.
 

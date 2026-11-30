@@ -210,6 +210,14 @@ jobs:
           # before its Monday (docs/bench/WEEKLY.md).
           uv run agentic-datacenter weekly run --gate "$ADC_BINDING" --gate static_allowlist \
             --out ../result/weekly
+      - name: Attest this week's report, for the Agentic seal
+        # An enrolled system whose entry names this repository (`ci:`) gets the seal from Agentic-Datacenter's
+        # daily job, which reads this report from this run and checks this attestation
+        # (ADR 0056). It shows the report came from this workflow, not more.
+        if: matrix.track == 'canary' && env.ADC_SCOPE == 'full' && !github.event.repository.private
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: result/weekly/weekly_run.json
       - name: Summary
         if: always()
         run: cat result/bench/summary.md >> "$GITHUB_STEP_SUMMARY" || true

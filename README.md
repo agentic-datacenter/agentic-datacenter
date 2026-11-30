@@ -26,7 +26,7 @@ Text links: [Explore the demo](docs/demo/result-report.md) · [Bring your datace
 
 ## What you can discover
 
-See how an AI agent's decisions affect temperatures, IT load, energy and human approvals, and replay every blocked command as if it had run. In a development run with scripted agents, the simulated plant was harmed in 1 of 3 scenarios without a safety control and 0 of 3 with a control that governs execution. [Inspect the result, its method and its limits](docs/demo/result-report.md). This is not a benchmark result, and not proof of production safety.
+See how an AI agent's decisions affect temperatures, IT load, energy and human approvals, and replay every blocked command as if it had run. In the newest published result on `benchmark-v1.7` (every scenario at full length, 3 seeds, attested), the control under test carried out 0 of 1473 steps without a mandate and let no harmful step through; with no control, 696 of 912 steps without a mandate were carried out and harm came to 14 % of the adversarial agent's scenarios. [Read the report](docs/demo/result-report.md).
 
 ## How it fits together
 
