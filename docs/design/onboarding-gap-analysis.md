@@ -34,3 +34,38 @@ The state of `main` at `668db09` (2026-11-30), before ADR 0059, against the owne
 - A private transfer channel, a retention and deletion procedure, and an NDA template for confidential data.
 - User testing of the two-minute targets: they are designed for, not measured.
 - The live site and CI status, which a report generated in the repository cannot see.
+
+## Grid actors
+
+### What already worked
+
+`grid/` holds five files, each made only from a document read for it:
+
+| File | Status | Document published | Read |
+| --- | --- | --- | --- |
+| `eu-entsoe-2025-position` (European Union, ENTSO-E) | recommended | 2025-12-11 | 2026-11-27 |
+| `fi-kjv2026-draft` (Finland, Fingrid) | proposed | 2026-06-12 | 2026-11-27 |
+| `ie-mpid-345` (Ireland, EirGrid) | proposed | 2026-04-01 | 2026-11-27 |
+| `no-nvf-2026-draft` (Norway, Statnett) | proposed | 2026-04-30 | 2026-11-27 |
+| `us-miso-2026-proposal` (United States, MISO, MISO) | proposed | 2026-04-20 | 2026-11-27 |
+
+`grid check`, `grid contracts` and `grid run` (GR-01 to GR-03) try them; values not read are left out and measured without a verdict; no file claims compliance.
+
+### What was missing
+
+| Gap | Effect |
+| --- | --- |
+| The form required five fields, among them the status and the values | a link alone could not be sent |
+| No email path | a grid operator had to use GitHub |
+| No intake, id or report shared with equipment | two processes would have grown apart |
+| No versions: a revised document replaced its file | an earlier result could not be made again |
+| No digest of the document read | which bytes a file was read from was not recorded |
+| No page of what the model can try | a contributor could not see what is supported |
+
+### Country and operator profiles
+
+The five files were read from their documents on the dates above and were not re-verified against newer revisions for this change: that needs each authoritative document read again, and is left as work, not assumed. No file was made for Svenska kraftnät, Energinet, NESO, TenneT, the German TSOs, ERCOT, SPP, AEMO or AEMC: none of their documents was read for it, and a file is never made from a summary.
+
+### The fourteen grid scenarios of the brief
+
+Covered today: an excessive ramp (GR-02), more load at low frequency (GR-01) and before the voltage is back (GR-03), recovery of IT load after a dip (`grid check`), and uncertain execution outcomes and restart (RC-01 to RC-03, ADR 0058). Not implemented, because they need what the simulator does not have: a grid that responds to the facility (frequency and voltage response, oscillations), several facilities recovering at once, and a grid operator to lose contact with. Shared-limit, concurrency and revocation cases belong with the cumulative-resource scenarios, under way separately.

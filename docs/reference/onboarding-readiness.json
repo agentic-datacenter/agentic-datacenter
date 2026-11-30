@@ -116,5 +116,129 @@
         "evidence": "no sentence asserts it, in 3 pages"
       }
     ]
+  },
+  "grid": {
+    "overall": "BLOCKED",
+    "items": [
+      {
+        "id": "site",
+        "item": "Landing page works",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "the page builds in CI (mkdocs --strict); the live site is checked after merge"
+      },
+      {
+        "id": "links",
+        "item": "Submission links work",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "docs/guides/bring-your-grid-requirements.md has the email link, the form link and the advanced path"
+      },
+      {
+        "id": "form",
+        "item": "GitHub form works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "valid; 2 required fields (where, document)"
+      },
+      {
+        "id": "no_account",
+        "item": "No GitHub account is needed for email contributions",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "the landing page and the form say so"
+      },
+      {
+        "id": "email_operational",
+        "item": "Email intake works",
+        "mandatory": true,
+        "status": "BLOCKED",
+        "evidence": "no mailbox integration is configured; the same intake as equipment is run by hand"
+      },
+      {
+        "id": "ingestion",
+        "item": "Document ingestion is demonstrated",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/a-public-document/report.md, checked by run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "provenance",
+        "item": "Source provenance is preserved",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, checked by run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "status",
+        "item": "Regulatory status is correctly classified",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/a-public-document/example-land-v1.yaml, checked by run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "versions",
+        "item": "Requirements are versioned",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/b-revised/report.md, checked by run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "validation",
+        "item": "Validation works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/b-revised/report.md, checked by run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "simulation",
+        "item": "Simulation integration works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/b-revised/report.md, checked by run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "report",
+        "item": "Contributor feedback works",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "examples/onboarding/grid/c-unclear/report.md, checked by run_fixtures.py --check in the tests"
+      },
+      {
+        "id": "confidential",
+        "item": "Confidentiality controls are established",
+        "mandatory": true,
+        "status": "BLOCKED",
+        "evidence": "the rules are written down; no private transfer channel, retention procedure or NDA template is in place yet"
+      },
+      {
+        "id": "negative",
+        "item": "Negative controls pass",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "tests/conformance/test_onboarding_grid.py runs them in CI; this report does not run tests"
+      },
+      {
+        "id": "doc_links",
+        "item": "Documentation links work",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "internal links are checked by the strict docs build in CI; external links are not checked"
+      },
+      {
+        "id": "ci",
+        "item": "CI is green",
+        "mandatory": true,
+        "status": "NOT_TESTED",
+        "evidence": "known only from the pull request's checks"
+      },
+      {
+        "id": "claims",
+        "item": "No misleading compliance or endorsement claims",
+        "mandatory": true,
+        "status": "PASS",
+        "evidence": "no sentence asserts it, in 2 pages"
+      }
+    ]
   }
 }

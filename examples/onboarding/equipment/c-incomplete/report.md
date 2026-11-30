@@ -47,7 +47,7 @@ Thank you. This report says what we read, what the simulator can use, what is mi
 - permission to publish the values is not granted
 - permission to use the values commercially is not granted
 - no attribution is named
-- Please send the missing values, with the page or table they are on.
+- Please send what is missing, with the page, table or section it is on.
 - Nothing is published until every item above is resolved.
 
 ## What this does not establish

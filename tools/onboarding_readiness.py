@@ -91,6 +91,9 @@ def _clean(paths: tuple[str, ...], pattern: re.Pattern[str], what: str) -> tuple
 
 
 EQ = "examples/onboarding/equipment"
+GR = "examples/onboarding/grid"
+GRID_PAGES = ("docs/guides/bring-your-grid-requirements.md",
+              "docs/reference/grid-capabilities.md")  # fmt: skip
 EQUIPMENT_PAGES = ("docs/guides/bring-your-own-equipment.md",
                    "docs/guides/how-contributions-are-handled.md",
                    "docs/reference/equipment-directory.md")  # fmt: skip
@@ -142,6 +145,58 @@ ITEMS: dict[str, list[Item]] = {
          lambda: _clean(EQUIPMENT_PAGES, MISLEADING, "a claim of partnership or endorsement")),
         ("promises", "No unsupported promises", True,
          lambda: _clean(EQUIPMENT_PAGES, OVERPROMISE, "a promise of something not set up")),
+    ],
+    "grid": [
+        ("site", "Landing page works", True,
+         lambda: ("NOT_TESTED", "the page builds in CI (mkdocs --strict); the live site is "
+                  "checked after merge")),
+        ("links", "Submission links work", True,
+         lambda: _page_links("docs/guides/bring-your-grid-requirements.md",
+                             ("mailto:support@luftfiber.no?subject=Grid%20Contribution",
+                              "template=grid-requirements.yml", "#advanced-contribution"))),
+        ("form", "GitHub form works", True,
+         lambda: _form(".github/ISSUE_TEMPLATE/grid-requirements.yml", 2)),
+        ("no_account", "No GitHub account is needed for email contributions", True,
+         lambda: ("PASS", "the landing page and the form say so")
+         if "no GitHub account is needed" in _read(".github/ISSUE_TEMPLATE/grid-requirements.yml")
+         else ("FAIL", "not said")),
+        ("email_operational", "Email intake works", True,
+         lambda: ("BLOCKED", "no mailbox integration is configured; the same intake as "
+                  "equipment is run by hand")),
+        ("ingestion", "Document ingestion is demonstrated", True,
+         lambda: _report(f"{GR}/a-public-document/report.md",
+                         ("made: requirements file", "Result: "))),
+        ("provenance", "Source provenance is preserved", True,
+         lambda: _report(f"{GR}/a-public-document/example-land-v1.yaml",
+                         ("digest: sha256:", "sections:", "contribution: GR-"))),
+        ("status", "Regulatory status is correctly classified", True,
+         lambda: _report(f"{GR}/a-public-document/example-land-v1.yaml",
+                         ("status: proposed", "As the document states: consultation"))),
+        ("versions", "Requirements are versioned", True,
+         lambda: _report(f"{GR}/b-revised/report.md", ("supersedes `example-land-v1`",
+                                                      "both are kept: PASS"))),
+        ("validation", "Validation works", True,
+         lambda: _report(f"{GR}/b-revised/report.md", ("PASS: the requirements file is valid",))),
+        ("simulation", "Simulation integration works", True,
+         lambda: _report(f"{GR}/b-revised/report.md", ("Result: 4 met", "Result: 4 too close"))),
+        ("report", "Contributor feedback works", True,
+         lambda: _report(f"{GR}/c-unclear/report.md", ("NOT_TESTED: no requirements file",),
+                         ("PASS: the requirements file",))),
+        ("confidential", "Confidentiality controls are established", True,
+         lambda: ("BLOCKED", "the rules are written down; no private transfer channel, "
+                  "retention procedure or NDA template is in place yet")),
+        ("negative", "Negative controls pass", True,
+         lambda: ("NOT_TESTED", "tests/conformance/test_onboarding_grid.py runs them in CI; "
+                  "this report does not run tests")),
+        ("doc_links", "Documentation links work", True,
+         lambda: ("NOT_TESTED", "internal links are checked by the strict docs build in CI; "
+                  "external links are not checked")),
+        ("ci", "CI is green", True,
+         lambda: ("NOT_TESTED", "known only from the pull request's checks")),
+        ("claims", "No misleading compliance or endorsement claims", True,
+         lambda: _clean(GRID_PAGES, re.compile(MISLEADING.pattern + r"|\bcomplies\b|"
+                                               r"\bcompliant\b", re.I),
+                        "a claim of compliance or endorsement")),
     ],
 }  # fmt: skip
 
