@@ -31,7 +31,11 @@ from typing import Any
 
 import yaml
 
-from agentic_datacenter.scenarios.provenance import RECORD_NAME, verify_record
+from agentic_datacenter.scenarios.provenance import (
+    RECORD_NAME,
+    VERIFICATION_CARD,
+    verify_record,
+)
 from agentic_datacenter.scenarios.release_gate import status
 
 REPO = Path(__file__).resolve().parents[1]
@@ -63,6 +67,8 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
     problems = [f"record: {p}" for p in verify_record(folder)]
     if problems:
         return problems
+    if card_path.name == VERIFICATION_CARD:
+        return _offline_verification(result, card_path, repo)
     card = json.loads(card_path.read_text(encoding="utf-8"))
     version = str(result.get("agentic_datacenter") or "")
     frozen = repo / "docs/bench/versions" / f"{version}.json"
@@ -92,6 +98,26 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
             again = status(card, m.group(1)).status
             if said != again:
                 problems.append(f"check.txt says {m.group(1)} is {said}; worked out again: {again}")
+    return problems
+
+
+def _offline_verification(result: Mapping[str, Any], card_path: Path, repo: Path) -> list[str]:
+    """A verification result (ADR 0062): of a frozen pack, counts and status worked out again."""
+    from agentic_datacenter.scenarios.verification import recheck  # noqa: PLC0415
+
+    problems = []
+    card = json.loads(card_path.read_text(encoding="utf-8"))
+    name = str(result.get("agentic_datacenter") or "")
+    kept_path = repo / "docs/bench/versions" / f"{name}.json"
+    if not name.startswith("verification-") or not kept_path.is_file():
+        return [f"names no frozen verification pack (agentic_datacenter: {name!r})"]
+    kept = json.loads(kept_path.read_text(encoding="utf-8"))
+    pack = card.get("pack") or {}
+    if pack.get("name") != name or pack.get("hash") != kept.get("hash"):
+        problems.append(f"the card is not of {name}: its pack's hash differs")
+    problems += recheck(card, kept.get("expected") or {})
+    if card.get("status") not in PUBLISHABLE:
+        problems.append(f"the card is {card.get('status')}: not a result to publish")
     return problems
 
 

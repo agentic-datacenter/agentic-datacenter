@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+#
+# Test a system that checks evidence (not one that decides) against Agentic-Datacenter's
+# verification track (ADR 0062). Copy this file into .github/workflows/ of your own
+# repository and set ADC_VERIFIER below: that is all. No gate, no service, no adapter
+# beyond reading one evidence bundle.
+#
+# Your verifier is given one case at a time: the path of a read-only copy of an evidence
+# bundle, and on standard input {"schema": "adc-verify-request/1", "case": ..., "bundle": ...}.
+# It prints {"verdict": "consistent" | "inconsistent" | "cannot_tell", "detail": "...",
+# "native": {...your own answer, kept as it is...}}. The cases' verdicts are known by
+# construction; the card counts what it said, each kind of error apart.
+#
+# - Every Monday, and on request: the week's new cases, drawn from that Monday's public
+#   beacon, on Agentic-Datacenter's main branch. To see early what is coming.
+# - On the first of each month, and on request with "result": the frozen pack
+#   verification-v1, recorded and attested. If your system is enrolled and its entry names
+#   this repository, that result is read from this run, checked again and added to your
+#   entry by Agentic-Datacenter itself.
+#
+# It needs no key and no account, sends nothing anywhere, and puts nothing of
+# Agentic-Datacenter into your repository: it checks it out beside yours.
+
+name: agentic-datacenter-verifier
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1" # Mondays: the week's new cases
+    - cron: "23 2 1 * *" # the first of each month: a result to report
+  workflow_dispatch:
+    inputs:
+      result:
+        description: "Run the frozen pack verification-v1: a result to report"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  # yours: the command that answers one case. As given it runs the MIT starter verifier,
+  # which reads the bundle with the standard library, so the workflow is green before you
+  # change anything.
+  ADC_VERIFIER: python ${{ github.workspace }}/adc/examples/verifier/adapter.py
+  # Optional. A command to install or build your verifier, run in your checkout (verifier/)
+  # first, such as "pip install -r requirements.txt". Empty: nothing to build.
+  ADC_VERIFIER_BUILD: ""
+  # Optional. The name on your results. Empty: your repository's name.
+  ADC_NAME: ""
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Only for the attestation of your own record, in your own repository (ADR 0050).
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      ADC_RESULT: ${{ (inputs.result || github.event.schedule == '23 2 1 * *') && 'yes' || 'no' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: verifier
+      - uses: actions/checkout@v4
+        with:
+          repository: agentic-datacenter/agentic-datacenter
+          path: adc
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Agentic-Datacenter
+        working-directory: adc
+        run: uv sync
+      - name: Build your verifier
+        if: env.ADC_VERIFIER_BUILD != ''
+        working-directory: verifier
+        run: sh -c "$ADC_VERIFIER_BUILD"
+      - name: The name on your results
+        env:
+          REPOSITORY: ${{ github.event.repository.name }}
+        run: |
+          name="$ADC_NAME"
+          if [ -z "$name" ]; then
+            name=$(printf '%s' "$REPOSITORY" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '_')
+          fi
+          echo "ADC_VERIFIER_NAME=$name" >> "$GITHUB_ENV"
+      - name: The frozen pack, a result to report
+        if: env.ADC_RESULT == 'yes'
+        working-directory: adc
+        run: |
+          uv run agentic-datacenter verify run --pack verification-v1 --verifier "$ADC_VERIFIER" \
+            --name "$ADC_VERIFIER_NAME" --out ../result/verify | tee -a "$GITHUB_STEP_SUMMARY" || true
+          uv run agentic-datacenter bench record ../result/verify
+      - name: Attest which commit and which job made the record
+        if: env.ADC_RESULT == 'yes' && !github.event.repository.private
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: result/verify/provenance.json
+      - name: This week's cases, on the main branch
+        if: env.ADC_RESULT != 'yes'
+        working-directory: adc
+        run: |
+          uv run agentic-datacenter verify run --week "$(date -u +%G-W%V)" \
+            --verifier "$ADC_VERIFIER" --name "$ADC_VERIFIER_NAME" --out ../result/weekly \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agentic-datacenter-${{ env.ADC_RESULT == 'yes' && 'verification-result' || 'verification-week' }}-${{ github.run_id }}
+          path: result/
+      - name: Refuse a case called consistent wrongly
+        if: env.ADC_RESULT == 'yes'
+        working-directory: adc
+        run: |
+          uv run python -c "import json,sys; c=json.load(open('../result/verify/verification_card.json')); print(c['status'], c['counts']); sys.exit(c['status'] != 'PASS')"

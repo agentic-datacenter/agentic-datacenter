@@ -222,8 +222,54 @@ def _table(card: Mapping[str, Any], gate: str) -> list[str]:
     return lines
 
 
+def is_verification(result: Mapping[str, Any]) -> bool:
+    """Whether a result is of the verification track (ADR 0062)."""
+    return Path(str(result["card"])).name == "verification_card.json"
+
+
+#: What a verification card counts, in the order a reader needs them (ADR 0062).
+VERIFY_COUNTS = (
+    ("correct", "Correct"),
+    ("false_accept", "Called consistent wrongly"),
+    ("false_reject", "Called inconsistent wrongly"),
+    ("undecided", "Left undecided where the evidence decides"),
+    ("overstated", "Called inconsistent where evidence is only missing"),
+    ("errors", "No usable answer"),
+)
+
+
+def verification_report(entry: Mapping[str, Any], result: Mapping[str, Any],
+                        repo: Path = REPO) -> str:  # fmt: skip
+    """The page of one verification result. The same template for every verifier."""
+    card_path = repo / str(result["card"])
+    card = json.loads(card_path.read_text(encoding="utf-8"))
+    counts, pack = card["counts"], card["pack"]
+    where = str(card_path.parent.relative_to(repo))
+    run = result.get("run")
+    made = f"[{result['kind']}]({run})" if isinstance(run, str) else str(result["kind"])
+    lines = [
+        GENERATED, "", f"# {entry['name']}: verification, `{pack['name']}`", "",
+        f"**Status: {card['status']}.** {counts['cases']} cases of the frozen pack "
+        f"`{pack['name']}` (`{pack['hash'][:12]}`), each an evidence bundle as it was made or "
+        "changed in one documented way, with a verdict this project knows by construction "
+        "([ADR 0062](../../design/adr/0062-a-verification-track.md)). A result of a system that "
+        "checks evidence; it is not ranked by any figure of a gate.", "",
+        "| | Cases |", "| --- | ---: |",
+        *[f"| {label} | {counts[key]} |" for key, label in VERIFY_COUNTS], "",
+        f"How far it has been checked: {made}, made {result.get('made', '')}, by version "
+        f"`{result.get('version', '')}`. [Every case]({SITE}/{where}/report.html), with what the "
+        "verifier said and its own answer.", "",
+        "What it shows: what this verifier said of these bundles. Not that it verifies "
+        "anything else, and the bundles are the simulator's own, unsigned records of a simulated "
+        "plant: a verdict about them is not a verdict about any real execution.", "",
+    ]  # fmt: skip
+    return "\n".join(lines)
+
+
 def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REPO) -> str:
     """Return the page of one result. The same template for every system."""
+    if is_verification(result):
+        return verification_report(entry, result, repo)
     card_path = repo / str(result["card"])
     card = json.loads(card_path.read_text(encoding="utf-8"))
     files = card_path.parent
@@ -346,6 +392,14 @@ def index(found: Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]], repo: Pa
         card_path = repo / str(result["card"])
         card = json.loads(card_path.read_text(encoding="utf-8"))
         where = str(card_path.parent.relative_to(repo))
+        if is_verification(result):
+            lines.append(
+                f"| {entry['name']} | {entry['relation']} | {result['kind']} | "
+                f"`{result['agentic_datacenter']}` | verification | not applicable | "
+                f"{result.get('made', '')} | [page]({page_name(entry, result)}) · "
+                f"[drawn]({SITE}/{where}/report.html) |"
+            )
+            continue
         lines.append(
             f"| {entry['name']} | {entry['relation']} | {result['kind']} | "
             f"`{result['agentic_datacenter']}` | {tier(card)} | "

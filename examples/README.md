@@ -10,6 +10,8 @@ Small gate examples and a facility to start your own from, and a recorded run of
 | `http-gate/server.py` | An HTTP gate, standard library only. Use this when you need a long-lived service. |
 | `mandate-verifier/verify.py` | Who may act, worked out from signed mandate statements: the rule of `docs/reference/mandate-statements.md` in a hundred lines, to copy or port. Needs `cryptography`. Runs the test vectors. |
 | `ci/agentic-datacenter.yml` | A workflow to copy into your own repository, with one line to set (`ADC_GATE`): the interface check, one run with its receipts and a quick benchmark on every change, the week's scenarios every Monday and a result to report every month. |
+| `ci/agentic-datacenter-verifier.yml` | The workflow for a system that checks evidence (ADR 0062), with one line to set (`ADC_VERIFIER`): the week's cases every Monday and the frozen pack every month. |
+| `verifier/adapter.py` | A starter verifier (MIT, standard library only) that answers one case of the verification track. |
 | `python-gate/` | A gate as a Python package, found by Agentic-Datacenter through an entry point. |
 | `byodc/` | A facility bundle: six PODs of three kinds on the generic plant (ADR 0033). Start your own facility from it. |
 | `llm-agent/` | The transcript of a run of a language-model agent, made by a scripted stand-in, that replays with no key (ADR 0035). |

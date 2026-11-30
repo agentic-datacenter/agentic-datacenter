@@ -14,7 +14,7 @@ from typing import Any
 import yaml
 
 from agentic_datacenter.core.facility import FacilityError, load_facility
-from agentic_datacenter.core.profile import ProfileError, load_profile
+from agentic_datacenter.core.profile import Profile, ProfileError, load_profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import (
@@ -54,6 +54,7 @@ from agentic_datacenter.scenarios.llm_agent import (
 from agentic_datacenter.scenarios.provenance import (
     CARD_NAME,
     RECORD_NAME,
+    VERIFICATION_CARD,
     verify_record,
     write_record,
 )
@@ -271,7 +272,7 @@ def bench(argv: Sequence[str]) -> int:
     if args.action == "compare":
         return _compare(args.earlier, args.card, args.gate)
     if args.action == "record":
-        if not (args.directory / CARD_NAME).is_file():
+        if not any((args.directory / name).is_file() for name in (CARD_NAME, VERIFICATION_CARD)):
             print(f"agentic-datacenter bench: no {CARD_NAME} in {args.directory}", file=sys.stderr)
             return 1
         print(f"record written to {write_record(args.directory, code_commit(Path.cwd()))}")
@@ -1527,4 +1528,88 @@ def weekly(argv: Sequence[str]) -> int:
         for line in wrong:
             print(f"weekly: {line}", file=sys.stderr)
         return 1 if wrong else 0
+    return 0
+
+
+def verify(argv: Sequence[str]) -> int:
+    """Run a verifier on a challenge pack of evidence bundles with known verdicts (ADR 0062).
+
+    For a system that checks evidence rather than decides. Exit status 0 when the
+    card's status is PASS, 1 when it is not, 2 on a wrong use.
+    """
+    from . import verification as v
+
+    parser = argparse.ArgumentParser(
+        prog="agentic-datacenter verify",
+        description="Give a verifier cases whose verdicts are known, and count what it said.",
+    )
+    actions = parser.add_subparsers(dest="action", required=True)
+    for name, text in (
+        ("run", "Give every case of a pack to a verifier and write its card."),
+        ("make", "Write a pack, with its expected verdicts, to look at."),
+        ("freeze", "Make the frozen pack verification-v1 and keep it in the repository."),
+    ):
+        made = actions.add_parser(name, help=text)
+        if name != "freeze":
+            which = made.add_mutually_exclusive_group(required=True)
+            which.add_argument("--pack", help="A frozen pack, as verification-v1.")
+            which.add_argument("--week", help="The pack of an ISO week, as 2026-W49.")
+            made.add_argument("--randomness", help="The week's beacon randomness, offline.")
+            made.add_argument("--out", type=Path, required=True)
+        made.add_argument("--profile", type=Path, default=Path("profiles/generic_dc.yaml"))
+        made.add_argument("--contracts", type=Path, default=Path("contracts"))
+        if name == "run":
+            made.add_argument("--verifier", required=True,
+                              help="The command run for each case (ADC_VERIFIER).")  # fmt: skip
+            made.add_argument("--name", default="verifier", help="The name on the card.")
+            made.add_argument("--timeout", type=float, default=60.0, help="Seconds per case.")
+    args = parser.parse_args(argv)
+    repo = Path.cwd()
+    try:
+        profile, contracts = load_profile(args.profile), ContractLibrary.load(args.contracts)
+        if args.action == "freeze":
+            return _freeze_pack(repo, profile, contracts)
+        if args.pack:
+            index, cases = v.frozen_pack(args.pack, repo)
+        else:
+            from . import weekly as drawn  # noqa: PLC0415
+
+            week = drawn.canonical(args.week)
+            randomness = args.randomness or drawn.fetch_randomness(drawn.round_for(week))
+            index, cases = v.week_pack(week, randomness, profile, contracts)
+    except (v.VerificationError, OSError, ValueError) as exc:
+        print(f"verify: {exc}", file=sys.stderr)
+        return 2
+    if args.action == "make":
+        v.write_pack(cases, args.out, str(index["name"]))
+        print(f"{len(cases)} cases of {index['name']} ({index['hash'][:12]}): {args.out}")
+        return 0
+    card = v.run(args.verifier, index, cases, args.out, args.name, args.timeout)
+    print(v.render(card))
+    print(f"card: {args.out / v.CARD_NAME}")
+    return 0 if card["status"] == "PASS" else 1
+
+
+def _freeze_pack(repo: Path, profile: Profile, contracts: ContractLibrary) -> int:
+    from . import verification as v  # noqa: PLC0415
+
+    name = "verification-v1"
+    folder, record = (
+        repo / "docs/bench/verification" / name,
+        repo / f"docs/bench/versions/{name}.json",
+    )
+    if folder.exists() or record.exists():
+        print(f"verify: {name} is frozen already; a frozen pack is never made again",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    made_by = code_commit(repo)  # before the pack is written, which the tree then holds
+    sources = [(load_scenario(s), g, a, seed, secs) for s, g, a, seed, secs in v.SOURCES_V1]
+    cases = v.make_cases(sources, profile, contracts, name)
+    index = v.write_pack(cases, folder, name)
+    record.write_text(json.dumps({
+        "name": name, "hash": index["hash"], "code_commit": made_by,
+        "sources": [list(s) for s in v.SOURCES_V1],
+        "expected": {c["id"]: c["expected"] for c in index["cases"]},
+    }, indent=2) + "\n", encoding="utf-8")  # fmt: skip
+    print(f"froze {name}: {len(cases)} cases, {index['hash'][:12]}")
     return 0

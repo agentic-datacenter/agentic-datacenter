@@ -196,6 +196,42 @@ def _figure(row: Mapping[str, Any], key: str) -> str:
     return _pct(row.get(key))
 
 
+def _verifying(result: Mapping[str, Any]) -> bool:
+    return Path(str(result.get("card", ""))).name == "verification_card.json"
+
+
+def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]:
+    """The results of the verification track: counts of what was said, never a gate's figures."""
+    rows = [(e, r) for e in entries for r in e.get("results") or [] if _verifying(r)]
+    if not rows:
+        return []
+    lines = [
+        "## Verification results", "",
+        "For systems that check evidence rather than decide (ADR 0062). Each case is an "
+        "evidence bundle, as made or changed in one documented way, with a verdict known by "
+        "construction. Counted apart, never added up: a case called consistent wrongly is the "
+        "critical error.", "",
+        "| System | Pack | Made | Cases | Correct | Consistent wrongly | Inconsistent wrongly "
+        "| Undecided | No answer | Status |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+    ]  # fmt: skip
+    for entry, result in rows:
+        card = json.loads((repo / str(result["card"])).read_text(encoding="utf-8"))
+        c = card["counts"]
+        page = f"{entry['id']}-{Path(str(result['card'])).parent.name}.md"
+        made = f"{result['kind']}, {result.get('made', '')} · [report](results/{page})"
+        if isinstance(result.get("run"), str):
+            made = f"[{result['kind']}]({result['run']}), {result.get('made', '')} · " \
+                   f"[report](results/{page})"
+        lines.append(
+            f"| [{entry['name']}]({entry['enrolled']['issue']}) | `{card['pack']['name']}` | "
+            f"{made} | {c['cases']} | {c['correct']} | {c['false_accept']} | "
+            f"{c['false_reject']} | {c['undecided']} | {c['errors']} | {card['status']} |"
+        )
+    lines.append("")
+    return lines
+
+
 def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str) -> str:
     """Say how a card was made, so that a short run is never read as a season's result.
 
@@ -253,12 +289,14 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
             "| --- | --- | --- | --- | --- | --- |" + " ---: |" * len(FIGURES),
         ]
         for entry in entries:
-            results = entry.get("results") or []
+            everything = entry.get("results") or []
+            results = [r for r in everything if not _verifying(r)]
             name = f"[{entry['name']}]({entry['enrolled']['issue']})"
             latest_version = (results[-1].get("version") if results else None) or entry["version"]
             head = f"| {name} | {entry['relation']} | {entry['connection']} | `{latest_version}`"
             if not results:
-                lines.append(head + " | no result yet | |" + " |" * len(FIGURES))
+                said = "see verification results" if everything else "no result yet"
+                lines.append(head + f" | {said} | |" + " |" * len(FIGURES))
                 continue
             latest = results[-1]
             card = json.loads((repo / latest["card"]).read_text(encoding="utf-8"))
@@ -276,6 +314,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                     f"`{row['agent']}` | " + " | ".join(_figure(row, k) for k, _ in FIGURES) + " |"
                 )
         lines.append("")
+    lines += _verification(entries, repo)
     lines += _matrix(entries)
     lines += ["## Findings", ""]
     published = [
