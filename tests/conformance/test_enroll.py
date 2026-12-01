@@ -98,6 +98,10 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(enroll, "_told", lambda number: False)
     monkeypatch.setattr(enroll, "_tell", lambda n, e, p: seen["told"].append(n))
     seen["claims"] = set()
+    seen["open"] = {}
+    monkeypatch.setattr(
+        enroll, "_proposed_already", lambda entry_id, text: seen["open"].get(entry_id) == text
+    )
     monkeypatch.setattr(
         enroll,
         "_claimed",
@@ -234,7 +238,7 @@ def test_a_pending_registration_is_never_taken_over_by_a_later_one(repo: dict, c
 
 
 def test_one_pending_registration_per_author(repo: dict, capsys: Any) -> None:
-    issues = [_issue(500 + n, name=f"Acme Gate {n}") for n in range(4)]
+    issues = [_issue(500 + n, name=f"Acme Gate {n}", repository=f"acme/gate{n}") for n in range(4)]
     done = enroll.sync(issues, repo["root"])
     assert done == ["enroll acme-gate-0: https://github.com/x/pull/1"]
     assert capsys.readouterr().out.count("already has a registration pending") == 3
@@ -245,3 +249,15 @@ def test_a_run_proposes_a_bounded_number_of_entries(repo: dict, capsys: Any) -> 
               for n in range(enroll.MAX_PROPOSALS + 3)]  # fmt: skip
     assert len(enroll.sync(issues, repo["root"])) == enroll.MAX_PROPOSALS
     assert "the rest wait" in capsys.readouterr().out
+
+
+def test_a_proposal_already_open_as_it_is_is_not_pushed_again(repo: dict) -> None:
+    """Each edit of an issue would push the branch again and start every check anew."""
+    assert enroll.sync([_issue()], repo["root"])
+    path = repo["root"] / "docs/bench/participants/acme-gate.yaml"
+    repo["open"]["acme-gate"] = path.read_text(encoding="utf-8")
+    path.unlink()
+    assert enroll.sync([_issue()], repo["root"]) == []
+    assert len(repo["proposed"]) == 1
+    repo["open"]["acme-gate"] = "an older text"
+    assert enroll.sync([_issue()], repo["root"]), "a changed registration is proposed again"

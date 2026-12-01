@@ -99,6 +99,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(enroll.github_api, "propose", lambda *a: "https://github.com/x/pull/1")
     monkeypatch.setattr(enroll, "_page", lambda repo: None)
     monkeypatch.setattr(enroll, "_told", lambda number: True)
+    monkeypatch.setattr(enroll, "_proposed_already", lambda entry_id, text: False)
     return tmp_path
 
 
