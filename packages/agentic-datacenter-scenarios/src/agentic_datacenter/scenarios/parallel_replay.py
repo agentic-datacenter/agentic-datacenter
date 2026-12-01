@@ -28,6 +28,7 @@ from agentic_datacenter.governance.gate import GovernanceGate
 from agentic_datacenter.scenarios.agents import Agent
 from agentic_datacenter.scenarios.counterfactual import Judgement, judge_run, label
 from agentic_datacenter.scenarios.harness import HASH_EVERY_S, RunResult, ScenarioRun
+from agentic_datacenter.scenarios.recorded import Recording, playback_factory, recording_factory
 from agentic_datacenter.scenarios.scenario import Scenario
 
 #: Simulated run lengths of replay each helper must have to be worth starting.
@@ -105,41 +106,39 @@ def _judge_share(
     """Repeat the run and judge the proposals of *share*; what one helper does.
 
     The steps are those of ``judge_run`` for the branches it is given: the
-    same captures and gate snapshots, the same forced outcome, the same end,
+    same captures, the same playback of the gate's answers, the same forced outcome, the same end,
     and the oracle's own :func:`label`.
 
     Returns:
         The final state hash of the repeated run, for the caller to compare
         with its own, and the judgements in the order of *share*.
     """
+    recording = Recording()
+    counting = recording_factory(make_gate, recording)
+    playback = playback_factory(recording)
 
-    def new_run() -> ScenarioRun:
+    def new_run(gate: Callable[[ContractLibrary], GovernanceGate]) -> ScenarioRun:
         return ScenarioRun(
-            scenario, profile, make_gate, operating_profile, make_agent, seed, contracts,
+            scenario, profile, gate, operating_profile, make_agent, seed, contracts,
             duration_s,
         )  # fmt: skip
 
     wanted = {second for _, second in share}
-    actual_run = new_run()
+    actual_run = new_run(counting)
     restorable = getattr(actual_run.gate, "restorable", True)
-    snapshots = not restorable and hasattr(actual_run.gate, "snapshot_state")
     actual_run.capture_at = wanted if restorable else ()
     actual = actual_run.run(keep_captures=True)
     source = actual_run
-    if snapshots:
-        source = new_run()
-        source.capture_at = source.snapshot_gate_at = wanted
+    if not restorable:
+        source = new_run(playback)
+        source.capture_at = wanted
         source.advance(source.length, keep_captures=True)
     judgements = []
     for index, (chosen, second) in enumerate(share):
-        branch = new_run()
-        if restorable or snapshots:
-            branch.restore(source.captures[second])
-        if snapshots:
-            branch.gate.restore_state(source.gate_snapshots[second])  # type: ignore[attr-defined]
+        branch = new_run(playback)
+        branch.restore(source.captures[second])
         if all(later != second for _, later in share[index + 1 :]):
             source.captures.pop(second, None)
-            source.gate_snapshots.pop(second, None)
         branch.world.path.forced[chosen.proposal_id] = "block" if chosen.executed else "execute"
         end = _end(second, horizon_s, actual_run.length)
         if end < actual_run.length:

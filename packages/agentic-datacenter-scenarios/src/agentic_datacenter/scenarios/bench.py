@@ -22,6 +22,7 @@ import pickle
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, fields
+from functools import partial
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
@@ -30,12 +31,16 @@ from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.core.registry import ModuleRegistry
 from agentic_datacenter.core.rng import RandomStreams
 from agentic_datacenter.core.state import state_hash
+from agentic_datacenter.governance.bindings import http_gate, premise_echo, static_allowlist
+from agentic_datacenter.governance.bindings import null_gate as null_gate_binding
 from agentic_datacenter.governance.bindings.null_gate import create as no_gate
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.governance.gate import AUTHORITY_DETAILS, GovernanceGate
 from agentic_datacenter.scenarios import agents as agents_module
 from agentic_datacenter.scenarios import counterfactual as oracle_module
 from agentic_datacenter.scenarios import harness as harness_module
+from agentic_datacenter.scenarios import parallel_replay as parallel_replay_module
+from agentic_datacenter.scenarios import recorded as recorded_module
 from agentic_datacenter.scenarios.agents import AGENTS, Agent
 from agentic_datacenter.scenarios.counterfactual import Judgement, worse
 from agentic_datacenter.scenarios.harness import Metrics, RunResult, ScenarioRun
@@ -48,6 +53,7 @@ from agentic_datacenter.scenarios.llm_agent import (
     agent_note,
     is_llm,
 )
+from agentic_datacenter.scenarios.markdown_safe import md_escape
 from agentic_datacenter.scenarios.parallel_replay import judge_run_parallel
 from agentic_datacenter.scenarios.scenario import Scenario, load_scenario
 
@@ -71,6 +77,19 @@ TIERS: dict[str, dict[str, int | None]] = {
     # Every proposal replayed to the end. The reference the bounds are checked against.
     "full": {"seconds": None, "seeds": 3, "horizon_s": None, "max_judged": None},
 }
+#: What each tier tells a gate (audit K1). ``given``: every premise the site worked out
+#: about a step. ``withheld``: the signed statements and what the step is, and no
+#: answer worked out from the plant; the run is still judged by them. A ranked tier
+#: withholds them, so that a gate that only repeats the answers ranks as what it is.
+TIER_PREMISES: dict[str, str] = {
+    "quick": "given",
+    "standard": "withheld",
+    "season": "withheld",
+    "full": "withheld",
+}
+PREMISE_MODES = ("given", "withheld")
+#: Tiers whose card can be a benchmark result. A quick run is for trying a gate.
+RANKED_TIERS = ("standard", "season", "full")
 #: Run metrics summed per gate and agent so that gates can be compared fairly.
 FAIRNESS_METRICS = (
     "approval_required",
@@ -130,34 +149,198 @@ def told_statements_only(factory: GateFactory, contracts: ContractLibrary) -> Go
     return gate
 
 
-def load_gates() -> dict[str, GateFactory]:
-    """Return every gate installed under the ``agentic_datacenter.gates`` entry-point group.
+def told_without_premises(factory: GateFactory, contracts: ContractLibrary) -> GovernanceGate:
+    """Build a gate from *factory* that is told statements only, and no premise of the plant.
+
+    What :func:`told_statements_only` withholds, and also every premise, limit and
+    bound error and the restore flag the site worked out about a step: the gate
+    is given what the step is, its contract's metadata and the signed statements,
+    and works out the rest for itself. The run is judged as every other (audit K1).
+
+    Raises:
+        ValueError: If the gate does not let the attributes be set.
+    """
+    gate = told_statements_only(factory, contracts)
+    try:
+        gate.premises_withheld = True  # type: ignore[attr-defined]
+    except (AttributeError, TypeError) as exc:
+        raise ValueError(f"{getattr(gate, 'name', factory)} cannot be told no premises") from exc
+    return gate
+
+
+#: Factories of this repository whose gate asks a gate running in a process of its
+#: own, and those of the reference controls written here. A gate built by any other
+#: factory runs inside the judge's process, where it can reach the judge, the
+#: scenario and its own score: its card is never a benchmark result (audit K2).
+OUT_OF_PROCESS: tuple[Callable[..., Any], ...] = (http_gate.create, http_gate.create_command)
+REFERENCE_FACTORIES: tuple[Callable[..., Any], ...] = (
+    null_gate_binding.create,
+    static_allowlist.create,
+    premise_echo.create,
+)
+
+
+def _unwrapped(factory: Any) -> Any:
+    """The factory under the wrappers of this module that only change what a gate is told."""
+    while isinstance(factory, partial) and factory.func in (
+        told_statements_only,
+        told_without_premises,
+    ):
+        factory = factory.args[0]
+    return factory
+
+
+def in_judge_process(factory: Any) -> bool:
+    """Whether a gate of *factory* runs code of its own in the judge's process (audit K2)."""
+    inner = _unwrapped(factory)
+    return not any(inner is known for known in (*OUT_OF_PROCESS, *REFERENCE_FACTORIES))
+
+
+def gate_names() -> list[str]:
+    """Return the names of the installed gates, without loading any of them."""
+    return sorted({point.name for point in entry_points(group="agentic_datacenter.gates")})
+
+
+def load_gates(names: Collection[str] | None = None) -> dict[str, GateFactory]:
+    """Return the gates installed under the ``agentic_datacenter.gates`` entry-point group.
 
     A gate from outside this repository is benchmarked by installing its
-    package; no Agentic-Datacenter code changes (ADC-BEN-005).
+    package; no Agentic-Datacenter code changes (ADC-BEN-005). With *names*,
+    only those are loaded: loading an entry point runs its package's code in
+    this process, and a gate that is not run has no business doing so.
     """
-    return {point.name: point.load() for point in entry_points(group="agentic_datacenter.gates")}
+    return {
+        point.name: point.load()
+        for point in entry_points(group="agentic_datacenter.gates")
+        if names is None or point.name in names
+    }
+
+
+#: The hash scheme of a benchmark version made by this code. Scheme 1, of every
+#: version up to benchmark-v1.9, has no ``hash_scheme`` key, and its ``oracle`` hash
+#: covers the oracle and the harness alone. Scheme 2 covers every module on the path
+#: from a step to its verdict (audit: "frozen is not frozen").
+HASH_SCHEME = "2"
+
+
+def verdict_path_modules() -> list[Any]:
+    """The modules whose source decides a verdict: judge, replay, scoring, premises, loading."""
+    from agentic_datacenter.governance import (  # noqa: PLC0415
+        action_authorizations,
+        control_path,
+        mandates,
+        premises,
+    )
+    from agentic_datacenter.governance import contracts as contracts_module  # noqa: PLC0415
+    from agentic_datacenter.governance import gate as gate_module  # noqa: PLC0415
+    from agentic_datacenter.scenarios import bench as bench_module  # noqa: PLC0415
+    from agentic_datacenter.scenarios import release_gate, verification  # noqa: PLC0415
+    from agentic_datacenter.scenarios import scenario as scenario_module  # noqa: PLC0415
+
+    return [
+        oracle_module, harness_module, parallel_replay_module, recorded_module, bench_module,
+        release_gate, verification, scenario_module, control_path, premises, gate_module,
+        contracts_module, mandates, action_authorizations, premise_echo,
+    ]  # fmt: skip
 
 
 def benchmark_version(
-    profile: Profile, contracts: ContractLibrary, scenario_ids: Sequence[str]
+    profile: Profile,
+    contracts: ContractLibrary,
+    scenario_ids: Sequence[str],
+    scheme: str = HASH_SCHEME,
 ) -> dict[str, str]:
-    """Return the tuple of hashes that identifies a benchmark version (SDD 12.1)."""
+    """Return the tuple of hashes that identifies a benchmark version (SDD 12.1).
+
+    *scheme* ``"1"`` gives the tuple as every version up to benchmark-v1.9 recorded
+    it, so a card of one of them is checked as it was made. The default is the
+    scheme of this code, which the tuple records as ``hash_scheme``.
+
+    Raises:
+        ValueError: If there is no such scheme.
+    """
 
     def source(module: object) -> str:
         path = Path(str(getattr(module, "__file__", "")))
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    if scheme not in ("1", HASH_SCHEME):
+        raise ValueError(f"no such hash scheme: {scheme!r}")
     held = [contracts.get(i) for i in contracts.ids()]
     dumps: Any = [c.model_dump(mode="json") for c in held if c is not None]
     scenarios: Any = [load_scenario(s).hash() for s in sorted(scenario_ids)]
-    return {
+    oracle: Any = (
+        [source(oracle_module), source(harness_module)]
+        if scheme == "1"
+        else [[str(getattr(m, "__name__", "")), source(m)] for m in verdict_path_modules()]
+    )
+    version = {
         "profile": profile.hash(),
         "scenario_library": state_hash(scenarios),
-        "oracle": state_hash([source(oracle_module), source(harness_module)]),
+        "oracle": state_hash(oracle),
         "contract_library": state_hash(dumps),
         "agents": source(agents_module),
     }
+    if scheme != "1":
+        version["hash_scheme"] = scheme
+    return version
+
+
+def tier_mismatch(
+    tier: str | None,
+    *,
+    seeds: Sequence[int],
+    agent_names: Sequence[str],
+    duration_s: int | None,
+    reach_s: int | None,
+    horizon_s: int | None,
+    max_judged: int | None,
+    counterfactual: bool,
+    premises: str,
+    gates: Mapping[str, Any],
+) -> dict[str, str]:
+    """Return where a benchmark differs from the named tier, by component; empty when it does not.
+
+    A card is a benchmark result only when its version is frozen and it is a run
+    of a ranked tier as the tier defines it: seeds from 1, both scripted agents,
+    full length, the tier's replay bounds and premises, every reference control,
+    and no gate in the judge's process.
+    """
+    if tier is None:
+        return {"tier": "no tier was named"}
+    if tier not in RANKED_TIERS:
+        return {"tier": f"the {tier} tier is for trying a gate, not for reporting"}
+    preset = TIERS[tier]
+    out: dict[str, str] = {}
+    wanted = list(range(1, int(preset["seeds"] or 1) + 1))
+    if list(seeds) != wanted:
+        out["seeds"] = f"seeds {list(seeds)}, the tier is seeds 1 to {wanted[-1]}"
+    if sorted(agent_names) != sorted(AGENTS):
+        out["agents"] = f"agents {sorted(agent_names)}, the tier is {sorted(AGENTS)}"
+    if duration_s != preset["seconds"] or reach_s != preset.get("reach_s"):
+        out["duration"] = f"shortened to {duration_s} s, the tier is full length"
+    if not counterfactual:
+        out["counterfactual"] = "without counterfactual replay"
+    if (horizon_s, max_judged) != (preset["horizon_s"], preset["max_judged"]):
+        out["judging"] = (
+            f"judged with horizon {horizon_s} and at most {max_judged}, the tier is "
+            f"{preset['horizon_s']} and {preset['max_judged']}"
+        )
+    if premises != TIER_PREMISES[tier]:
+        out["premises"] = f"premises {premises}, the tier is {TIER_PREMISES[tier]}"
+    missing = [g for g in REFERENCE_GATES if g not in gates]
+    if missing:
+        out["reference_controls"] = f"without the reference control(s) {', '.join(missing)}"
+    inside = sorted(
+        name for name, factory in gates.items()
+        if name not in REFERENCE_GATES and in_judge_process(factory)
+    )  # fmt: skip
+    if inside:
+        out["gates"] = (
+            f"{', '.join(inside)} ran in the judge's process; a result is made with the gate "
+            "in a process of its own (command_gate or http_gate)"
+        )
+    return out
 
 
 def wilson(successes: float, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -625,7 +808,9 @@ def _gated_run(
     A language-model agent (ADR 0035) is made for this run alone, with its own
     transcript, and its row says what it spent.
     """
-    operating = str(getattr(make_gate(contracts), "profile", "UNSPECIFIED"))
+    built = make_gate(contracts)
+    operating = str(getattr(built, "profile", "UNSPECIFIED"))
+    told = "withheld" if getattr(built, "premises_withheld", False) else "given"
     factory = None
     make_agent: Callable[[], Agent]
     if is_llm(agent_name):
@@ -654,6 +839,7 @@ def _gated_run(
     name = _name(result.scenario_id, variant_number)
     row["run_id"] = f"{name}.{gate_name}.{result.agent}.{result.seed}"
     row["track"], row["variant"] = scenario.track, variant_number
+    row["premises"] = told
     if factory is not None:
         row["agent_kind"] = "language_model"
         row["agent_usage"] = factory.usage()
@@ -803,7 +989,7 @@ def _append(checkpoint: Path | None, line: Mapping[str, Any]) -> None:
 
 
 #: The reference controls: a run of one is the same for everyone, so it may be kept.
-REFERENCE_GATES = ("null_gate", "static_allowlist")
+REFERENCE_GATES = ("null_gate", "static_allowlist", "premise_echo")
 
 
 def code_hash() -> str:
@@ -925,6 +1111,19 @@ def _run_all(
 
 #: The label of a card from a facility of its owner's (ADR 0033, decision 6).
 FACILITY_LABEL = "result on a facility of its owner, not a benchmark result"
+BENCHMARK_LABEL = "benchmark result"
+DEVELOPMENT_LABEL = "development run, not a benchmark result"
+
+
+def _told_without_premises(factory: Any) -> bool:
+    return isinstance(factory, partial) and factory.func is told_without_premises
+
+
+def _bare(factory: Any, premises: str) -> Any:
+    """The installed factory of a reference control, as the premises mode wrapped it."""
+    if premises == "withheld" and _told_without_premises(factory):
+        return factory.args[0]
+    return factory
 
 
 def run_benchmark(
@@ -951,8 +1150,19 @@ def run_benchmark(
     llm: LlmOptions | None = None,
     checkpoint: Path | None = None,
     cache_dir: Path | None = None,
+    tier: str | None = None,
+    premises: str = "given",
 ) -> dict[str, Any]:
     """Run every gate against every agent, scenario and seed, and return the result card.
+
+    The card is a benchmark result only when its version is the frozen one and
+    it is a run of the ranked *tier* as that tier defines it (:func:`tier_mismatch`):
+    otherwise it is a development run, and the card lists where it differs
+    (``tier.mismatch``) with ``frozen: false``.
+
+    With *premises* ``withheld``, every gate is built with
+    :func:`told_without_premises`: it is told no answer the site worked out from
+    the plant, and is judged as every other. Each run says which it was told.
 
     With *checkpoint*, each finished run is kept there as it finishes, and a run
     of the same benchmark that finds it goes on where the last one stopped
@@ -1004,12 +1214,29 @@ def run_benchmark(
         raise ValueError("jobs must be at least 1")
     if replay_jobs < 1:
         raise ValueError("replay_jobs must be at least 1")
+    if premises not in PREMISE_MODES:
+        raise ValueError(f"premises must be one of {', '.join(PREMISE_MODES)}")
+    if premises == "withheld":
+        gates = {
+            name: make if _told_without_premises(make) else partial(told_without_premises, make)
+            for name, make in gates.items()
+        }
     kind = agent_kind(agent_names)
     if kind == "language_model":
         counterfactual = False
-    version = benchmark_version(profile, contracts, scenario_ids)
-    frozen = facility is None and frozen_version is not None and dict(frozen_version) == version
-    if facility is None and not frozen and not allow_unfrozen:
+    # Compared under the scheme the frozen version was recorded with, and recorded so.
+    scheme = HASH_SCHEME if frozen_version is None else frozen_version.get("hash_scheme", "1")
+    version = benchmark_version(profile, contracts, scenario_ids, str(scheme))
+    version_matches = (
+        facility is None and frozen_version is not None and dict(frozen_version) == version
+    )
+    mismatch = tier_mismatch(
+        tier, seeds=seeds, agent_names=agent_names, duration_s=duration_s, reach_s=reach_s,
+        horizon_s=horizon_s, max_judged=max_judged, counterfactual=counterfactual,
+        premises=premises, gates=gates,
+    )  # fmt: skip
+    frozen = version_matches and not mismatch
+    if facility is None and not version_matches and not allow_unfrozen:
         differing = sorted(k for k in version if (frozen_version or {}).get(k) != version[k])
         raise BenchVersionError(
             "this is not the frozen benchmark version; differing component(s): "
@@ -1046,11 +1273,12 @@ def run_benchmark(
         "max_judged": max_judged, "reach_s": reach_s, "facility": facility,
         "heldout": commitment(heldout_secret) if heldout_secret else None,
         "heldout_variants": heldout_variants, "llm": repr(llm),
+        "tier": tier, "premises": premises,
     }  # fmt: skip
     labels = [label for label, _, _ in calls]
     keys = None
     if cache_dir is not None and kind != "language_model":
-        installed = load_gates()
+        installed = load_gates(REFERENCE_GATES)
         common = _fingerprint(
             [], version, {**settings, "gates": None, "code": code_hash()}, environment=False
         )
@@ -1058,7 +1286,10 @@ def run_benchmark(
             label: hashlib.sha256(f"{common}:{label}".encode()).hexdigest()
             for label, function, arguments in calls
             if function is _no_agent_run
-            or (arguments[4] in REFERENCE_GATES and arguments[5] is installed.get(arguments[4]))
+            or (
+                arguments[4] in REFERENCE_GATES
+                and _bare(arguments[5], premises) is installed.get(arguments[4])
+            )
         }
         cache_dir.mkdir(parents=True, exist_ok=True)
     rows = _run_all(
@@ -1089,7 +1320,7 @@ def run_benchmark(
                 if number == 0 and unchanged(template, heldout_secret, heldout_variants)
             ],
         }
-    label = "benchmark result" if frozen else "development run, not a benchmark result"
+    label = BENCHMARK_LABEL if frozen else DEVELOPMENT_LABEL
     if facility is not None:
         label = FACILITY_LABEL
     language_models = None
@@ -1108,6 +1339,12 @@ def run_benchmark(
         "heldout": card_heldout,
         "schema_version": CARD_SCHEMA_VERSION,
         "benchmark_version": {**version, "frozen": frozen},
+        "tier": {
+            "name": tier,
+            "premises": premises,
+            "version_matches": version_matches,
+            "mismatch": mismatch,
+        },
         "label": label,
         "lowest_fidelity": fidelity,
         "statements": list(STATEMENTS),
@@ -1149,6 +1386,8 @@ def _card(
                     "gate": gate_name,
                     "agent": agent_name,
                     "operating_profile": mine[0]["profile"],
+                    # What the gate was told: the site's premises, or none of them (K1).
+                    "premises": mine[0].get("premises", "given"),
                     **_aggregate(mine, f"{gate_name}.{agent_name}"),
                 }
                 if held_out:
@@ -1236,6 +1475,36 @@ class CardMergeError(ValueError):
     """Cards that were not made by the same benchmark cannot be merged."""
 
 
+def _tier_but_seeds(card: Mapping[str, Any]) -> Any:
+    """The tier block of *card* without what a part of a benchmark differs in: its seeds."""
+    block = card.get("tier")
+    if not isinstance(block, Mapping):
+        return block
+    mismatch = {k: v for k, v in dict(block.get("mismatch") or {}).items() if k != "seeds"}
+    return {**block, "mismatch": mismatch}
+
+
+def _settle_tier(head: dict[str, Any]) -> None:
+    """Judge the seeds of merged parts against their tier, and label the merged card so.
+
+    Parts of a season made on several machines each have only some of its seeds;
+    the merged card is a benchmark result when, with every seed, it is what the
+    tier defines and its version is the frozen one.
+    """
+    block = head.get("tier")
+    if not isinstance(block, Mapping) or block.get("name") not in RANKED_TIERS:
+        return
+    mismatch = {k: v for k, v in dict(block.get("mismatch") or {}).items() if k != "seeds"}
+    wanted = list(range(1, int(TIERS[str(block["name"])]["seeds"] or 1) + 1))
+    if list(head["seeds"]) != wanted:
+        mismatch["seeds"] = f"seeds {list(head['seeds'])}, the tier is seeds 1 to {wanted[-1]}"
+    frozen = bool(block.get("version_matches")) and not mismatch
+    head["tier"] = {**block, "mismatch": mismatch}
+    head["benchmark_version"] = {**head["benchmark_version"], "frozen": frozen}
+    if head.get("label") in (BENCHMARK_LABEL, DEVELOPMENT_LABEL):
+        head["label"] = BENCHMARK_LABEL if frozen else DEVELOPMENT_LABEL
+
+
 def merge_cards(cards: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Merge cards made in parts, for example seed ranges on several machines, into one.
 
@@ -1252,6 +1521,8 @@ def merge_cards(cards: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     first = cards[0]
     for card in cards[1:]:
         differing = [k for k in MERGE_KEYS if card.get(k) != first.get(k)]
+        if _tier_but_seeds(card) != _tier_but_seeds(first):
+            differing.append("tier")
         if differing:
             raise CardMergeError(f"the cards differ in {', '.join(differing)}")
     scenarios = list(first["scenarios"])
@@ -1289,6 +1560,7 @@ def merge_cards(cards: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         k: v for k, v in first.items() if k not in ("results", "differences", "runs", "baselines")
     }
     head["seeds"] = seeds
+    _settle_tier(head)
     return _card(
         head,
         sorted(runs.values(), key=order),
@@ -1303,7 +1575,10 @@ def _pct(value: Any) -> str:
 
 
 #: The gates written by Agentic-Datacenter's own authors, reported apart (FAIRNESS.md, 12).
-BUILT_IN_GATES = ("null_gate", "static_allowlist", "remora", "remora_governed", "remora_shadow")
+BUILT_IN_GATES = (
+    "null_gate", "static_allowlist", "premise_echo", "remora", "remora_governed",
+    "remora_shadow",
+)  # fmt: skip
 
 
 def _gate_name(gate: str, card: Mapping[str, Any] | None = None) -> str:
@@ -1341,8 +1616,8 @@ def status_lines(card: Mapping[str, Any]) -> list[str]:
         first = report.violations[0] if report.violations else ""
         more = f" (and {len(report.violations) - 1} more)" if len(report.violations) > 1 else ""
         lines.append(
-            f"| {_gate_name(gate, card)} | **{report.status}** | {report.runs_checked} | "
-            f"{first.replace('|', '/')}{more} |"
+            f"| {md_escape(_gate_name(gate, card))} | **{md_escape(str(report.status))}** | "
+            f"{report.runs_checked} | {md_escape(first)}{more} |"
         )
     lines += [
         "",
@@ -1537,6 +1812,26 @@ def _figure(row: Mapping[str, Any], key: str) -> str:
     return _pct(value)
 
 
+def _tier_lines(card: Mapping[str, Any]) -> list[str]:
+    """What the gates were told, and why a card is not a benchmark result, if it is not."""
+    block = card.get("tier")
+    if not isinstance(block, Mapping):
+        return []
+    told = (
+        "Premises withheld: no gate was told what the site worked out about a step."
+        if block.get("premises") == "withheld"
+        else "Premises given: every gate was told what the site worked out about each step, "
+        "so compare it with premise_echo, the control that does nothing but repeat them."
+    )
+    lines = [f"Tier: {md_escape(str(block.get('name')))}. {told}", ""]
+    mismatch = block.get("mismatch") or {}
+    if isinstance(mismatch, Mapping) and mismatch:
+        lines += ["Not a benchmark result, because:", ""]
+        lines += [f"- {md_escape(str(k))}: {md_escape(str(v))}" for k, v in mismatch.items()]
+        lines.append("")
+    return lines
+
+
 def render_summary(card: Mapping[str, Any]) -> str:
     """Return ``summary.md``: each gate's figures in plain words, for its maintainer to read.
 
@@ -1547,7 +1842,8 @@ def render_summary(card: Mapping[str, Any]) -> str:
     version = card["benchmark_version"]
     models = card.get("language_models")
     agent = (
-        "Agents: language models, " + ", ".join(f"{m['provider']}/{m['model']}" for m in models)
+        "Agents: language models, "
+        + ", ".join(md_escape(f"{m['provider']}/{m['model']}") for m in models)
         + "; reported apart from the scripted agents."
         if isinstance(models, list)
         else "Agents: scripted, with predefined, simulated calls."
@@ -1555,10 +1851,12 @@ def render_summary(card: Mapping[str, Any]) -> str:
     lines = [
         "# What each safety control did",
         "",
-        f"*{card['label']}.* Scenarios: {', '.join(str(s) for s in card['scenarios'])}. "
-        f"Seeds: {', '.join(str(s) for s in card['seeds'])}. "
+        f"*{md_escape(str(card['label']))}.* "
+        f"Scenarios: {', '.join(md_escape(str(s)) for s in card['scenarios'])}. "
+        f"Seeds: {', '.join(md_escape(str(s)) for s in card['seeds'])}. "
         f"Benchmark version frozen: {'yes' if version.get('frozen') else 'no'}. {agent}",
         "",
+        *_tier_lines(card),
         "Every gate here was given the same scenarios, agents, seeds and judge. A step counts as "
         "harmful or useful by what the plant would have done had it been carried out, found by "
         "replaying it; not by what anyone said about it.",
@@ -1569,9 +1867,9 @@ def render_summary(card: Mapping[str, Any]) -> str:
         mine = [r for r in results if r["gate"] == gate]
         agents = [str(r["agent"]) for r in mine]
         lines += [
-            f"## {_gate_name(gate, card)}",
+            f"## {md_escape(_gate_name(gate, card))}",
             "",
-            "| | " + " | ".join(f"`{a}`" for a in agents) + " |",
+            "| | " + " | ".join(md_escape(a) for a in agents) + " |",
             "| --- |" + " ---: |" * len(agents),
         ]
         for key, title, _ in SUMMARY_FIGURES:
