@@ -553,3 +553,23 @@ def test_a_failed_call_is_kept_on_the_gate_and_a_good_one_is_not(example_url: st
     gate = HttpGate(example_url)
     gate.evaluate(PROPOSAL, CLEAN, ACTOR)
     assert gate.failures == []
+
+
+@pytest.mark.req("ADC-GOV-008")
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_a_command_that_never_stops_writing_is_cut_off_not_read_whole(
+    tmp_path: Path, stream: str
+) -> None:
+    # A command that writes without end was read whole before it was judged: an
+    # audit run reached 3.6 GB. It is stopped once it passes the cap, well before
+    # its time is up, and abstains with the reason.
+    import time
+
+    endless = _command(
+        tmp_path, f"while True:\n    sys.{stream}.write('x' * 65536)\n    sys.{stream}.flush()\n"
+    )
+    started = time.monotonic()
+    decision = CommandGate(endless, timeout_s=20).evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert time.monotonic() - started < 15
+    assert decision.verdict is Verdict.ABSTAIN
+    assert "longer than" in decision.reasons[0]
