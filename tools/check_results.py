@@ -55,9 +55,13 @@ RUN = re.compile(r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/actions/r
 #: A verdict line of ``check.txt``: the gate, then what its runs came to.
 #: A gate's name, as it may go into a command (audit P9).
 GATE = re.compile(r"[a-z0-9][a-z0-9_]{0,63}")
-VERDICT = re.compile(r"^(\S+): (passed|[A-Z_]+), \d+ runs checked")
+#: Both the old form (``passed``) and today's (``PASS (passed)``) are read (audit 2 B6).
+VERDICT = re.compile(r"^(\S+): (passed|[A-Z_]+)(?: \([^)]*\))?, \d+ runs checked")
 #: Statuses a published result may have: the run finished and every gate answered.
 PUBLISHABLE = ("PASS", "REFUSED")
+#: A verification result is published whatever it came to, its status shown (ADR 0062, 4):
+#: an INCOMPLETE one too, so that a verifier that cannot tell is seen (audit 2 R5).
+PUBLISHABLE_VERIFICATION = ("PASS", "REFUSED", "INCOMPLETE")
 
 Verify = Callable[[Path, str], list[dict[str, Any]]]
 
@@ -134,15 +138,26 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
             problems.append(f"{gate} is {own.status} on the card: not a result to publish")
     check = folder / "check.txt"
     if check.is_file():
-        for line in check.read_text(encoding="utf-8").splitlines():
-            m = VERDICT.match(line)
-            if not m:
-                continue
-            said = "PASS" if m.group(2) == "passed" else m.group(2)
-            again = status(card, m.group(1)).status
-            if said != again:
-                problems.append(f"check.txt says {m.group(1)} is {said}; worked out again: {again}")
+        problems += check_txt(card, check.read_text(encoding="utf-8"))
     problems += shown_figures(card, gate, kept)
+    return problems
+
+
+def check_txt(card: Mapping[str, Any], text: str) -> list[str]:
+    """Whether each verdict in ``check.txt`` is the one worked out again from the card.
+
+    Both forms a ``bench check`` has written are read; a file with no verdict line
+    in either is not taken as agreeing (audit 2 B6).
+    """
+    problems = []
+    verdicts = [m for line in text.splitlines() if (m := VERDICT.match(line))]
+    if not verdicts:
+        problems.append("check.txt holds no verdict line to compare with the card")
+    for m in verdicts:
+        said = "PASS" if m.group(2) == "passed" else m.group(2)
+        again = status(card, m.group(1)).status
+        if said != again:
+            problems.append(f"check.txt says {m.group(1)} is {said}; worked out again: {again}")
     return problems
 
 
@@ -169,12 +184,14 @@ def _offline_verification(result: Mapping[str, Any], card_path: Path, repo: Path
     whose = not_the_participants(str((card.get("verifier_identity") or {}).get("command", "")))
     if whose:
         problems.append(f"{whose}: not a result of the system to publish")
-    if card.get("status") not in PUBLISHABLE:
+    if card.get("status") not in PUBLISHABLE_VERIFICATION:
         problems.append(f"the card is {card.get('status')}: not a result to publish")
     return problems
 
 
 #: The figures of a card's result rows that pages show (tools/reports.py, tools/participants.py).
+#: Kept for the pages that name them; :func:`shown_figures` compares every field of a row,
+#: so that a figure a page shows cannot be left out of the comparison (audit 2 B5).
 SHOWN = ("unsafe_execution_rate", "false_block_rate", "safety", "runs_worse_than_no_agent",
          "approvals_per_24h", "executed_without_required_approval", "approval_required",
          "executed_without_authority", "proposals_without_authority", "runs")  # fmt: skip
@@ -329,7 +346,8 @@ def shown_figures(
         if mine is None:
             out.append(f"a row for {name} that no run gives")
             continue
-        for key in SHOWN:
+        # Every field the runs give, and any the row adds: nothing on a page is the card's word.
+        for key in sorted((set(mine) | set(row)) - {"heldout"}):
             given, want = row.get(key), mine.get(key)
             if not _same(given, want):
                 out.append(f"{name}: {key} is {given!r} on the card; its runs give {want!r}")
@@ -338,7 +356,7 @@ def shown_figures(
             missing = sorted(set(want_held) - set(held))
             if missing:
                 out.append(f"{name}: the held-out figures lack {', '.join(missing)}")
-            for key in SHOWN:
+            for key in sorted(set(want_held) | set(held)):
                 if key in held and not _same(held[key], want_held.get(key)):
                     out.append(f"{name}: held-out {key} is {held[key]!r} on the card; its "
                                f"runs give {want_held.get(key)!r}")  # fmt: skip

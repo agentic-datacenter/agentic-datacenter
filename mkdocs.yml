@@ -106,6 +106,7 @@ nav:
       - Signed action authorizations: reference/action-authorizations.md
       - Evidence model: reference/evidence-model.md
       - What a status shows: reference/what-a-status-shows.md
+      - What each check promises: reference/threat-model.md
       - Words used here: reference/glossary.md
       - Command line: reference/cli.md
       - Profile schema: reference/profile_schema.md
