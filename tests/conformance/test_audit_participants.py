@@ -224,6 +224,7 @@ def _card_folder(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
     folder = tmp_path / "results/remora/benchmark-v1.7"
     shutil.copytree(source, folder)
     shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
+    shutil.copytree(REPO / "results/canonical", tmp_path / "results/canonical")
     return folder, json.loads((folder / "result_card.json").read_text())
 
 

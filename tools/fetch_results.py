@@ -168,7 +168,8 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
         str(entry["id"]), repo / "docs/bench/participants"
     ) or check_results.offline(str(entry["gate"]), result, repo)
     if not problems:
-        problems = check_results.attestation(result, repo)
+        workflow = str(entry["ci"]["workflow"])
+        problems = check_results.attestation(result, repo, workflow=workflow)
     if problems:
         shutil.rmtree(folder, ignore_errors=True)
         return None, problems

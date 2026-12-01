@@ -111,6 +111,7 @@ def test_p5_a_figure_shown_that_the_runs_do_not_give_is_refused(tmp_path: Path) 
     check = _tool("check_results")
     shutil.copytree(REPO / PUBLISHED, tmp_path / PUBLISHED)
     shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
+    shutil.copytree(REPO / "results/canonical", tmp_path / "results/canonical")
     result = {"card": f"{PUBLISHED}/result_card.json", "agentic_datacenter": "benchmark-v1.7"}
     assert check.offline("remora_governed", result, tmp_path) == [], "control: as published"
     path = tmp_path / PUBLISHED / "result_card.json"

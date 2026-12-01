@@ -577,6 +577,22 @@ def _compare(earlier: Path, path: Path, gates: Sequence[str] | None) -> int:
     return 1 if worse else 0
 
 
+def _canonical(version_file: Path, frozen: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The maintainers' rows of the frozen version, ``results/canonical/<tag>.json`` (K3).
+
+    The tag is the record in ``docs/bench/versions/`` with the frozen hashes; None when
+    there is none, or no rows are kept for it, and the card is then not published.
+    """
+    root = version_file.resolve().parents[2]
+    wanted = (frozen or {}).get("version")
+    for record in sorted((root / "docs/bench/versions").glob("benchmark-*.json")):
+        if json.loads(record.read_text(encoding="utf-8")).get("version") == wanted:
+            rows = root / "results/canonical" / record.name
+            if rows.is_file():
+                return json.loads(rows.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+    return None
+
+
 def _check(path: Path, gates: Sequence[str], publication: bool = False) -> int:
     """Print the release gate's findings for each gate; 1 if any gate fails."""
     card = json.loads(path.read_text(encoding="utf-8"))
@@ -596,9 +612,12 @@ def _check(path: Path, gates: Sequence[str], publication: bool = False) -> int:
               "season is checked against, was not found; run it from the repository",
               file=sys.stderr)  # fmt: skip
         return 2
+    canonical = None
+    if publication and version_file is not None:
+        canonical = _canonical(version_file, frozen)
     failed = False
     for gate in gates:
-        report = gate_status(card, gate, publication, frozen)
+        report = gate_status(card, gate, publication, frozen, canonical)
         verdict = "passed" if report.passed else "REFUSED"
         print(f"{gate}: {report.status} ({verdict}), {report.runs_checked} runs checked")
         for line in report.violations:

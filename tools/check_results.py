@@ -11,9 +11,13 @@ and its files lie beside its card. Whoever made it, it is checked here again:
 3. The system's gate ran on the card, and the card is complete: a result of a run
    that did not finish, or of a gate that failed to answer, is not published.
 4. Each gate's verdict in ``check.txt`` is the one worked out again here from the card.
-5. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
+5. Its runs without an agent and of the reference controls are those the maintainers
+   kept for its version (``results/canonical/<version>.json``); a result of a version
+   with none kept is not published (audit K3).
+6. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
    (``gh attestation verify``) in the repository of the run the entry names, by that
-   very run, from the commit the record names.
+   very run, from the commit the record names, signed by the entry's workflow on the
+   main branch of that repository.
 
 Nothing of a participant is run: only its files are read. A failure lists what and why.
 """
@@ -36,7 +40,7 @@ from agentic_datacenter.scenarios.provenance import (
     VERIFICATION_CARD,
     verify_record,
 )
-from agentic_datacenter.scenarios.release_gate import status
+from agentic_datacenter.scenarios.release_gate import canonical_violations, status
 
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
@@ -86,6 +90,16 @@ def results(entries: Path = ENTRIES) -> list[tuple[str, str, Mapping[str, Any]]]
     return out
 
 
+def workflow_of(entry_id: str, entries: Path = ENTRIES) -> str | None:
+    """The workflow an entry names for its runs (``ci.workflow``), or None."""
+    for path in sorted(entries.glob("*.yaml")):
+        entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        ci = entry.get("ci")
+        if str(entry.get("id")) == entry_id and isinstance(ci, Mapping) and ci.get("workflow"):
+            return str(ci["workflow"])
+    return None
+
+
 def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str]:
     """What is wrong with one result, from its own files alone."""
     card_path = repo / str(result.get("card", ""))
@@ -107,6 +121,10 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
             problems.append("the card is not of a frozen benchmark version")
         if given != want:
             problems.append(f"the card is not of {version}: its version hashes differ")
+        # Its runs without an agent and of the reference controls are the maintainers' (K3).
+        kept_rows = repo / "results/canonical" / f"{version}.json"
+        kept = json.loads(kept_rows.read_text(encoding="utf-8")) if kept_rows.is_file() else None
+        problems += canonical_violations(card, kept)
     gates = {r.get("gate") for r in card.get("runs", [])}
     named = {str(g) for g in gates} | {str(r.get("gate")) for r in card.get("results") or []
                                        if isinstance(r, Mapping)}  # fmt: skip
@@ -216,10 +234,23 @@ def _gh_verify(path: Path, repository: str) -> list[dict[str, Any]]:
     return found if isinstance(found, list) else []
 
 
+#: The workflow that attests a result run here (``.github/workflows/bench-runner.yml``).
+SELF_WORKFLOW = "bench-runner.yml"
+
+
 def attestation(
-    result: Mapping[str, Any], repo: Path = REPO, verify: Verify = _gh_verify
+    result: Mapping[str, Any],
+    repo: Path = REPO,
+    verify: Verify = _gh_verify,
+    workflow: str | None = None,
 ) -> list[str]:
-    """What is wrong with an attested result's attestation; nothing for another kind."""
+    """What is wrong with an attested result's attestation; nothing for another kind.
+
+    The attestation must be signed by *workflow* (the entry's ``ci.workflow``; for a run
+    here, the bench runner) as it is on the main branch of the run's repository, or, for
+    a run here, at the tag of the result's frozen version: one made from another branch,
+    another tag or another workflow is refused (audit K3).
+    """
     if result.get("kind") != "attested":
         return []
     m = RUN.fullmatch(str(result.get("run", "")).rstrip("/"))
@@ -241,14 +272,26 @@ def attestation(
     found = verify(folder / RECORD_NAME, repository)
     if not found:
         return [f"{RECORD_NAME} has no attestation in {repository} that verifies"]
+    named = workflow or (SELF_WORKFLOW if repository == SELF else "")
+    if not named:
+        return ["the entry names no workflow whose signature an attestation must carry"]
+    signer = f"github.com/{repository}/.github/workflows/{named}@"
+    refs = ["refs/heads/main"]
+    if repository == SELF and result.get("agentic_datacenter"):
+        # A season of this project is run at its version's tag, signed and protected.
+        refs.append(f"refs/tags/{result['agentic_datacenter']}")
+    signers = tuple(signer + ref for ref in refs)
     for one in found:
         cert = one.get("verificationResult", {}).get("signature", {}).get("certificate", {})
         made_by = str(cert.get("runInvocationURI", ""))
-        if re.search(rf"/actions/runs/{run}(/attempts/\d+)?$", made_by) and (
-            cert.get("sourceRepositoryDigest") == commit
+        if (
+            re.search(rf"/actions/runs/{run}(/attempts/\d+)?$", made_by)
+            and cert.get("sourceRepositoryDigest") == commit
+            and str(cert.get("buildSignerURI", "")).endswith(signers)
         ):
             return []
-    return [f"no attestation of {RECORD_NAME} was made by run {run} from commit {commit[:7]}"]
+    return [f"no attestation of {RECORD_NAME} was made by run {run} from commit {commit[:7]}, "
+            f"signed by {named} on the main branch"]  # fmt: skip
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -261,7 +304,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     for entry_id, gate, result in found:
         problems = claimed(entry_id) or offline(gate, result)
         if args.attestations and not problems:
-            problems = attestation(result)
+            problems = attestation(result, workflow=workflow_of(entry_id))
         name = f"{entry_id}: {result.get('card')}"
         if problems:
             failed += 1

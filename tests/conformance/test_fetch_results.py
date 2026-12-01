@@ -64,6 +64,7 @@ def _zip(extra: dict[str, bytes] | None = None, drop: str = "") -> bytes:
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
+    shutil.copytree(REPO / "results/canonical", tmp_path / "results/canonical")
     (tmp_path / "docs/bench/participants").mkdir()
     entry = tmp_path / "docs/bench/participants/acme.yaml"
     entry.write_text(ENTRY.format(sha=SHA))
@@ -96,7 +97,9 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     def verify(path: Path, repository: str) -> list[dict[str, Any]]:
         assert repository == "acme/gate"
         cert = {"runInvocationURI": f"https://github.com/acme/gate/actions/runs/{RUN}/attempts/1",
-                "sourceRepositoryDigest": SHA}  # fmt: skip
+                "sourceRepositoryDigest": SHA,
+                "buildSignerURI": "https://github.com/acme/gate/.github/workflows/"
+                                  "agentic-datacenter.yml@refs/heads/main"}  # fmt: skip
         return (
             [{"verificationResult": {"signature": {"certificate": cert}}}]
             if seen["attested"]
@@ -112,7 +115,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(fetch.github_api, "propose", propose)
     monkeypatch.setattr(fetch.check_results, "_gh_verify", verify)
     monkeypatch.setattr(
-        fetch.check_results.attestation, "__defaults__", (fetch.check_results.REPO, verify)
+        fetch.check_results.attestation, "__defaults__", (fetch.check_results.REPO, verify, None)
     )
     monkeypatch.setattr(fetch.subprocess, "run", lambda *a, **k: None)
     return seen

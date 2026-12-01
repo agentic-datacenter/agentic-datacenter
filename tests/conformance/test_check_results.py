@@ -37,6 +37,7 @@ def copy(tmp_path: Path) -> Path:
     """A copy of the repository's parts a result is checked against, with one result."""
     shutil.copytree(REPO / SOURCE, tmp_path / SOURCE)
     shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
+    shutil.copytree(REPO / "results/canonical", tmp_path / "results/canonical")
     return tmp_path
 
 
@@ -74,8 +75,10 @@ def test_a_gate_that_did_not_run_is_refused(copy: Path) -> None:
     assert any("did not run" in p for p in tool.offline("someone_else", _result(), copy))
 
 
-SIGNER = ("https://github.com/agentic-datacenter/agentic-datacenter/.github/workflows/"
-          "bench-runner.yml@refs/heads/main")
+SIGNER = (
+    "https://github.com/agentic-datacenter/agentic-datacenter/.github/workflows/"
+    "bench-runner.yml@refs/heads/main"
+)
 
 
 def _attested(run: str, commit: str, signer: str = SIGNER) -> Any:
@@ -104,6 +107,9 @@ def test_an_attestation_counts_only_when_signed_by_the_workflow_on_main(copy: Pa
     assert tool.attestation(_result(), copy, _attested(RUN, COMMIT, branch))
     tag = SIGNER.replace("@refs/heads/main", "@refs/tags/v1")
     assert tool.attestation(_result(), copy, _attested(RUN, COMMIT, tag))
+    # This project's own season run at the tag of the version it is of.
+    frozen_tag = SIGNER.replace("@refs/heads/main", "@refs/tags/benchmark-v1.7")
+    assert tool.attestation(_result(), copy, _attested(RUN, COMMIT, frozen_tag)) == []
     other = SIGNER.replace("bench-runner.yml", "mine.yml")
     assert tool.attestation(_result(), copy, _attested(RUN, COMMIT, other))
     assert tool.attestation(_result(), copy, _attested(RUN, COMMIT, "")), "no signer named"
