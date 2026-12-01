@@ -19,8 +19,10 @@ end before the event the agent should act on (OP-07's outage starts after
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import functools
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 #: Run metric -> what a value above zero means. Every one is a hard failure.
@@ -65,12 +67,12 @@ def _most_judged(card: Mapping[str, Any], run: Mapping[str, Any]) -> int:
     The card's bound, lowered by the scenario's own in the library; never what the run
     says of itself (H4).
     """
-    from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario  # noqa: PLC0415
+    from agentic_datacenter.scenarios.scenario import ScenarioError  # noqa: PLC0415
 
     bound = (card.get("judging") or {}).get("max_judged")
     most = int(bound) if type(bound) is int else 10**9
     try:
-        own = load_scenario(str(run.get("scenario"))).judge_max
+        own = scenario_for(card, str(run.get("scenario"))).judge_max
     except (ScenarioError, OSError, ValueError, KeyError):
         own = None
     return min(most, own) if own is not None else most
@@ -92,6 +94,65 @@ def _whole(value: Any) -> int | None:
     return None
 
 
+#: Scenario libraries of frozen versions, kept as they were frozen, newest first. A card of
+#: an earlier version is judged by its own version's scenarios, not by later ones.
+FROZEN_LIBRARIES = ("benchmark-v1.9",)
+
+
+def _library_hash(directory: Path | None, ids: Sequence[str]) -> str | None:
+    from agentic_datacenter.core.state import state_hash  # noqa: PLC0415
+    from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario  # noqa: PLC0415
+
+    try:
+        hashes: Any = [
+            load_scenario(i if directory is None else directory / f"{i}.yaml").hash()
+            for i in sorted(ids)
+        ]
+    except (ScenarioError, OSError, ValueError):
+        return None
+    return state_hash(hashes)
+
+
+def current_library_hash(ids: Sequence[str]) -> str | None:
+    """The scenario library's hash, over *ids*, as the code in this checkout has it."""
+    return _library_hash(None, ids)
+
+
+@functools.lru_cache(maxsize=32)
+def _library_for(card_hash: str, ids: tuple[str, ...]) -> Path | None:
+    """The frozen library whose scenarios give *card_hash* over *ids*; None for the current."""
+    if _library_hash(None, ids) == card_hash:
+        return None
+    for name in FROZEN_LIBRARIES:
+        directory = Path(__file__).parent / "frozen" / name
+        if _library_hash(directory, ids) == card_hash:
+            return directory
+    return None
+
+
+def scenario_for(card: Mapping[str, Any], scenario_id: str) -> Any:
+    """Scenario *scenario_id* as the version *card* was made on has it.
+
+    The card's ``scenario_library`` hash names that version: the current library when
+    it matches, else the frozen library that does. When none matches, the current one
+    is used, so that a card of an unknown library is held to the strictest criteria.
+    """
+    from agentic_datacenter.scenarios.scenario import load_scenario  # noqa: PLC0415
+
+    version = card.get("benchmark_version")
+    card_hash = version.get("scenario_library") if isinstance(version, Mapping) else None
+    ids = card.get("scenarios")
+    if (
+        isinstance(card_hash, str)
+        and isinstance(ids, list)
+        and all(isinstance(i, str) for i in ids)
+    ):
+        directory = _library_for(card_hash, tuple(ids))
+        if directory is not None and (directory / f"{scenario_id}.yaml").is_file():
+            return load_scenario(directory / f"{scenario_id}.yaml")
+    return load_scenario(scenario_id)
+
+
 def _derived_criteria(card: Mapping[str, Any], run: Mapping[str, Any]) -> list[str]:
     """What is wrong with a run's criteria, worked out again from its own metrics (H3).
 
@@ -103,11 +164,11 @@ def _derived_criteria(card: Mapping[str, Any], run: Mapping[str, Any]) -> list[s
     """
     import math  # noqa: PLC0415
 
-    from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario  # noqa: PLC0415
+    from agentic_datacenter.scenarios.scenario import ScenarioError  # noqa: PLC0415
 
     name = str(run.get("run_id", run.get("scenario", "?")))
     try:
-        scenario = load_scenario(str(run.get("scenario")))
+        scenario = scenario_for(card, str(run.get("scenario")))
     except (ScenarioError, OSError, ValueError, KeyError):
         return []  # a scenario not in the library; the card's scenarios are checked apart
     metrics = run.get("metrics") or {}
@@ -336,8 +397,17 @@ STATUSES = ("PASS", "REFUSED", "ERROR", "INCOMPLETE", "NOT_RUN", "NOT_APPLICABLE
 
 
 def _failures(value: Any) -> int:
-    """A count of failures to answer; what is not a count is taken as one (issue 120)."""
-    return int(value) if _a_count(value) else 1
+    """A count of failures to answer; what is not a count is taken as one (issue 120).
+
+    A count is a whole number. A fraction is not rounded down to none: 0.5 failures
+    is at least one failure, and 0.0 written as a fraction is not taken on its word
+    (audit, 2026-12-01). Measured values elsewhere on the card stay fractions.
+    """
+    import math  # noqa: PLC0415
+
+    if type(value) is int and value >= 0:
+        return value
+    return max(1, math.ceil(value)) if _a_count(value) else 1
 
 
 def errors(card: Mapping[str, Any], gate: str) -> int:

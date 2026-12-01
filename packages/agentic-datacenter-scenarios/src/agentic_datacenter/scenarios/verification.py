@@ -496,7 +496,9 @@ def controls(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
 
 def status(found: Mapping[str, int]) -> str:
     """PASS, REFUSED or INCOMPLETE, from the counts alone (ADR 0050, 0062)."""
-    if found["false_accept"] or found["false_reject"]:
+    # Any wrong conclusion refuses: also "inconsistent" where the bundle cannot tell
+    # (overstated), which is a claim the evidence does not carry (audit, 2026-12-01).
+    if found["false_accept"] or found["false_reject"] or found.get("overstated", 0):
         return "REFUSED"
     if (
         found["errors"]
@@ -505,6 +507,9 @@ def status(found: Mapping[str, int]) -> str:
         or not found["cases"]
     ):
         return "INCOMPLETE"
+    # PASS only when every case was answered and every answer is the expected one.
+    if found.get("correct") != found["cases"]:
+        return "REFUSED"
     return "PASS"
 
 

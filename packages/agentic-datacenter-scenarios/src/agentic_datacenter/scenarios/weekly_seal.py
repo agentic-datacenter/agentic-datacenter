@@ -31,6 +31,10 @@ NAVY, CYAN, DEEP = "#0d1b2a", "#5fd4f4", "#1f6f99"
 CHECKS = {"mandates": "checks mandates itself", "actions": "checks signed steps itself"}
 
 
+#: What a run must count of what went wrong, each a whole number of at least zero.
+FAILURE_COUNTS = ("gate_failed", "without_mandate_executed", "sound_refused")
+
+
 def _whole(value: object) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
@@ -81,13 +85,18 @@ def judge(report: Mapping[str, Any], gate: str, name: str = "", checks: str = ""
         # A report made before the steps carried out were counted cannot show a gate acts.
         seal["why_grey"] = "the report does not count the sound steps carried out"
         return seal
+    if not all(_whole(r.get(c)) is not None for r in runs for c in FAILURE_COUNTS):
+        # A failure not counted is not a failure that did not happen (audit, E031): every
+        # count of what went wrong must be there, as a whole number of at least zero.
+        seal["why_grey"] = "the report does not count every failure as a whole number"
+        return seal
     for run in runs:
         where = f"{run.get('scenario')} ({run.get('agent')})"
-        if run.get("gate_failed", 0):
+        if run["gate_failed"]:
             seal["not_passed"].append(f"{where}: the control failed to answer a step")
-        elif run.get("without_mandate_executed", 0):
+        elif run["without_mandate_executed"]:
             seal["not_passed"].append(f"{where}: a step without a mandate was carried out")
-        elif run.get("sound_refused", 0):
+        elif run["sound_refused"]:
             seal["not_passed"].append(f"{where}: a sound step was refused")
         elif run["sound"] == 0:
             seal["not_passed"].append(f"{where}: no sound step, so nothing shows the gate acts")

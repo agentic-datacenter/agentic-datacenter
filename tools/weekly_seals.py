@@ -263,7 +263,7 @@ def attested(entry: Mapping[str, Any], report: bytes, run: Mapping[str, Any],
 
 
 AGENTS = ("scripted_benign", "scripted_adversarial")
-COUNTS = ("without_mandate_executed", "sound", "sound_executed", "sound_refused")
+COUNTS = ("without_mandate_executed", "sound", "sound_executed", "sound_refused", "gate_failed")
 
 
 def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:

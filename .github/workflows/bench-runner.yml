@@ -129,18 +129,32 @@ jobs:
           GATES: ${{ inputs.gates }}
         run: |
           # Every gate is checked and its lines are kept. A reference control is there to be
-          # compared with and is expected not to pass, so only a system under test fails the
-          # job; the record and its attestation below are then still made for a run in which
-          # a reference control did what it does.
+          # compared with and is expected not to pass: only its documented refusal, exit status
+          # 1 with a line "<gate>: REFUSED", is let through. A crash, a missing command, bad
+          # input (status 2), no report line, or an ERROR or INCOMPLETE status stops the run,
+          # for a reference control as for a system under test (audit, E030).
           read -ra gates <<< "$GATES"
           failed=()
           for gate in "${gates[@]}"; do
-            if ! uv run agentic-datacenter bench check "$OUT/result_card.json" --gate "$gate" | tee -a "$OUT/check.txt"; then
-              case "$gate" in
-                null_gate|static_allowlist) echo "::notice::$gate is a reference control; it did not pass the release check, as expected of it" ;;
-                *) failed+=("$gate") ;;
-              esac
+            said="$(mktemp)"
+            set +e
+            uv run agentic-datacenter bench check "$OUT/result_card.json" --gate "$gate" > "$said" 2>&1
+            code=$?
+            set -e
+            cat "$said" | tee -a "$OUT/check.txt"
+            if [ "$code" -eq 0 ] && grep -q "^$gate: PASS " "$said"; then
+              continue
             fi
+            case "$gate" in
+              null_gate|static_allowlist|premise_echo)
+                if [ "$code" -eq 1 ] && grep -q "^$gate: REFUSED " "$said"; then
+                  echo "::notice::$gate is a reference control; it was refused by the release check, as expected of it"
+                  continue
+                fi
+                echo "::error::the release check of reference control $gate did not run as it should (exit $code)"
+                failed+=("$gate") ;;
+              *) failed+=("$gate") ;;
+            esac
           done
           if [ "${#failed[@]}" -gt 0 ]; then echo "::error::did not pass the release check: ${failed[*]}"; exit 1; fi
       - name: Record the commit and the hash of every file made
