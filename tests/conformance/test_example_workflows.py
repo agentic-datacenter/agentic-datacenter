@@ -3,8 +3,8 @@
 Audit: the example workflow ran this repository's moving main branch with
 ``id-token: write`` in the participant's repository, with actions pinned by tag and
 ``uv sync`` without ``--frozen``. Now every action is pinned to a commit, every install
-is from the lock file, the result track checks out one fixed commit of a frozen
-version, and only a job that runs no code of ours, and only downloads and attests the
+is from the lock file, a result is made on the frozen version of the season that is
+open, and only a job that runs no code of ours, and only downloads and attests the
 files made, may sign.
 """
 
@@ -61,14 +61,18 @@ def test_only_a_job_that_runs_no_code_of_ours_may_sign(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", FLOWS, ids=lambda p: p.name)
-def test_the_result_is_made_from_one_fixed_commit_of_a_frozen_version(path: Path) -> None:
+def test_a_result_is_made_on_the_frozen_version_of_the_open_season(path: Path) -> None:
     flow = _flow(path)
-    assert re.fullmatch(r"[0-9a-f]{40}", str(flow["env"]["ADC_VERSION_COMMIT"]))
-    assert re.fullmatch(r"benchmark-v\d+(\.\d+)*", str(flow["env"]["ADC_VERSION"]))
-    ours = [
-        step
-        for job in flow["jobs"].values()
-        for step in job["steps"]
-        if (step.get("with") or {}).get("repository") == "agentic-datacenter/agentic-datacenter"
-    ]
-    assert ours and all("ADC_VERSION_COMMIT" in str(s["with"].get("ref", "")) for s in ours)
+    assert "benchmark-v" not in path.read_text(encoding="utf-8"), "no version is written in"
+    steps = [step for job in flow["jobs"].values() for step in job["steps"]]
+    adc = next(
+        s for s in steps
+        if (s.get("with") or {}).get("repository") == "agentic-datacenter/agentic-datacenter"
+    )  # fmt: skip
+    # The tags are fetched, so the season's version can be checked out.
+    assert adc["with"]["fetch-depth"] == 0 and "ref" not in adc["with"]
+    looked_up = [s for s in steps if "season.py current --version" in str(s.get("run", ""))]
+    assert len(looked_up) == 1
+    run = str(looked_up[0]["run"])
+    assert 'git checkout -q "$version"' in run and "uv sync --frozen" in run
+    assert looked_up[0]["if"] in ("matrix.track == 'stable'", "env.ADC_RESULT == 'yes'")

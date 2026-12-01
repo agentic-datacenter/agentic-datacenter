@@ -579,4 +579,5 @@ def test_the_stable_track_looks_the_season_up_with_the_project_installed() -> No
     lookup = next(i for i, s in enumerate(steps) if "season.py" in str(s.get("run", "")))
     assert install < lookup, "the season is looked up before the project is installed"
     script = steps[lookup]["run"]
-    assert "uv run python tools/season.py" in script and "uv sync" in script.split("checkout")[1]
+    assert "uv run" in script and "tools/season.py" in script
+    assert "uv sync" in script.split("checkout")[1]
