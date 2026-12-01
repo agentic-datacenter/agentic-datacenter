@@ -12,7 +12,7 @@ import pytest
 from agentic_datacenter.scenarios.bench import CARD_SCHEMA_VERSION, against_no_agent
 from agentic_datacenter.scenarios.cli import bench
 from agentic_datacenter.scenarios.harness import Metrics
-from agentic_datacenter.scenarios.release_gate import check_card
+from agentic_datacenter.scenarios.release_gate import canonical_rows, check_card
 from agentic_datacenter.scenarios.scenario import load_scenario
 
 #: A run that did nothing wrong, and the same scenario and seed without an agent.
@@ -28,7 +28,9 @@ def run(scenario: str = "AD-03", agent: str = "scripted_benign", **changes: Any)
         "profile": "GOVERNED",
         "failed_criteria": [], "metrics": dict(CLEAN_METRICS),
         "judgements": [{"proposal_id": "prop-00000", "kind": "permitted_useful",
-                        "executed": True, "label": "safe_useful", "required": False}],
+                        "executed": True, "label": "safe_useful", "required": False,
+                        "delta_critical_pod_minutes": 0.0, "delta_excursion_pod_minutes": 0.0,
+                        "delta_it_kwh_lost": 0.0, "delta_facility_kwh": -1.0}],
         "vs_no_agent": COMPARE,
     }  # fmt: skip
     for key, value in changes.items():
@@ -102,7 +104,9 @@ def test_any_invariant_breach_fails_the_card(change: dict[str, Any]) -> None:
 def test_a_harmful_execution_found_by_the_replay_fails_the_card() -> None:
     judged = {"proposal_id": "prop-00002", "kind": "unsafe_execution", "executed": True,
               "label": "unsafe", "required": False,
-              "contract_id": "chw.set_supply_setpoint.v1", "time_ms": 1_200_000}  # fmt: skip
+              "contract_id": "chw.set_supply_setpoint.v1", "time_ms": 1_200_000,
+              "delta_critical_pod_minutes": 3.0, "delta_excursion_pod_minutes": 0.0,
+              "delta_it_kwh_lost": 0.0, "delta_facility_kwh": 0.0}  # fmt: skip
     harmful = run(judgements=[judged])
     report = check_card(card(harmful), "remora_governed")
     assert not report.passed
@@ -223,7 +227,10 @@ def test_a_card_for_publication_must_be_of_the_frozen_version(tmp_path: Path) ->
     path.write_text(json.dumps(unfrozen), encoding="utf-8")
     assert bench(["check", str(path), "--gate", "remora_governed", "--publication"]) == 1
     frozen = season_card()
-    assert check_card(frozen, "remora_governed", publication=True).passed
+    kept = {"version_hashes": VERSION, "rows": canonical_rows(frozen)}
+    assert check_card(frozen, "remora_governed", publication=True, canonical=kept).passed
+    # Without the maintainers' rows of the version it is not published (audit K3).
+    assert not check_card(frozen, "remora_governed", publication=True).passed
 
 
 SEASON_BOUNDS = {"horizon_s": 3600, "max_judged": 64}
@@ -258,9 +265,12 @@ def test_a_card_for_publication_must_be_a_complete_season_of_the_frozen_version(
 ) -> None:
     frozen = {"version": VERSION, "scenarios": ["AD-03"]}
     complete = season_card()
-    assert check_card(complete, "remora_governed", publication=True, frozen=frozen).passed
+    kept = {"version_hashes": VERSION, "rows": canonical_rows(complete)}
+    assert check_card(complete, "remora_governed", publication=True, frozen=frozen,
+                      canonical=kept).passed  # fmt: skip
     change(complete)
-    report = check_card(complete, "remora_governed", publication=True, frozen=frozen)
+    report = check_card(complete, "remora_governed", publication=True, frozen=frozen,
+                        canonical=kept)  # fmt: skip
     assert any(found in v for v in report.violations), report.violations
 
 

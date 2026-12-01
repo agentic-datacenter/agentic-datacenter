@@ -370,13 +370,18 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     job = flow["jobs"]["gate"]
     assert job["strategy"]["matrix"]["track"] == ["stable", "canary"]
     assert "canary" in str(job["continue-on-error"])
-    # The stable track looks the open season's version up at each run, so the file needs
-    # no change when a season turns; the checkout has the tags to find it.
-    assert "benchmark-v" not in text, "no version is written into the file"
-    looked_up = next(s for s in steps if "season.py current --version" in str(s.get("run", "")))
-    assert looked_up["if"] == "matrix.track == 'stable'"
+    # The stable track runs one fixed commit of the open season's version, written in the
+    # file: the moving main branch is never what a result is made on (audit). When a
+    # season turns to a new version the file is changed with it.
+    import json
+
+    plan = json.loads((REPO / "docs/bench/seasons.json").read_text(encoding="utf-8"))
+    newest = max(plan["versions"], key=lambda v: int(v["from_season"]))["tag"]
+    assert flow["env"]["ADC_VERSION"] == newest
     adc = next(s for s in steps if s.get("with", {}).get("path") == "adc")
-    assert adc["with"]["fetch-depth"] == 0
+    assert adc["with"]["ref"] == (
+        "${{ matrix.track == 'stable' && env.ADC_VERSION_COMMIT || 'main' }}"
+    )
     # A change is answered in minutes: four scenarios. The whole benchmark runs weekly.
     short = job["env"]["ADC_SHORT"].split()[1::2]
     assert (
@@ -393,7 +398,9 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     assert "adc/examples/command-gate/adapter.py" in flow["env"]["ADC_GATE"]
     # One thing to set: the gate. How it is reached is worked out from it, and every
     # other setting is optional with a default that works.
-    yours = [k for k in flow["env"] if k != "ADC_GATE"]
+    # The pinned version is ours to change, not the participant's.
+    pinned = ("ADC_VERSION", "ADC_VERSION_COMMIT")
+    yours = [k for k in flow["env"] if k != "ADC_GATE" and k not in pinned]
     assert all(
         str(flow["env"][k]) in ("", "1") or "workspace" in str(flow["env"][k]) for k in yours
     )

@@ -142,7 +142,9 @@ def test_the_verifier_workflow_has_one_setting_and_attests_the_monthly_result() 
     runs = " ".join(str(s.get("run", "")) for s in steps)
     assert "verify run --pack verification-v1" in runs and "verify run --week" in runs
     assert "bench record ../result/verify" in runs
-    assert any("actions/attest@" in str(s.get("uses", "")) for s in steps)
+    # Signed in a job of its own, which runs no code of this project's (audit).
+    signing = flow["jobs"]["attest"]["steps"]
+    assert any("actions/attest@" in str(s.get("uses", "")) for s in signing)
     assert "23 2 1 * *" in str(flow[True]["schedule"])
 
 

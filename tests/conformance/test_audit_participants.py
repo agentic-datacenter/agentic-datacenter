@@ -78,7 +78,7 @@ HTTP service (http_gate)
 
 def _issue(number: int = 500, **form: Any) -> dict[str, Any]:
     return {"number": number, "state": "open", "body": _form(**form),
-            "created_at": "2026-12-01T10:00:00Z"}  # fmt: skip
+            "created_at": "2026-12-01T10:00:00Z", "user": {"login": "acme"}}  # fmt: skip
 
 
 def _entry(**changes: Any) -> dict[str, Any]:
@@ -99,6 +99,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(enroll.github_api, "propose", lambda *a: "https://github.com/x/pull/1")
     monkeypatch.setattr(enroll, "_page", lambda repo: None)
     monkeypatch.setattr(enroll, "_told", lambda number: True)
+    monkeypatch.setattr(enroll, "_proposed_already", lambda entry_id, text: False)
     return tmp_path
 
 
@@ -224,6 +225,7 @@ def _card_folder(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
     folder = tmp_path / "results/remora/benchmark-v1.7"
     shutil.copytree(source, folder)
     shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
+    shutil.copytree(REPO / "results/canonical", tmp_path / "results/canonical")
     return folder, json.loads((folder / "result_card.json").read_text())
 
 
