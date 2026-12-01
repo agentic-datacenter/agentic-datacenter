@@ -409,16 +409,17 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
                 wrong = problems(report, week, randomness, str(entry["gate"]))
                 if wrong:
                     raise Final("; ".join(wrong))
-                # Its counts are worked out again here, from its own decisions (audit).
-                again = recount(report, str(entry["gate"]))
-                if again:
-                    raise Final("its counts are not counted again from its decisions: "
-                                + "; ".join(again[:3]))  # fmt: skip
+                # Attested first: a report no run vouches for is not worth recounting.
                 if not attested(entry, body, run, verify):
                     why = "the report is not attested by the run it came from"
                     if _over(week):
                         raise Final(why)
                 else:
+                    # Its counts are worked out again here, from its own decisions (audit).
+                    again = recount(report, str(entry["gate"]))
+                    if again:
+                        raise Final("its counts are not counted again from its decisions: "
+                                    + "; ".join(again[:3]))  # fmt: skip
                     seal = weekly_seal.judge(report, str(entry["gate"]), str(entry["name"]),
                                              checks)  # fmt: skip
                     seal["evidence"] = {
