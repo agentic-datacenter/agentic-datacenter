@@ -186,6 +186,10 @@ jobs:
           curl -fsSLo /tmp/gh.tgz https://github.com/cli/cli/releases/download/v2.82.1/gh_2.82.1_linux_amd64.tar.gz
           echo "afada88676dfccea384e6cc28ae990b3e31bbc55f9d75c4697f902c757fa462b  /tmp/gh.tgz" | sha256sum -c -
           tar -xzf /tmp/gh.tgz -C /tmp && install /tmp/gh_2.82.1_linux_amd64/bin/gh /usr/local/bin/gh
+      - name: The seasons' plan is the last of its ledger, and no entry on main was changed
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          uv run python tools/season.py ledger --check --base FETCH_HEAD
       - name: Every published result, checked again from its own files and its attestation
         # Reads a participant's files only; nothing of theirs is run.
         run: uv run python tools/check_results.py --attestations --require-results

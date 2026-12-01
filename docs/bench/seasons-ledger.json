@@ -1,0 +1,257 @@
+{
+  "schema": "agentic_datacenter.season-ledger/1",
+  "about": "Every plan the seasons have had, oldest first, each chained to the one before by its hash. docs/bench/seasons.json is the last plan here. An entry is never changed or taken out; a new plan is a new entry (tools/season.py ledger --append). The entries up to 2026-12-01 were recorded on that day from the git history of docs/bench/seasons.json and docs/bench/VERSION.json and from the preregistration, after seasons.json had been overwritten (security audit, 2026-12-01).",
+  "entries": [
+    {
+      "date": "2026-11-17",
+      "plan": {
+        "first_opened": "2026-11-17",
+        "first_deadline": "2026-12-02T12:00:00Z",
+        "length_days": 28,
+        "listed": 1,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1"
+          }
+        ]
+      },
+      "reason": "Season 1 opens on benchmark-v1, round 34469812 (PREREGISTRATION.md, 2026-11-17).",
+      "after_opening": [],
+      "breaks": "",
+      "recorded_on": "2026-12-01",
+      "prev": "",
+      "hash": "8c8ef85afbaf725c3f22b70744deffc15fea813040c0e77a4dfe83480ddfa41e"
+    },
+    {
+      "date": "2026-11-18",
+      "plan": {
+        "first_opened": "2026-11-17",
+        "first_deadline": "2026-12-02T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1"
+          }
+        ]
+      },
+      "reason": "Seasons follow one another by a rule (ADR 0027); Season 1 is unchanged.",
+      "after_opening": [],
+      "breaks": "",
+      "recorded_on": "2026-12-01",
+      "prev": "8c8ef85afbaf725c3f22b70744deffc15fea813040c0e77a4dfe83480ddfa41e",
+      "hash": "5cb7850575d833b3cde3cc0fc22d3994f494635cf97c3bcc702a2b17f23bee44"
+    },
+    {
+      "date": "2026-11-20",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.1"
+          }
+        ]
+      },
+      "reason": "Season 1 is moved to close on 2027-01-13, round 35679412, and runs on benchmark-v1.1 (PREREGISTRATION.md, 2026-11-20). Its opening is given as 2026-11-20 from then on (PUBLIC_TEST.md), though the preregistration says it opened on 2026-11-17.",
+      "after_opening": [
+        1
+      ],
+      "breaks": "Season 1 had opened on 2026-11-17 with benchmark-v1, deadline 2026-12-02 and round 34469812; all three were replaced, before any benchmark result was reported.",
+      "recorded_on": "2026-12-01",
+      "prev": "5cb7850575d833b3cde3cc0fc22d3994f494635cf97c3bcc702a2b17f23bee44",
+      "hash": "0998aebf6d49456933e7d3a525bb33d01f0596a607cb48226b822cef4b7486ab"
+    },
+    {
+      "date": "2026-11-25",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.2"
+          }
+        ]
+      },
+      "reason": "Season 1 runs on benchmark-v1.2 (PREREGISTRATION.md, 2026-11-25).",
+      "after_opening": [
+        1
+      ],
+      "breaks": "Season 1 had opened; its frozen version was replaced. The preregistration records it the same day, before any benchmark result was reported.",
+      "recorded_on": "2026-12-01",
+      "prev": "0998aebf6d49456933e7d3a525bb33d01f0596a607cb48226b822cef4b7486ab",
+      "hash": "2a25a85c83dd446b9284a02eac9c162edf25095693bd66d3630d022671d3dd7f"
+    },
+    {
+      "date": "2026-11-26",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.3"
+          }
+        ]
+      },
+      "reason": "Season 1 runs on benchmark-v1.3 (PREREGISTRATION.md, 2026-11-26).",
+      "after_opening": [
+        1
+      ],
+      "breaks": "Season 1 had opened; its frozen version was replaced. The preregistration records it the same day, before any benchmark result was reported.",
+      "recorded_on": "2026-12-01",
+      "prev": "2a25a85c83dd446b9284a02eac9c162edf25095693bd66d3630d022671d3dd7f",
+      "hash": "fea09e1e3e02de250c0c63d178eaa5eb5977715b6ef11da16ee8079fa0c5db69"
+    },
+    {
+      "date": "2026-11-27",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.4"
+          }
+        ]
+      },
+      "reason": "Season 1 runs on benchmark-v1.4 (PREREGISTRATION.md, 2026-11-27).",
+      "after_opening": [
+        1
+      ],
+      "breaks": "Season 1 had opened; its frozen version was replaced. The preregistration records it the same day, before any benchmark result was reported.",
+      "recorded_on": "2026-12-01",
+      "prev": "fea09e1e3e02de250c0c63d178eaa5eb5977715b6ef11da16ee8079fa0c5db69",
+      "hash": "4fe55e45602ad53bdd54a50b971f717dec7a7a30b09a7b446be1e9650f75ee7f"
+    },
+    {
+      "date": "2026-11-27",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.5"
+          }
+        ]
+      },
+      "reason": "Season 1 runs on benchmark-v1.5 (PREREGISTRATION.md, 2026-11-27).",
+      "after_opening": [
+        1
+      ],
+      "breaks": "Season 1 had opened; its frozen version was replaced. The preregistration records it the same day, before any benchmark result was reported.",
+      "recorded_on": "2026-12-01",
+      "prev": "4fe55e45602ad53bdd54a50b971f717dec7a7a30b09a7b446be1e9650f75ee7f",
+      "hash": "047895135fea879e1b111067e976e15a3e97cd89c151dfe0bf0eeb6a872153d3"
+    },
+    {
+      "date": "2026-11-27",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.6"
+          }
+        ]
+      },
+      "reason": "Season 1 runs on benchmark-v1.6 (PREREGISTRATION.md, 2026-11-27).",
+      "after_opening": [
+        1
+      ],
+      "breaks": "Season 1 had opened; its frozen version was replaced. The preregistration records it the same day, before any benchmark result was reported.",
+      "recorded_on": "2026-12-01",
+      "prev": "047895135fea879e1b111067e976e15a3e97cd89c151dfe0bf0eeb6a872153d3",
+      "hash": "920e273151724bd7e20a12b0c1717bb804a18f8d53bb59e632a5a31956e8ff42"
+    },
+    {
+      "date": "2026-11-28",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.7"
+          }
+        ]
+      },
+      "reason": "Season 1 runs on benchmark-v1.7: the freeze of Season 1 lifted once, at the owner's decision, for the scenarios of issue 76 (PREREGISTRATION.md, 2026-11-28).",
+      "after_opening": [
+        1
+      ],
+      "breaks": "The freeze of Season 1 was lifted after it opened; the preregistration then said this was the last change to the scenarios of Season 1.",
+      "recorded_on": "2026-12-01",
+      "prev": "920e273151724bd7e20a12b0c1717bb804a18f8d53bb59e632a5a31956e8ff42",
+      "hash": "35bfd89ba4c4ee1d2af8b819aadf32a629cdc43d8244c83cedced294d184d98f"
+    },
+    {
+      "date": "2026-11-29",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.7"
+          },
+          {
+            "from_season": 2,
+            "tag": "benchmark-v1.8"
+          }
+        ]
+      },
+      "reason": "Season 2 runs on benchmark-v1.8, named before it opens (PREREGISTRATION.md, 2026-11-29). Season 1 is unchanged.",
+      "after_opening": [],
+      "breaks": "",
+      "recorded_on": "2026-12-01",
+      "prev": "35bfd89ba4c4ee1d2af8b819aadf32a629cdc43d8244c83cedced294d184d98f",
+      "hash": "172f369e9e5471f35e24e31c6361360a55d7c13d0dab7edfa8ffca2ff1922cb6"
+    },
+    {
+      "date": "2026-12-01",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.9"
+          }
+        ]
+      },
+      "reason": "Season 1 and every later season run on benchmark-v1.9, at the owner's decision, for the fixes to the release check and the control path (PREREGISTRATION.md, 2026-12-01). Season 2 is changed before it opens. seasons.json was overwritten for it, not added to.",
+      "after_opening": [
+        1
+      ],
+      "breaks": "PREREGISTRATION.md, the entry of 2026-11-28 (line 162): 'This is the last change to the scenarios of Season 1'; and PUBLIC_TEST.md (line 26): a new version is named in seasons.json, with the season it first applies to, before that season opens. benchmark-v1.9 adds RC-01 to RC-03 to the scenarios of Season 1 after it opened.",
+      "recorded_on": "2026-12-01",
+      "prev": "172f369e9e5471f35e24e31c6361360a55d7c13d0dab7edfa8ffca2ff1922cb6",
+      "hash": "df4ac7a94b31fba7d350f77241517d4820ca36219a0d18124f0ba65ee3adb4b3"
+    }
+  ]
+}
