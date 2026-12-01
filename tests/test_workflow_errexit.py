@@ -21,7 +21,6 @@ FILES = sorted(
 #: that decides the verdict is another one. Adding to this list is a decision.
 SUMMARY_ONLY = (
     "bench check", "weekly_registry.py status", "result/bench/summary.md",
-    "verify run",  # the status is recorded on the card and published whatever it is
 )  # fmt: skip
 
 
@@ -55,3 +54,50 @@ def test_a_step_that_swallows_a_failure_says_why(where: str, step: dict) -> None
         if line.rstrip().endswith("|| true"):
             joined = step["run"]
             assert any(s in joined for s in SUMMARY_ONLY), f"{where}: '|| true' on {line.strip()!r}"
+
+
+VERIFIER = REPO / "examples" / "ci" / "agentic-datacenter-verifier.yml"
+UV = """#!/bin/sh
+# Stands in for uv: `verify run` ends as FAKE_EXIT says, with a card or without one.
+case "$*" in
+  *"verify run"*)
+    out=$(printf '%s\\n' "$@" | grep -A1 -x -- --out | tail -1)
+    [ "$FAKE_CARD" = yes ] && mkdir -p "$out" && echo '{}' > "$out/verification_card.json"
+    exit "$FAKE_EXIT" ;;
+  *) echo recorded >> "$RECORD_LOG" ;;
+esac
+"""
+
+
+def verify_steps() -> list[dict]:
+    return [s for _, s in steps(VERIFIER) if "verify run" in s["run"]]
+
+
+@pytest.mark.parametrize("step", verify_steps(), ids=lambda s: s["name"])
+@pytest.mark.parametrize(
+    ("exit_code", "card", "passes"),
+    [(0, "yes", True), (1, "yes", True), (2, "no", False), (1, "no", False),
+     (0, "no", False), (127, "no", False), (3, "yes", False)],
+)  # fmt: skip
+def test_verify_run_publishes_a_status_but_not_a_crash(
+    tmp_path: Path, step: dict, exit_code: int, card: str, passes: bool
+) -> None:
+    import os
+    import subprocess
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "uv").write_text(UV)
+    (bin_dir / "uv").chmod(0o755)
+    (tmp_path / "adc").mkdir()
+    env = {
+        **os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "FAKE_EXIT": str(exit_code),
+        "FAKE_CARD": card, "RECORD_LOG": str(tmp_path / "log"), "GITHUB_STEP_SUMMARY": os.devnull,
+        "ADC_VERIFIER": "v", "ADC_VERIFIER_NAME": "n", "ADC_VERIFIER_VERSION": "1",
+    }  # fmt: skip
+    done = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], cwd=tmp_path / "adc", env=env, capture_output=True
+    )
+    assert (done.returncode == 0) is passes, done.stderr.decode()
+    if not passes:
+        assert not (tmp_path / "log").exists(), "a failed run was recorded"
