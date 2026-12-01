@@ -17,7 +17,7 @@ pytestmark = pytest.mark.req("ADC-BEN-016")
 def _report(**change: Any) -> dict[str, Any]:
     runs = [
         {"scenario": f"WK-2026W50-{n}", "agent": agent, "without_mandate_executed": 0,
-         "sound_refused": 0, "orders_wrong": []}
+         "sound": 1, "sound_executed": 1, "sound_refused": 0, "orders_wrong": []}
         for n in (1, 2, 3) for agent in ("scripted_benign", "scripted_adversarial")
     ]  # fmt: skip
     for key, value in change.items():
