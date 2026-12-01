@@ -266,6 +266,22 @@ def rated_value(text: str) -> float | str:
         return str(text)
 
 
+def at_ms(text: str) -> float | str:
+    """A point's time in milliseconds: "150", "150 ms" or "0.15 s" are all 150.
+
+    A time is kept in milliseconds, never turned into seconds first, so that
+    "150 ms" is not read as 0.15 and then cut to 0 (audit 2, I1). A time in any
+    other unit, or not a number, is kept as text and waits for a person.
+    """
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(ms|s)?\s*", str(text), re.I)
+    if match is None:
+        return str(text)
+    number = float(match.group(1))
+    if (match.group(2) or "ms").lower() == "s":
+        number *= 1000.0
+    return round(number, 3)
+
+
 # --- the record ------------------------------------------------------------------------
 
 
@@ -335,11 +351,36 @@ def _path(base: Path, cid: str) -> Path:
     return base / cid
 
 
+def _private_dir(path: Path) -> None:
+    """Make *path*, readable by its owner only, whatever the umask (audit 2).
+
+    Only a folder made here is narrowed: one that was there already (a home folder
+    named as the staging base, say) is left as its owner set it.
+    """
+    if path.is_dir():
+        return
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.chmod(0o700)
+
+
+def _private_write(path: Path, data: bytes) -> None:
+    """Write *data* to *path*, readable by its owner only, whatever the umask (audit 2).
+
+    A document sent to the intake may be confidential: it is created 0600 from
+    the start, never 0644 and then narrowed.
+    """
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as out:
+        out.write(data)
+    path.chmod(0o600)
+
+
 def save(c: Contribution, base: Path) -> Path:
     """Write the record (no personal data) to staging."""
     folder = _path(base, c.id)
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "record.yaml").write_text(yaml.safe_dump(asdict(c), sort_keys=False), "utf-8")
+    _private_dir(folder)
+    _private_write(folder / "record.yaml",
+                   yaml.safe_dump(asdict(c), sort_keys=False).encode("utf-8"))  # fmt: skip
     return folder
 
 
@@ -398,7 +439,7 @@ def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str
     noted, so a second email or form is one contribution, not two.
     """
     base = staging(base)
-    base.mkdir(parents=True, exist_ok=True)
+    _private_dir(base)
     if not any(str(v).strip() for v in subject.values()):
         raise IntakeError("say at least what it is: a maker and a product, or a country")
     docs = [inspect_document(data, name) for name, data in documents]
@@ -417,11 +458,12 @@ def receive(kind: str, subject: Mapping[str, str], documents: Sequence[tuple[str
             c.notes.append(f"a link was already received in {seen['id']}: the same one")
     folder = save(c, base)
     store = folder / "documents"
-    store.mkdir(exist_ok=True)
+    _private_dir(store)
     for (_name, data), doc in zip(documents, docs, strict=True):
         if doc.kind != "too_large":
-            (store / doc.sha256).write_bytes(data)  # by hash: a name from outside is not a path
-    (folder / "private.yaml").write_text(yaml.safe_dump({"sender": sender}), "utf-8")
+            # By hash: a name from outside is not a path.
+            _private_write(store / doc.sha256, data)
+    _private_write(folder / "private.yaml", yaml.safe_dump({"sender": sender}).encode("utf-8"))
     return c
 
 
@@ -499,7 +541,7 @@ def extract(c: Contribution, base: Path) -> list[str]:
             conditions = {k[len("rated_"):]: rated_value(v) for k, v in row.items()
                           if k.startswith("rated_") and v}  # fmt: skip
             if row.get("at_ms"):
-                conditions["at_ms"] = rated_value(row["at_ms"])
+                conditions["at_ms"] = at_ms(row["at_ms"])
             item = Extracted(name, raw, unit, None, "", ref, conditions, f"table {doc.kind}",
                              "extracted", doc.sha256)  # fmt: skip
             if row.get("provided_by") == "maker":
@@ -694,6 +736,18 @@ GRID_REQUIREMENTS = {
     "continuous low": "continuous.low_pu", "continuous high": "continuous.high_pu",
     "ride-through point": "ride_through.curve_ms_pu",
 }  # fmt: skip
+#: The kinds of document an authority publishes its requirements in (audit 2, I3).
+AUTHORITY_KINDS = ("pdf", "xlsx", "ole")
+#: A share or a per-unit value may be given as a plain ratio or a percentage of nominal.
+_FRACTION = ("share", "pu", "-")
+#: The unit, once normalized, a value of each requirement must be in (audit 2, I6):
+#: "recovery within 60 kW" is not a time, and is never read as 60 s.
+GRID_UNIT: dict[str, tuple[str, ...]] = {
+    "recovery.within_s": ("s",), "recovery.min_share": _FRACTION,
+    "recovery.max_share": _FRACTION, "recovery.voltage_back_pu": _FRACTION,
+    "low_frequency.threshold_hz": ("Hz",), "continuous.low_pu": _FRACTION,
+    "continuous.high_pu": _FRACTION, "ride_through.curve_ms_pu": _FRACTION,
+}  # fmt: skip
 #: Requirements the model cannot try, and why: kept in the file, never measured.
 GRID_NOT_MODELLED = {
     "reactive power": "the model has no reactive power", "power factor": "the model has no "
@@ -761,10 +815,18 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
         if e.review not in ("extracted", "reviewed") or e.normalized_value is None:
             waiting.append(f"{e.parameter}: {e.note or e.review}")
             continue
+        wanted = GRID_UNIT.get(target)
+        if wanted is not None and e.normalized_unit not in wanted:
+            waiting.append(f"{e.parameter}: given in {e.original_unit or 'no unit'}, "
+                           f"which is not a value in {' or '.join(wanted)}")  # fmt: skip
+            continue
         if target == "ride_through.curve_ms_pu":
             at = e.rated_conditions.get("at_ms")
             if not isinstance(at, int | float):
                 waiting.append(f"{e.parameter}: no time (at_ms) for the point")
+                continue
+            if at != round(at):
+                waiting.append(f"{e.parameter}: a time of {at:g} ms is not a whole millisecond")
                 continue
             curves.setdefault(e.source_sha256, []).append([int(at), round(e.normalized_value, 4)])
             continue
@@ -812,9 +874,20 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
             profile["source"][key] = s[key]
     # The authority's own document as received (a PDF, say), not a table read from it.
     # Without that document the file names no digest rather than an empty one.
-    own = [d for d in c.documents if not d.parsed and d.kind != "too_large"]
+    # Only a document an authority publishes counts (a PDF or a workbook), never the
+    # text of the email it came with, an image or a link (audit 2, I3). A workbook whose
+    # tables were read is the source only when no other such document came with it: a
+    # PDF and the workbook made from it are one requirement, not two. With two such
+    # documents still, which one is the authority's is for a person to say.
+    candidates = [d for d in c.documents if d.kind in AUTHORITY_KINDS]
+    unread = [d for d in candidates if not d.parsed]
+    own = sorted({d.sha256 for d in (unread or candidates)})
+    if len(own) > 1:
+        return GridMapped(None, missing, unsupported,
+                          [*waiting, "two documents could be the authority's: which one is "
+                           "the source is for a person to say"])  # fmt: skip
     if own:
-        profile["source"]["digest"] = f"sha256:{own[0].sha256}"
+        profile["source"]["digest"] = f"sha256:{own[0]}"
     if supersedes:
         profile["supersedes"] = supersedes
     if any(k.startswith("recovery.") for k in values):
@@ -847,6 +920,11 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
 # --- reports ---------------------------------------------------------------------------
 
 
+def _one_line(text: str) -> str:
+    """*text* with every line break and other control character made a space."""
+    return re.sub(r"[\x00-\x1f\x7f\u2028\u2029\u0085]", " ", text)
+
+
 def report(c: Contribution, mapped: Mapped | GridMapped | None = None,
            problems: Sequence[str] | None = None,
            extra: Sequence[str] = ()) -> str:  # fmt: skip
@@ -871,8 +949,10 @@ def report(c: Contribution, mapped: Mapped | GridMapped | None = None,
         norm = (f"{e.normalized_value:g} {e.normalized_unit}"
                 if e.normalized_value is not None else "—")  # fmt: skip
         status = e.review + (f": {e.note}" if e.note else "")
-        lines.append(f"| {e.parameter or '—'} | {e.original_value} {e.original_unit} | {norm} | "
-                     f"{e.reference or '—'} | {status} |")  # fmt: skip
+        cells = [e.parameter or "—", f"{e.original_value} {e.original_unit}", norm,
+                 e.reference or "—", status]  # fmt: skip
+        # A bar in a value would start a cell of its own.
+        lines.append("| " + " | ".join(str(x).replace("|", "\\|") for x in cells) + " |")
     if isinstance(mapped, GridMapped):
         lines += ["", "## What the model tries", ""]
         if mapped.profile is not None:
@@ -901,6 +981,9 @@ def report(c: Contribution, mapped: Mapped | GridMapped | None = None,
     else:
         checked = "the requirements file's checks" if c.kind == "grid" else "the registry's checks"
         lines += [f"- FAIL: {p}" for p in problems] or [f"- PASS: {checked}"]
+    # What this program rendered itself (the entry as YAML, the check's own text) keeps
+    # its lines; every other line is one line (audit 2, I5).
+    ours = range(len(lines), len(lines) + len(extra))
     lines += [*extra]
     lines += ["", "## Rights", ""]
     lines += [f"- {k.replace('_', ' ')}: {v}" for k, v in c.rights.items()]
@@ -933,7 +1016,9 @@ def report(c: Contribution, mapped: Mapped | GridMapped | None = None,
         ),
         "- A simulation result says how this model behaves, not how a site does.",
     ]
-    return "\n".join(lines) + "\n"
+    # Each line is one line: a value sent with a line break in it cannot add a line of
+    # its own, such as "- PASS: …" or "made: …", to the report (audit 2, I5).
+    return "\n".join(line if i in ours else _one_line(line) for i, line in enumerate(lines)) + "\n"
 
 
 # --- command line ----------------------------------------------------------------------

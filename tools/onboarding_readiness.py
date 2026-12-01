@@ -38,7 +38,11 @@ OPERATIONS = "docs/reference/onboarding-operations.yaml"
 
 
 #: What a CI run must not have changed since, for its record to speak for the code here.
-CODE = ("tools", "examples/onboarding", "packages", ".github", "profiles", "contracts")
+#: Every input of the gate (audit 2, I4): a change to the tests, the requirements, the
+#: equipment or the locked dependencies makes the record stale as much as one to the code.
+CODE = ("tools", "examples/onboarding", "packages", ".github", "profiles", "contracts",
+        "tests", "grid", "equipment", "uv.lock", "pyproject.toml", "conftest.py",
+        "REMORA_PIN", "SHIRUDO_PIN", "modules.lock.yaml")  # fmt: skip
 
 
 def _git(*args: str) -> tuple[int, str]:
@@ -161,17 +165,45 @@ NEGATION = re.compile(r"\b(no|not|none|never|nothing|without|cannot|isn't|is not
 
 #: "not only", "not just": the word after it is asserted, not denied (audit P16).
 NOT_DENIED = re.compile(r"\s+(only|just|merely|simply|solely)\b", re.I)
+#: A verb that a negation directly before it turns into an assertion (audit 2, P16 and
+#: its review): "we never stop saying it is our partner", "there is no doubt it is",
+#: "we will never deny it". A verb of saying is not one of them: "we do not claim it is
+#: our partner" and "no maker has said it is" deny it.
+TURNED = re.compile(
+    r"(stop|stops|stopped|stopping|cease|ceases|ceased|fail|fails|failed|forget|forgets|"
+    r"forgot|hesitate|hesitates|hesitated|doubt|doubts|doubted|deny|denies|denied|tire|"
+    r"tires|tired|question|questions|questioned|wonder|wonders|wondered)",
+    re.I,
+)
+#: Words that may stand between a negation and the verb it negates.
+BETWEEN = {"do", "does", "did", "have", "has", "had", "be", "been", "is", "was", "ever",
+           "once", "will", "would", "can", "could", "should", "really", "even", "any",
+           "a", "the"}  # fmt: skip
+
+
+def _turned(window: str, end: int) -> bool:
+    """Whether the verb a negation ending at *end* negates is one that turns it."""
+    for word in re.findall(r"[A-Za-z']+", window[end:]):
+        if word.lower() in BETWEEN:
+            continue
+        return bool(TURNED.fullmatch(word))
+    return False
 
 
 def _denied(sentence: str, start: int) -> bool:
     """Whether a word at *start* is denied in its own clause ("no maker is a partner").
 
     A negation followed by "only", "just", "merely", "simply" or "solely" does not
-    deny: "not only our partner" says it is one.
+    deny: "not only our partner" says it is one. Nor does one whose verb is one of
+    stopping, failing or doubting: "we never stop saying it is our partner" says it is
+    one, while "we do not claim it is our partner" denies it.
     """
     clause = re.split(r"[,;:\u2014\u2013(]|\bbut\b", sentence[:start])[-1]
-    window = " ".join(clause.split()[-6:])
-    return any(not NOT_DENIED.match(window, m.end()) for m in NEGATION.finditer(window))
+    window = " ".join(clause.split()[-8:])
+    return any(
+        not NOT_DENIED.match(window, m.end()) and not _turned(window, m.end())
+        for m in NEGATION.finditer(window)
+    )
 
 
 #: The id of the fixtures' requirements files, without their version.
