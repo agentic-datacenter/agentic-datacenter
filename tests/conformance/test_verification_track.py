@@ -447,3 +447,19 @@ def test_a_finding_about_the_gate_is_consistent_as_made(pack: tuple) -> None:
     ]
     assert len(over) == 2, over
     assert all(".null_gate." in c.source for c in cases if c.id in over), "both under null_gate"
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_a_verifier_that_never_stops_writing_is_cut_off(
+    tmp_path: Path, pack: tuple, stream: str
+) -> None:
+    # Read whole before the cap was applied, an endless writer held the run until its
+    # timeout and all it wrote in memory (audit). It is stopped once past the cap.
+    import time
+
+    body = f"import sys\nwhile True:\n    sys.{stream}.write('x' * 65536)\n    sys.{stream}.flush()\n"
+    started = time.monotonic()
+    answer = v.ask(_script(tmp_path, f"endless_{stream}", body), pack[1][0], 20)
+    assert time.monotonic() - started < 15
+    assert answer.verdict is None and answer.error_kind == "verifier_execution"
+    assert "longer than" in (answer.error or "")
