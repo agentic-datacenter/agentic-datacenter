@@ -35,6 +35,13 @@ def test_every_finding_is_valid_current_and_on_its_page() -> None:
         ({"evidence_refs": [{"path": "docs/demo/demo.json", "sha256": "0" * 64}]},
          "does not match its sha256"),
         ({"status": "replicated"}, "names its independent replications"),
+        # Audit P11: a replication that only contradicts it is not one, and a settled
+        # finding that records no input could never go stale.
+        ({"status": "replicated", "evidence_refs": [],
+          "independent_replications": [{"by": "x", "result": "contradicts"}]},
+         "needs a replication that confirms it"),
+        ({"depends_on": {}}, "records the inputs it depends on"),
+        ({"depends_on": {"profiles": {"generic_dc": "0" * 64}}}, "records no hash of OP-03"),
         ({"credited_to": []}, "credit at least one contributor"),
     ],
 )  # fmt: skip
@@ -78,3 +85,12 @@ def test_findings_are_found_by_scenario_gate_and_class() -> None:
     assert findings.search(every, scenario="OP-03", gate="remora_governed") == [FIRST]
     assert findings.search(every, scenario="AD-15") == []
     assert findings.search(every, facility_class="generic_air_cooled_f1") == [FIRST]
+
+
+@pytest.mark.req("ADC-FND-001")
+def test_a_replicated_finding_with_a_confirming_replication_is_accepted() -> None:
+    finding = {**copy.deepcopy(FIRST), "status": "replicated",
+               "independent_replications": [{"by": "x", "result": "confirms"},
+                                            {"by": "y", "result": "contradicts"}]}  # fmt: skip
+    assert not [p for p in findings.problems(finding, "ADC-FIND-0001", REPO)
+                if "replicat" in p]  # fmt: skip

@@ -13,7 +13,10 @@ validated here and in the tests.
 Each finding records the hash of every input it depends on: scenarios,
 equipment entries, the profile. When one of them changes, the finding is
 *stale*: a finding that is ``supported`` or ``replicated`` must then be looked
-at again, and ``--check`` says so. The repository holds public findings only.
+at again, and ``--check`` says so. So such a finding must record the hash of
+every scenario it names: one that records none could never go stale. A
+``replicated`` finding needs at least one replication that confirms it; one
+that only contradicts it is not a replication of it. The repository holds public findings only.
 A private one, about a site or a gate not yet published, is kept with the same
 schema in a directory of its owner's, and checked with ``--dir``.
 """
@@ -83,6 +86,23 @@ def problems(finding: Mapping[str, Any], name: str, repo: Path) -> list[str]:
         out.append(f"{name}: a {finding['status']} finding needs evidence")
     if finding["status"] == "replicated" and not finding.get("independent_replications"):
         out.append(f"{name}: a replicated finding names its independent replications")
+    elif finding["status"] == "replicated" and not any(
+        isinstance(r, Mapping) and r.get("result") == "confirms"
+        for r in finding.get("independent_replications") or []
+    ):
+        # A replication that contradicts it does not make it replicated (audit P11).
+        out.append(f"{name}: a replicated finding needs a replication that confirms it")
+    if finding["status"] in SETTLED:
+        # Without the hash of its inputs it could never go stale (audit P11).
+        depends = (
+            finding.get("depends_on") if isinstance(finding.get("depends_on"), Mapping) else {}
+        )
+        recorded = depends.get("scenarios") if isinstance(depends.get("scenarios"), Mapping) else {}
+        for scenario in finding.get("scenarios") or []:
+            if str(scenario) not in recorded:
+                out.append(f"{name}: depends_on records no hash of {scenario}, which it names")
+        if not any(isinstance(v, Mapping) and v for v in depends.values()):
+            out.append(f"{name}: a {finding['status']} finding records the inputs it depends on")
     if finding["status"] == "superseded" and not finding.get("superseded_by"):
         out.append(f"{name}: a superseded finding names what superseded it")
     for ref in finding["evidence_refs"]:
