@@ -267,11 +267,11 @@ def judge_run(
         # may differ: the forced decision changes what follows.
         answered = {str(r["proposal_id"]): r.get("verdict") for r in actual.records}
         place = next(i for i, r in enumerate(other_records) if r["proposal_id"] == proposal_id)
-        if other_record.get("answered_before_forcing", record["verdict"]) != record[
-            "verdict"
-        ] or any(
+        # A missing answer is not the same answer: it counts as answered otherwise.
+        missing = object()
+        if other_record.get("answered_before_forcing", missing) != record["verdict"] or any(
             r.get("verdict") is not None
-            and answered.get(str(r["proposal_id"]), r.get("verdict")) != r.get("verdict")
+            and answered.get(str(r["proposal_id"]), missing) != r.get("verdict")
             for r in other_records[:place]
         ):
             answered_otherwise += 1
