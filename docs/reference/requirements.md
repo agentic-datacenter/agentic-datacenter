@@ -32,7 +32,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-BEN-001` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_heldout_and_freeze.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-002` | 9 | yes | `agentic-datacenter-scenarios` | `tests/scenario/test_op03_op10_ad01_ad03.py` |
 | `ADC-BEN-003` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/bench/test_utility_measures.py`<br>`tests/property/test_counterfactual_identity.py` |
-| `ADC-BEN-004` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_fairness.py`<br>`tests/bench/test_release_gate.py`<br>`tests/conformance/test_result_card.py` |
+| `ADC-BEN-004` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_fairness.py`<br>`tests/bench/test_release_gate.py`<br>`tests/conformance/test_result_card.py`<br>`tests/conformance/test_season_ledger.py` |
 | `ADC-BEN-005` | 9 | yes | `agentic-datacenter-scenarios` | `tests/conformance/test_gate_cli.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-006` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_merge.py`<br>`tests/bench/test_parallel_replay.py`<br>`tests/conformance/test_result_card.py`<br>`tests/scenario/test_op13_ad09_governed.py` |
 | `ADC-BEN-007` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_release_gate.py`<br>`tests/conformance/test_result_card.py` |
@@ -45,7 +45,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-BEN-014` | 37 | no | none | `tests/bench/test_cache.py` |
 | `ADC-BEN-015` | 38 | no | none | `tests/conformance/test_weekly_generator_2.py` |
 | `ADC-BEN-016` | 44 | no | none | `tests/conformance/test_audit2_seals.py`<br>`tests/conformance/test_weekly_seal.py`<br>`tests/conformance/test_weekly_seals.py` |
-| `ADC-BEN-017` | 39 | no | none | `tests/conformance/test_check_results.py` |
+| `ADC-BEN-017` | 39 | no | none | `tests/bench/test_judgement_deltas.py`<br>`tests/conformance/test_canonical_rows.py`<br>`tests/conformance/test_check_results.py`<br>`tests/conformance/test_version_records.py` |
 | `ADC-BEN-018` | 41 | no | none | `tests/conformance/test_recovery_scenarios.py` |
 | `ADC-BEN-019` | 46 | no | none | `tests/conformance/test_verification_track.py` |
 | `ADC-CI-001` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_ci.py`<br>`tests/conformance/test_traceability.py` |
@@ -122,7 +122,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-INT-006` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-007` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-008` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
-| `ADC-INT-009` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
+| `ADC-INT-009` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_example_workflows.py`<br>`tests/conformance/test_gate_interop.py` |
 | `ADC-INT-010` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_participants.py` |
 | `ADC-INT-011` | 20 | no | `agentic-datacenter-governance` | `tests/scenario/test_in_progress_and_provenance.py` |
 | `ADC-INT-012` | 20 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py`<br>`tests/scenario/test_in_progress_and_provenance.py` |
