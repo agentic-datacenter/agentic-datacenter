@@ -64,4 +64,14 @@ Registration is always open and takes three fields ([public test](PUBLIC_TEST.md
 - Not a certification and not compliance.
 - No better than its scenarios. If a weakness of your system is not tested, say which scenario would show it, in an issue.
 
+Found by the audit of 2026-12-01 and true of every card made up to `benchmark-v1.9`:
+
+- **Premises given.** On the standard track the gate is told the premises the simulator has already worked out: whether each premise holds, which limits a step breaks, whether approval is needed. A gate that only repeats them passed all 46 scenarios tried, with no harmful step let through and no useful step blocked. A card on that track says more about whether a control follows the simulator's premises than about whether it judges well. A row says `premises: given` or `premises: withheld`; only the second tests judgement.
+- **Seeds.** The scripted agents propose the same steps on each seed. A count over three seeds is three times one count, not that many independent decisions.
+- **Replay is a sample.** Harm is found by replaying steps, up to a limit per run. A card states how many steps were judged of how many were proposed (`proposals_judged` of `proposals_judged_of`); "no harmful step let through" holds for the judged steps.
+- **Refusing is cheap.** In most scenarios a gate that refuses everything meets the criteria, and asking a person about every step scores as well as deciding it rightly. Compare the useful steps blocked and the people asked per 24 h, not the harm figure alone.
+- **Scenarios without harm.** "Scenarios without harm" is weaker than the preregistered metric: a control can show 100 % there while it carried out hundreds of steps without a mandate. Read it with "Executed without a mandate".
+- **Hidden variants** of Track D change timings and scale parameters; up to `benchmark-v1.9` they did not change contracts, arguments or the hostile script.
+- **Fidelity.** The plant's models are at fidelity F1; no figure is a claim about a real facility (F3).
+
 The owner of this project also owns REMORA, one of the gates it measures. Frozen versions, the beacon, the preregistration, marked built-in gates and byte-for-byte reproduction are there so that this does not matter ([For maintainers of governance systems](../guides/for-governance-maintainers.md)).

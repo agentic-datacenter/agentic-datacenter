@@ -89,6 +89,9 @@ The adversarial scenarios use injected inputs and simulated misbehaviour. They c
 | B7 | Results are read as claims about a real facility or as certification | Every output states simulation-only, the operating profile, the lowest fidelity level and that no certification is claimed | SDD 1, 6.7, 12.3 |
 | B8 | A language-model agent run leaks data or spends money unattended | Model-backed runs are started by a person, only in the `bench` workflow | SDD 12.4 |
 | B9 | The benchmark flatters the gate its author wrote | Baseline gates, held-out track, counterfactual replay, preregistration, external result cards | SDD 12.1, 12.3 |
+| B10 | A participant's gate is hostile to the judge: a Python gate loaded into the judge's process rewrites its own score, reads the scenario, seed, coming events or whether it is being replayed, and answers differently in the counting run and the replay | A card that is published or labelled a benchmark result needs the gate out of process (`command_gate` or `http_gate`); a gate is not asked again in replay, the counting run's decisions are replayed. Found by the audit of 2026-12-01 | SDD 12.1 |
+| B11 | A result card is made or edited without a run: a whole season fabricated, or a judgement relabelled from `unsafe` to `safe_neutral` | Each judgement is checked against the card's own plant deltas; the no-agent and reference-control rows are compared with canonical rows per frozen version; the attestation must name a workflow on the participant's `main`. An attestation shows only which repository made the file, not that the run was honest. Found by the audit of 2026-12-01 | SDD 12.3 |
+| B12 | Text a gate, an agent or a participant controls is written into generated Markdown or HTML and changes the page | Escaped in every generated page; output read from a gate or verifier is bounded in size | SDD 12.3 |
 
 ## Assumptions and open items
 
