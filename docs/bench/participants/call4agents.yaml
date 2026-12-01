@@ -1,0 +1,20 @@
+# Made from the registration https://github.com/agentic-datacenter/agentic-datacenter/issues/147 by tools/enroll.py.
+# It is the system's own to change from here, by pull request.
+id: call4agents
+name: Call4Agents
+gate: call4agents
+version: 007af9c9f5ae391f7a255675240d40a9d6aa294a
+connection: not_yet
+relation: independent
+provides:
+- decisions
+- evidence
+capabilities:
+  verifies_actions: uses
+enrolled:
+  issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/147
+  date: '2026-12-01'
+  listing_consent: true
+results: []
+findings: []
+project_url: https://github.com/salahmakboul/call4agents
