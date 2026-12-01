@@ -1,0 +1,29 @@
+# Made from the registration https://github.com/agentic-datacenter/agentic-datacenter/issues/147 by tools/enroll.py.
+# It is the system's own to change from here, by pull request.
+# Call4Agents wraps each tool inside the agent process: an approved action runs at most
+# once across a crash, a retry or a resume, and an approval holds for one exact call.
+# The capabilities below beside the registration's are read from its own documentation
+# at the registered version (README.md and docs/ONE_MINUTE.md), not measured here.
+id: call4agents
+name: Call4Agents
+gate: call4agents
+version: 007af9c9f5ae391f7a255675240d40a9d6aa294a
+connection: not_yet
+relation: independent
+provides:
+- decisions
+- evidence
+capabilities:
+  allow_deny: uses          # a call that is not approved, or breaks its rules, raises; nothing runs
+  asks_a_person: uses       # approval=True and ask_over: a person says yes to one exact call
+  keeps_state: uses         # a durable record of each call, read back before anything runs again
+  executes_itself: uses     # it runs the approved call itself, once
+  verifies_actions: uses    # from the registration: the yes is bound to the exact arguments
+  signs_receipts: partial   # an HMAC-signed audit export, experimental in 0.8.0
+enrolled:
+  issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/147
+  date: '2026-12-01'
+  listing_consent: true
+results: []
+findings: []
+project_url: https://github.com/salahmakboul/call4agents

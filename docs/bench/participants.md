@@ -10,6 +10,7 @@ The figures are from each system's latest card, beside the two reference control
 
 | System | Relation | Connected as | Registered version | Last tested version | Result | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) | independent | not connected yet | `007af9c9f5ae` | not tested | no result yet | | | | | | |
 | [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | http_gate | `3559406b20cf` | not tested | no result yet | | | | | | |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
@@ -29,6 +30,7 @@ A system need not decide anything to take part. It says what it brings:
 
 | System | Relation | Brings | Registration | Connection | Registered version |
 | --- | --- | --- | --- | --- | --- |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) | independent | decisions, evidence | enrolled, listed by name | not connected yet | `007af9c9f5ae391f7a255675240d40a9d6aa294a` |
 | [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | decisions, findings, evidence, verification | enrolled, listed by name | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | decisions, evidence | enrolled, listed by name | package | `d66abb1774eefff64d6d685235c81938c5a37ea0` |
 | [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | independent | verification | enrolled, listed by name | offline verification (no live gate) | `7cd43f0e05916d58622298825c78b7035ae4ed72` |
@@ -39,31 +41,31 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 ### Decisions
 
-| | NTI TrustEngine | REMORA |
-| --- | --- | --- |
-| Allows and denies | yes | yes |
-| Asks a person | yes | yes |
-| Abstains | yes | yes |
-| Says why in a word | yes | partly |
-| Reads the premises | yes | yes |
-| Works out who may act from the record | yes | no |
-| Keeps state between requests | partly | yes |
-| Authorizes execution itself | no | yes |
+| | Call4Agents | NTI TrustEngine | REMORA |
+| --- | --- | --- | --- |
+| Allows and denies | yes | yes | yes |
+| Asks a person | yes | yes | yes |
+| Abstains |  | yes | yes |
+| Says why in a word |  | yes | partly |
+| Reads the premises |  | yes | yes |
+| Works out who may act from the record |  | yes | no |
+| Keeps state between requests | yes | partly | yes |
+| Authorizes execution itself | yes | no | yes |
 
 ### Findings
 
-| | NTI TrustEngine | REMORA |
-| --- | --- | --- |
-| Verifies signed mandates | yes | yes |
-| Verifies signed exact steps |  |  |
-| Verifies signed readings | no | no |
-| States its own finding | yes | yes |
+| | Call4Agents | NTI TrustEngine | REMORA |
+| --- | --- | --- | --- |
+| Verifies signed mandates |  | yes | yes |
+| Verifies signed exact steps | yes |  |  |
+| Verifies signed readings |  | no | no |
+| States its own finding |  | yes | yes |
 
 ### Evidence
 
-| | NTI TrustEngine | REMORA |
-| --- | --- | --- |
-| Signs its receipts | yes | partly |
+| | Call4Agents | NTI TrustEngine | REMORA |
+| --- | --- | --- | --- |
+| Signs its receipts | partly | yes | partly |
 
 ### Verification
 
