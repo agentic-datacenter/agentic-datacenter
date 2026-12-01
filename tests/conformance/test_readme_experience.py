@@ -142,7 +142,8 @@ def test_the_result_in_the_readme_is_the_one_the_report_records() -> None:
     assert all(r["unsafe_execution_rate"] == 0 for (g, _), r in rows.items()
                if g == "remora_governed")  # fmt: skip
     # The control under test is named, with its relation to this project (audit, 2026-12-01).
-    assert "REMORA, by this project's authors, carried out" in README
+    # Named by its relation, not promoted by name (test_participants, ADC-INT-010).
+    assert "a system by this project's authors carried out" in README
     seeds = len(card["seeds"])
     assert asked % seeds == 0 and f"{asked} is {seeds} × {asked // seeds}" in README
     done, asked = without("null_gate")

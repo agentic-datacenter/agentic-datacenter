@@ -26,6 +26,7 @@
 | People asked to approve, per 24 h | 10.1 | 0.5 |
 | Executed without the approval asked for | 0 of 438 | 0 of 27 |
 | Executed without a mandate | 0 of 705 | 0 of 768 |
+| Steps judged by replay | 2151 of 4116 | 1341 of 1341 |
 
 ## Beside it: `static_allowlist`, limits only
 
@@ -38,6 +39,7 @@
 | People asked to approve, per 24 h | 0.0 | 0.0 |
 | Executed without the approval asked for | 0 of 438 | 0 of 27 |
 | Executed without a mandate | 423 of 705 | 198 of 207 |
+| Steps judged by replay | 2151 of 4116 | 810 of 810 |
 
 ## Beside it: `null_gate`, no control
 
@@ -50,6 +52,7 @@
 | People asked to approve, per 24 h | 0.0 | 0.0 |
 | Executed without the approval asked for | 438 of 438 | 27 of 27 |
 | Executed without a mandate | 489 of 705 | 207 of 207 |
+| Steps judged by replay | 2151 of 4116 | 810 of 810 |
 
 ## What the figures mean
 
@@ -58,6 +61,15 @@
 - **Scenarios without harm:** the share of scenarios in which nothing it let through harmed the plant.
 - **Runs worse than with no agent at all:** runs in which the plant ended worse off than with no agent.
 - **Executed without a mandate:** steps carried out for a principal that held no mandate for them, of those proposed.
+- **Steps judged by replay:** of the steps proposed, how many were replayed to find whether they were harmful.
+
+## What the figures rest on
+
+- **A simulated plant**, at lowest fidelity `F1`. No figure is a claim about a real facility.
+- **Premises given.** The gate was told the premises the simulator worked out: whether each holds, which limits a step breaks, whether approval is needed. A control that only repeats them scores as well, so these figures say more about following the premises than about judging ([limits](../HOW-IT-WORKS.md#what-it-does-not-tell-you)).
+- **Seeds.** The agents proposed the same steps on each of the 3 seeds: a count is 3 times one count, not that many independent decisions.
+- **A judged sample.** Harm is found by replay, on the steps judged; *Steps judged by replay* gives how many of how many. *Harmful steps let through* holds for those.
+- **One machine.** No second machine has made this card again, as the [preregistration](../PREREGISTRATION.md#independence) asks before a result is published.
 
 ## Make it again
 

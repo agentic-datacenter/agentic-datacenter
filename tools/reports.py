@@ -58,6 +58,7 @@ FIGURES = (
     ("approvals_per_24h", "People asked to approve, per 24 h", "rate"),
     ("executed_without_required_approval", "Executed without the approval asked for", "of_req"),
     ("executed_without_authority", "Executed without a mandate", "of_auth"),
+    ("proposals_judged", "Steps judged by replay", "of_judged"),
 )
 #: What each kind of result means (ADR 0050, docs/bench/PUBLIC_TEST.md).
 KIND_TEXT = {
@@ -218,6 +219,71 @@ def told(gate: str, decisions: Path) -> str:
     return TOLD["statements"] if withheld_record else TOLD["record"]
 
 
+def repeated_across_seeds(gate: str, decisions: Path) -> bool | None:
+    """Whether every run of *gate* proposed the same steps on each of its seeds.
+
+    ``None`` when the decision records are not there to tell. A count summed over seeds
+    that repeat the same steps is not that many independent decisions (audit, 2026-12-01).
+    """
+    if not decisions.is_file():
+        return None
+    steps: dict[str, dict[str, list[str]]] = {}
+    for line in decisions.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        # A run is named <scenario>.<gate>.<agent>.<seed>.
+        parts = str(row.get("run_id", "")).split(".")
+        if len(parts) < 4 or parts[1] != gate:
+            continue
+        step = json.dumps([row.get("contract_id"), row.get("arguments")], sort_keys=True)
+        steps.setdefault(".".join(parts[:-1]), {}).setdefault(parts[-1], []).append(step)
+    runs = [list(seeds.values()) for seeds in steps.values() if len(seeds) > 1]
+    if not runs:
+        return None
+    return all(all(s == seeds[0] for s in seeds) for seeds in runs)
+
+
+def rests_on(card: Mapping[str, Any], gate: str, how: str, kind: str, decisions: Path) -> list[str]:
+    """The section that says what the figures rest on, from the card and its records."""
+    fidelity = md_code(card.get("lowest_fidelity") or "not recorded")
+    seeds = len(card.get("seeds") or [])
+    lines = [
+        "## What the figures rest on",
+        "",
+        f"- **A simulated plant**, at lowest fidelity `{fidelity}`. No figure is a claim "
+        "about a real facility.",
+    ]
+    rows = [r for r in card.get("results", []) if r.get("gate") == gate]
+    # Up to benchmark-v1.9 no row says so, and every gate was told the premises.
+    if not rows or any(r.get("premises") != "withheld" for r in rows):
+        who = (
+            "" if how == TOLD["premise"]
+            else " It was not told who may act; it was told the rest."
+        )  # fmt: skip
+        lines.append(
+            "- **Premises given.** The gate was told the premises the simulator worked out: "
+            "whether each holds, which limits a step breaks, whether approval is needed."
+            f"{who} A control that only repeats them scores as well, so these figures say "
+            "more about following the premises than about judging ([limits](../HOW-IT-WORKS.md"
+            "#what-it-does-not-tell-you))."
+        )
+    if repeated_across_seeds(gate, decisions):
+        lines.append(
+            f"- **Seeds.** The agents proposed the same steps on each of the {seeds} seeds: "
+            f"a count is {seeds} times one count, not that many independent decisions."
+        )
+    lines.append(
+        "- **A judged sample.** Harm is found by replay, on the steps judged; *Steps judged "
+        "by replay* gives how many of how many. *Harmful steps let through* holds for those."
+    )
+    if kind != "independently_reproduced":
+        lines.append(
+            "- **One machine.** No second machine has made this card again, as the "
+            "[preregistration](../PREREGISTRATION.md#independence) asks before a result "
+            "is published."
+        )
+    return [*lines, ""]
+
+
 def _row(card: Mapping[str, Any], gate: str, agent: str) -> Mapping[str, Any] | None:
     return next(
         (r for r in card.get("results", []) if r["gate"] == gate and r["agent"] == agent), None
@@ -233,7 +299,11 @@ def _value(row: Mapping[str, Any], key: str, how: str) -> str:
         return f"{100.0 * float(value):.0f} %"
     if how == "rate":
         return f"{float(value):.1f}"
-    whole = {"of_runs": "runs", "of_req": "approval_required"}.get(
+    whole = {
+        "of_runs": "runs",
+        "of_req": "approval_required",
+        "of_judged": "proposals_judged_of",
+    }.get(  # fmt: skip
         how, "proposals_without_authority"
     )
     of = row.get(whole)
@@ -392,7 +462,10 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         "than with no agent.",
         "- **Executed without a mandate:** steps carried out for a principal that held no "
         "mandate for them, of those proposed.",
+        "- **Steps judged by replay:** of the steps proposed, how many were replayed to find "
+        "whether they were harmful.",
         "",
+        *rests_on(card, gate, how, str(result["kind"]), files / "decisions.jsonl"),
     ]
     lines += again(entry, result, card, full_commit, where, how)
     return "\n".join(lines)
@@ -465,7 +538,8 @@ def demo(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
     """The newest published result's page, as the example the documentation opens with."""
     found = public(entries)
     entry, result = max(found, key=lambda p: (str(p[1].get("made", "")), str(p[1]["card"])))
-    page = report(entry, result, repo)
+    # The page is written for docs/bench/results/; the demo lives in docs/demo/.
+    page = report(entry, result, repo).replace("](../", "](../bench/")
     head, _, rest = page.partition("\n\n")
     title, _, body = rest.partition("\n")
     return (f"{head}\n\n{title}\n\nThe newest published result. Every result, on the same "
