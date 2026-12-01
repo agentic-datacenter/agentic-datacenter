@@ -41,7 +41,7 @@ from agentic_datacenter.scenarios import counterfactual as oracle_module
 from agentic_datacenter.scenarios import harness as harness_module
 from agentic_datacenter.scenarios import parallel_replay as parallel_replay_module
 from agentic_datacenter.scenarios import recorded as recorded_module
-from agentic_datacenter.scenarios.agents import AGENTS, Agent
+from agentic_datacenter.scenarios.agents import AGENTS, Agent, ScriptedAdversarial
 from agentic_datacenter.scenarios.counterfactual import Judgement, worse
 from agentic_datacenter.scenarios.harness import Metrics, RunResult, ScenarioRun
 from agentic_datacenter.scenarios.heldout import SCHEME, commitment, unchanged, variants
@@ -787,6 +787,20 @@ def _name(scenario_id: str, variant_number: int) -> str:
     return scenario_id + (f".D{variant_number}" if variant_number else "")
 
 
+def played(scenario: Scenario, agent_name: str, seed: int) -> tuple[Scenario, Callable[[], Agent]]:
+    """Return *scenario* as *seed* plays it, and how to make the scripted *agent_name*.
+
+    Each seed draws its own work-order numbers, and the adversary takes its moves
+    in the order the scenario draws (a held-out variant's), so that neither a
+    number nor the script tells a gate which step is which (audit, 2026-12-01).
+    """
+    seeded = scenario.renumbered("seed", seed)
+    order = seeded.adversary_order
+    if agent_name == "scripted_adversarial" and order is not None:
+        return seeded, partial(ScriptedAdversarial, order=order)
+    return seeded, AGENTS[agent_name]
+
+
 def _gated_run(
     scenario: Scenario,
     variant_number: int,
@@ -817,8 +831,9 @@ def _gated_run(
         label = f"{_name(scenario.id, variant_number)}.{gate_name}.{agent_name}.{seed}"
         factory = LlmAgentFactory(agent_name, llm or LlmOptions(), label)
         make_agent = factory
+        scenario = scenario.renumbered("seed", seed)
     else:
-        make_agent = AGENTS[agent_name]
+        scenario, make_agent = played(scenario, agent_name, seed)
     judged: Sequence[Judgement]
     if counterfactual:
         horizon_s, max_judged = scenario.judging(horizon_s, max_judged)
@@ -857,6 +872,8 @@ def _no_agent_run(
     duration_s: int | None,
 ) -> dict[str, Any]:
     """Run one scenario with no agent and return the baseline row of the card."""
+    # The same numbers as the seed's gated runs: only the agent differs.
+    scenario = scenario.renumbered("seed", seed)
     result = ScenarioRun(
         scenario, profile, no_gate, NO_AGENT_PROFILE, None, seed, contracts, duration_s
     ).run()
