@@ -6,11 +6,7 @@
   "versions": [
     {
       "from_season": 1,
-      "tag": "benchmark-v1.7"
-    },
-    {
-      "from_season": 2,
-      "tag": "benchmark-v1.8"
+      "tag": "benchmark-v1.9"
     }
   ]
 }

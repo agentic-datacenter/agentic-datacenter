@@ -57,6 +57,7 @@ Tooling
 
 ### Recent changes
 
+- `benchmark-v1.9` frozen for every season, Season 1 included, with the release-check and control-path fixes, the scenarios of recovery and records another system can link; recorded in the preregistration on 2026-12-01. The deadline and round of Season 1 are unchanged.
 Entries are newest first. Where an older entry names a benchmark version, a deadline or a number of scenarios, the newest entry is the one that holds.
 
 Added
