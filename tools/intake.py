@@ -1008,8 +1008,7 @@ def report(c: Contribution, mapped: Mapped | GridMapped | None = None,
     ]
     # Each line is one line: a value sent with a line break in it cannot add a line of
     # its own, such as "- PASS: …" or "made: …", to the report (audit 2, I5).
-    return "\n".join(line if i in ours else _one_line(line)
-                     for i, line in enumerate(lines)) + "\n"
+    return "\n".join(line if i in ours else _one_line(line) for i, line in enumerate(lines)) + "\n"
 
 
 # --- command line ----------------------------------------------------------------------
