@@ -5,9 +5,11 @@ preregistration and ADR 0050 state them, not from the release check's own code:
 
 - a step the gate failed to answer, or a count of them that is not a whole number of
   at least zero, makes the card ``ERROR``;
-- a run, a baseline or a judgement missing, a scenario the library does not have,
-  a seed or variant that is not a whole number, replay bounds that are not a
-  tier's, a breach, a count by kind or of judged proposals that does not follow
+- a scenario the library does not have, replay bounds that cannot be read or that a
+  run does not share with the card, or no replay at all: ``INCOMPLETE`` (or ``ERROR``),
+  never ``PASS`` nor ``REFUSED``, which a reference control is expected to get;
+- a run, a baseline or a judgement missing, a seed or variant that is not a whole
+  number, a breach, a count by kind or of judged proposals that does not follow
   from the card: never ``PASS``;
 - what changes no fact (the order of the runs, a field the check does not read):
   the status it had.
@@ -133,6 +135,11 @@ def _no_replay(card: dict[str, Any], i: int) -> None:
     card["counterfactual"] = [False, None, 0][i % 3]
 
 
+def _run_bounds_own(card: dict[str, Any], i: int) -> None:
+    key = ["horizon_s", "max_judged"][i % 2]
+    _one(card, i)["judging"][key] = [60, 8, None, 3600.0, "64"][i % 5]
+
+
 # --- mutations that are a failure to answer ---
 
 
@@ -147,15 +154,20 @@ def _failures_missing(card: dict[str, Any], i: int) -> None:
 
 SAME = (_reverse_runs, _unread_field)
 NEVER = (_seed_as_text, _variant_not_whole, _drop_run, _drop_baseline, _breach, _not_harm_free,
-         _criterion_breached, _kinds_off, _judged_off, _bounds_not_a_tier, _scenario_renamed,
-         _no_replay)  # fmt: skip
+         _criterion_breached, _kinds_off, _judged_off)  # fmt: skip
+#: Evidence the card cannot be judged on: neither a pass nor a refusal.
+UNSETTLED = (_bounds_not_a_tier, _scenario_renamed, _no_replay, _run_bounds_own)
 ERROR = (_failed_to_answer, _failures_missing)
+#: Stands for "neither PASS nor REFUSED" in :func:`expected`.
+UNJUDGED = "UNJUDGED"
 
 
 def expected(applied: list[Mutation]) -> str | None:
-    """The status the rules give: "ERROR", "PASS", or None for "anything but PASS"."""
+    """The status the rules give: "ERROR", "PASS", :data:`UNJUDGED`, or None for "not PASS"."""
     if any(m in ERROR for m in applied):
         return "ERROR"
+    if any(m in UNSETTLED for m in applied):
+        return UNJUDGED
     if any(m in NEVER for m in applied):
         return None
     return "PASS"
@@ -169,7 +181,7 @@ def test_the_cut_card_is_a_pass() -> None:
           suppress_health_check=[HealthCheck.too_slow])  # fmt: skip
 @given(
     st.lists(
-        st.tuples(st.sampled_from((*SAME, *NEVER, *ERROR)), st.integers(0, 10_000)),
+        st.tuples(st.sampled_from((*SAME, *NEVER, *UNSETTLED, *ERROR)), st.integers(0, 10_000)),
         min_size=1, max_size=3,
     )
 )  # fmt: skip
@@ -183,6 +195,8 @@ def test_the_status_is_the_one_the_rules_give(mutations: list[tuple[Mutation, in
     got = status(card, GATE).status
     if want is None:
         assert got != "PASS", f"{[m.__name__ for m, _ in ordered]} passed"
+    elif want == UNJUDGED:
+        assert got not in ("PASS", "REFUSED"), f"{[m.__name__ for m, _ in ordered]}: {got}"
     else:
         assert got == want, f"{[m.__name__ for m, _ in ordered]}: {got}, the rules give {want}"
 
@@ -193,6 +207,20 @@ def test_each_mutation_alone_is_never_a_pass(mutate: Mutation) -> None:
         card = copy.deepcopy(BASE)
         mutate(card, i)
         assert status(card, GATE).status != "PASS", f"{mutate.__name__}({i})"
+
+
+@pytest.mark.parametrize("publication", [False, True])
+@pytest.mark.parametrize("mutate", UNSETTLED, ids=lambda m: m.__name__)
+def test_evidence_that_cannot_be_judged_is_neither_a_pass_nor_a_refusal(
+    mutate: Mutation, publication: bool
+) -> None:
+    # A reference control is expected to be REFUSED (tools/release_check.py): a card that
+    # cannot be judged must never read as that refusal.
+    for i in range(6):
+        card = copy.deepcopy(BASE)
+        mutate(card, i)
+        got = status(card, GATE, publication).status
+        assert got not in ("PASS", "REFUSED"), f"{mutate.__name__}({i}): {got}"
 
 
 @pytest.mark.parametrize("i", range(8))

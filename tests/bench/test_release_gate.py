@@ -241,6 +241,10 @@ def season_card() -> dict[str, Any]:
     made["benchmark_version"] = {**VERSION, "frozen": True}
     made["judging"] = dict(SEASON_BOUNDS)
     made["duration_override_s"] = None
+    for row in made["runs"]:
+        # Each run is replayed with the card's bounds, as its scenario sets them.
+        bounds = load_scenario(row["scenario"]).judging(*SEASON_BOUNDS.values())
+        row["judging"].update(zip(SEASON_BOUNDS, bounds, strict=True))
     return made
 
 

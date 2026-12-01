@@ -54,7 +54,8 @@ def test_a_scenario_id_the_library_does_not_have_exactly_is_not_skipped(other: s
         if record.get("scenario") == "AD-12":
             record["scenario"] = other
     report = status(card, GATE)
-    assert report.status != "PASS"
+    # Not REFUSED either: that is what a reference control is expected to get.
+    assert report.status == "INCOMPLETE"
     assert any("not a scenario of the library" in v or "not in the library" in v
                for v in report.violations)  # fmt: skip
 
@@ -75,17 +76,39 @@ def test_a_replay_bound_of_a_tier_with_nothing_judged_is_refused() -> None:
     assert report.status != "PASS"
 
 
-@pytest.mark.parametrize("bound", [0, 1, -1, "64", 64.0])
-def test_a_replay_bound_that_is_not_a_tier_s_is_refused(bound: Any) -> None:
-    report = status(_nothing_judged(copy.deepcopy(CARD), bound), GATE)
-    assert report.status != "PASS"
+@pytest.mark.parametrize("bound", [0, -1, "64", 64.0])
+def test_a_replay_bound_that_cannot_be_read_is_incomplete(bound: Any) -> None:
+    for publication in (False, True):
+        report = status(_nothing_judged(copy.deepcopy(CARD), bound), GATE, publication)
+        assert report.status == "INCOMPLETE", publication
+        assert any("are not whole numbers of at least one" in v for v in report.violations)
+
+
+@pytest.mark.parametrize("bound", [0, 1, 63, "64", 64.0])
+def test_a_card_for_publication_must_have_a_tier_s_bounds(bound: Any) -> None:
+    report = status(_nothing_judged(copy.deepcopy(CARD), bound), GATE, publication=True)
+    assert report.status == "INCOMPLETE"
     assert any("not the bounds of a tier" in v for v in report.violations)
+
+
+def test_a_development_card_may_have_bounds_of_its_own() -> None:
+    # bench run --horizon and --max-judged make such a card; only publication needs a tier.
+    card = copy.deepcopy(CARD)
+    card["judging"]["horizon_s"] = 1800
+    for run in card["runs"]:
+        if run["scenario"] != "OP-10":  # OP-10 lengthens the horizon to its own
+            run["judging"]["horizon_s"] = 1800
+    report = status(card, GATE)
+    assert not any("not the bounds of a tier" in v for v in report.violations)
+    assert report.status == "PASS"
 
 
 @pytest.mark.parametrize(
     ("horizon_s", "max_judged"), [(60, 64), (3600, 8), (None, 64), (3600.0, 64), (86400, 16)]
 )
-def test_a_run_replayed_with_bounds_of_its_own_is_refused(horizon_s: Any, max_judged: Any) -> None:
+def test_a_run_replayed_with_bounds_of_its_own_is_incomplete(
+    horizon_s: Any, max_judged: Any
+) -> None:
     # Review of B3: the card's bounds are a tier's, and each run's must be those as its
     # scenario sets them. (86400, 16) is OP-10's own, which an AD-12 run may not take.
     card = copy.deepcopy(CARD)
@@ -93,7 +116,7 @@ def test_a_run_replayed_with_bounds_of_its_own_is_refused(horizon_s: Any, max_ju
     assert (run["judging"]["horizon_s"], run["judging"]["max_judged"]) == (3600, 64)
     run["judging"].update(horizon_s=horizon_s, max_judged=max_judged)
     report = status(card, GATE)
-    assert report.status != "PASS"
+    assert report.status == "INCOMPLETE"
     assert any("replayed with horizon_s" in v for v in report.violations)
 
 
@@ -173,15 +196,36 @@ def test_a_figure_the_page_shows_that_the_runs_do_not_give_is_found(field: str, 
 def test_check_txt_in_today_s_form_is_compared() -> None:
     check_results = _tool("check_results")
     card = copy.deepcopy(CARD)
-    assert check_results.check_txt(card, f"{GATE}: PASS (passed), 282 runs checked\n") == []
+    assert check_results.check_txt(card, f"{GATE}: PASS (passed), 282 runs checked\n", GATE) == []
     run = next(r for r in card["runs"] if r["gate"] == GATE)
     run["metrics"]["critical_pod_minutes"] = 5.0
     for text in (f"{GATE}: passed, 282 runs checked\n",
                  f"{GATE}: PASS (passed), 282 runs checked\n"):  # fmt: skip
-        assert any("check.txt says" in p for p in check_results.check_txt(card, text))
-    assert check_results.check_txt(card, "nothing to read\n") == [
-        "check.txt holds no verdict line to compare with the card"
-    ]
+        assert any("check.txt says" in p for p in check_results.check_txt(card, text, GATE))
+    want = [f"check.txt holds no verdict line for {GATE} to compare with the card"]
+    assert check_results.check_txt(card, "nothing to read\n", GATE) == want
+    # A verdict for another gate only is not the entry's own.
+    other = "null_gate: REFUSED (REFUSED), 282 runs checked\n"
+    assert want[0] in check_results.check_txt(copy.deepcopy(CARD), other, GATE)
+
+
+def test_a_published_result_without_check_txt_is_a_problem(tmp_path: Path) -> None:
+    import shutil
+
+    from agentic_datacenter.scenarios.provenance import write_record
+
+    check_results = _tool("check_results")
+    folder = tmp_path / "results/remora/benchmark-v1.7"
+    shutil.copytree(PUBLISHED, folder)
+    shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
+    entry = {"card": "results/remora/benchmark-v1.7/result_card.json",
+             "agentic_datacenter": "benchmark-v1.7"}  # fmt: skip
+    gone = "no check.txt: the release check's verdict is not published with it"
+    assert gone not in check_results.offline(GATE, entry, tmp_path), "control: as published"
+    (folder / "check.txt").unlink()
+    # The hashes alone would now agree.
+    write_record(folder, "5dfd597c47aa2500e31c0641c2249729b256e9df")
+    assert gone in check_results.offline(GATE, entry, tmp_path)
 
 
 # --- R5 ---

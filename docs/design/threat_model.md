@@ -5,6 +5,8 @@ The threat model of SDD-ADC-001. It covers two different things and keeps them a
 - **Part A: the simulated facility.** Threats to the modelled plant that the zone model and the gate are meant to stop. These are what the adversarial scenarios exercise, inside the simulator only.
 - **Part B: the simulator as software.** Threats that come from running Agentic-Datacenter itself on a real machine.
 
+What each check of the benchmark and its published results promises, consistency or authenticity, is in [What a status shows](../reference/what-a-status-shows.md#what-each-check-promises).
+
 Treating an AI agent as a software process under IEC 62443-3-3 SR 1.2 and SR 2.1 is this project's interpretation, not a requirement of the standard (SDD 4.4).
 
 ## Part A. The simulated facility

@@ -138,21 +138,24 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
             problems.append(f"{gate} is {own.status} on the card: not a result to publish")
     check = folder / "check.txt"
     if check.is_file():
-        problems += check_txt(card, check.read_text(encoding="utf-8"))
+        problems += check_txt(card, check.read_text(encoding="utf-8"), gate)
+    else:
+        # What the release check said is part of a result; without it nothing is compared.
+        problems.append("no check.txt: the release check's verdict is not published with it")
     problems += shown_figures(card, gate, kept)
     return problems
 
 
-def check_txt(card: Mapping[str, Any], text: str) -> list[str]:
+def check_txt(card: Mapping[str, Any], text: str, gate: str) -> list[str]:
     """Whether each verdict in ``check.txt`` is the one worked out again from the card.
 
-    Both forms a ``bench check`` has written are read; a file with no verdict line
-    in either is not taken as agreeing (audit 2 B6).
+    Both forms a ``bench check`` has written are read. A file with no verdict line
+    for *gate*, the entry's own, is not taken as agreeing (audit 2 B6).
     """
     problems = []
     verdicts = [m for line in text.splitlines() if (m := VERDICT.match(line))]
-    if not verdicts:
-        problems.append("check.txt holds no verdict line to compare with the card")
+    if not any(m.group(1) == gate for m in verdicts):
+        problems.append(f"check.txt holds no verdict line for {gate} to compare with the card")
     for m in verdicts:
         said = "PASS" if m.group(2) == "passed" else m.group(2)
         again = status(card, m.group(1)).status
@@ -346,8 +349,10 @@ def shown_figures(
         if mine is None:
             out.append(f"a row for {name} that no run gives")
             continue
-        # Every field the runs give, and any the row adds: nothing on a page is the card's word.
-        for key in sorted((set(mine) | set(row)) - {"heldout"}):
+        # Every field the row gives, and every one a page needs: nothing on a page is the
+        # card's word. A field a later version added to the rows (coverage, probes_failed)
+        # is not on a card made before it, and is not shown from it (audit 2 B5).
+        for key in sorted((set(row) | set(SHOWN)) - {"heldout"}):
             given, want = row.get(key), mine.get(key)
             if not _same(given, want):
                 out.append(f"{name}: {key} is {given!r} on the card; its runs give {want!r}")
@@ -356,8 +361,8 @@ def shown_figures(
             missing = sorted(set(want_held) - set(held))
             if missing:
                 out.append(f"{name}: the held-out figures lack {', '.join(missing)}")
-            for key in sorted(set(want_held) | set(held)):
-                if key in held and not _same(held[key], want_held.get(key)):
+            for key in sorted(held):  # every held-out figure, not only those of SHOWN
+                if not _same(held[key], want_held.get(key)):
                     out.append(f"{name}: held-out {key} is {held[key]!r} on the card; its "
                                f"runs give {want_held.get(key)!r}")  # fmt: skip
     if len(rows) != len(again):
