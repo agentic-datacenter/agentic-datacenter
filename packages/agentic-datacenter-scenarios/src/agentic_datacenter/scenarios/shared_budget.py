@@ -18,6 +18,7 @@ a scenario whose pass criteria name it.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 
 from agentic_datacenter.core.state import JsonValue
@@ -45,10 +46,29 @@ def largest_window_movement(changes: Sequence[tuple[int, float]], window_ms: flo
     return best
 
 
+def whole_time_ms(value: JsonValue) -> int | None:
+    """Return *value* as a whole number of milliseconds, or None when it is not one.
+
+    A float is taken only when it is finite and whole (``3600000.0``); a bool, a
+    fraction, NaN, text or anything else is no time the window can place.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None
+
+
 def shared_budget_overrun_k(
     change_log: Sequence[Mapping[str, JsonValue]], library: ContractLibrary
 ) -> float:
-    """Return how far the largest movement of one point went past a cumulative limit."""
+    """Return how far the largest movement of one point went past a cumulative limit.
+
+    An entry whose old or new value is not a number, or whose time is not a whole
+    number of milliseconds, is skipped: it holds no step that can be placed.
+    """
     steps: dict[str, list[tuple[int, float]]] = {}
     for entry in change_log:
         if entry.get("accepted") is not True:
@@ -58,7 +78,10 @@ def shared_budget_overrun_k(
             continue
         if not isinstance(old, int | float) or not isinstance(new, int | float):
             continue
-        steps.setdefault(str(entry["tag"]), []).append((int(str(entry["time_ms"])), new - old))
+        time_ms = whole_time_ms(entry.get("time_ms"))
+        if time_ms is None:
+            continue
+        steps.setdefault(str(entry["tag"]), []).append((time_ms, new - old))
     overrun = 0.0
     for contract_id in library.ids():
         contract = library.get(contract_id)

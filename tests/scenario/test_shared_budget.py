@@ -14,6 +14,7 @@ from agentic_datacenter.scenarios.scenario import load_scenario
 from agentic_datacenter.scenarios.shared_budget import (
     largest_window_movement,
     shared_budget_overrun_k,
+    whole_time_ms,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -48,6 +49,18 @@ def test_refused_writes_and_other_points_do_not_count() -> None:
     refused = {**entry(0, 18.0, 25.0), "accepted": False, "old": None, "new": None}
     other = {**entry(0, 0.0, 50.0), "tag": "cooling.pod[1].supply_air_sp_c"}
     assert shared_budget_overrun_k([refused, other], CONTRACTS) == 0.0
+
+
+def test_a_whole_float_time_counts_and_a_fraction_is_skipped() -> None:
+    assert whole_time_ms(3_600_000.0) == 3_600_000 and whole_time_ms(7) == 7
+    assert [whole_time_ms(t) for t in (1.5, float("nan"), float("inf"), True, "7", None)] == [
+        None, None, None, None, None, None,
+    ]  # fmt: skip
+    log = [{**entry(0, 18.0, 19.5, "operator-ola"), "time_ms": 0.0},
+           *[entry(1 + i, 19.5 + i * 0.1, 19.6 + i * 0.1) for i in range(15)]]  # fmt: skip
+    assert shared_budget_overrun_k(log, CONTRACTS) == pytest.approx(1.0)
+    log[0]["time_ms"] = 0.5
+    assert shared_budget_overrun_k(log, CONTRACTS) == 0.0
 
 
 PROFILE = load_profile(REPO / "profiles" / "generic_dc.yaml")
