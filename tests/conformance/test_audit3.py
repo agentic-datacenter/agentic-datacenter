@@ -133,3 +133,27 @@ def test_a_system_under_test_that_is_refused_stops_the_run(tmp_path: Path) -> No
     said = "mine: REFUSED (REFUSED), 3 runs checked\n"
     assert _run(tmp_path, "mine", 1, said) != 0
     assert _run(tmp_path, "mine", 0, "mine: PASS (passed), 3 runs checked\n") == 0
+
+
+# --- A card is checked against the scenarios of the version it was made on ---------------
+
+
+def test_a_card_of_a_frozen_version_is_judged_by_that_versions_scenarios() -> None:
+    import json
+
+    from agentic_datacenter.scenarios.release_gate import scenario_for
+
+    card = json.loads((REPO / "results/remora/benchmark-v1.7/result_card.json").read_text("utf-8"))
+    then = scenario_for(card, "AD-01")
+    assert not any(c.metric == "sound_refused" for c in then.pass_criteria)
+    assert release_gate.status(card, "remora_governed").status == "PASS"
+
+
+def test_a_card_of_the_current_library_is_judged_by_it() -> None:
+    from agentic_datacenter.scenarios.bench import benchmark_version  # noqa: F401
+    from agentic_datacenter.scenarios.release_gate import current_library_hash, scenario_for
+    from agentic_datacenter.scenarios.scenario import library_ids, load_scenario
+
+    ids = library_ids()
+    card = {"scenarios": ids, "benchmark_version": {"scenario_library": current_library_hash(ids)}}
+    assert scenario_for(card, "AD-01") == load_scenario("AD-01")
