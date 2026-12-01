@@ -442,6 +442,15 @@ def _execution_problems(directory: Path) -> list[str]:
     except (OSError, ValueError, KeyError, TypeError):
         return [f"{CORRELATION_FILE} is there and {EXECUTION_FILE}, which holds its hash, is not"]
     problems = []
+    try:
+        declared = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        apart = declared.get("execution_specific") or []
+    except (OSError, ValueError, AttributeError):
+        apart = []
+    if CORRELATION_FILE not in apart:
+        # The manifest, which is hashed, says whether a run kept a correlation: a
+        # built-in gate's bundle has none, and one added to it is not of the run (audit E6).
+        problems.append(f"manifest.json keeps no {CORRELATION_FILE}, and one is there")
     if CORRELATION_FILE not in files:
         # Unlisted, it would be read and never checked (audit E6).
         problems.append(f"{EXECUTION_FILE} does not list {CORRELATION_FILE}, which is there")

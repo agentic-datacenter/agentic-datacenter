@@ -135,9 +135,11 @@ def test_e6_a_correlation_file_the_execution_record_does_not_list_is_refused(
 
     from agentic_datacenter.scenarios.evidence import _execution_problems
 
-    (tmp_path / "manifest.json").write_text("{}")
+    # A manifest that says a correlation is kept apart, as a served gate's bundle does.
+    declared = b'{"execution_specific": ["correlation.jsonl"]}'
+    (tmp_path / "manifest.json").write_bytes(declared)
     (tmp_path / "correlation.jsonl").write_text('{"proposal_id": "p", "correlation_id": "x"}\n')
-    manifest = hashlib.sha256(b"{}").hexdigest()
+    manifest = hashlib.sha256(declared).hexdigest()
     listed = hashlib.sha256((tmp_path / "correlation.jsonl").read_bytes()).hexdigest()
     record = {"schema": "adc-execution/v1", "manifest_sha256": manifest,
               "files": {"correlation.jsonl": listed}}  # fmt: skip
