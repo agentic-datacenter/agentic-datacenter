@@ -263,6 +263,13 @@ def test_every_module_the_categories_name_exists() -> None:
         ("Example Maker is not only our partner.", "FAIL"),
         ("Example Maker is not just a partner but a friend.", "FAIL"),
         ("Example Maker is not merely our partner.", "FAIL"),
+        # Audit 2: a negation that does not reach the claim asserts it.
+        ("We never stop saying Acme is our partner.", "FAIL"),
+        ("We never fail to say Acme is our partner.", "FAIL"),
+        ("There is no doubt Example Maker is our partner.", "FAIL"),
+        ("Example Maker is not our partner.", "PASS"),
+        ("We have no partners.", "PASS"),
+        ("Example Maker has never been our partner.", "PASS"),
         ("Example Maker endorsed the model.", "FAIL"),
         ("No maker is named a partner here.", "PASS"),
         ("**Is this a partnership?** No. It is voluntary.", "PASS"),

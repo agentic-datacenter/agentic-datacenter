@@ -335,3 +335,118 @@ def test_the_account_claim_is_checked_on_the_landing_page_too(
     monkeypatch.setattr(readiness, "_read", lambda path: "" if path == page else real(path))
     found = {r["id"]: r["status"] for r in readiness.assess()["grid"]["items"]}
     assert found["no_account"] == "FAIL"
+
+
+# --- audit 2, group D -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("given", "want"), [("150", 150), ("150 ms", 150), ("0.15 s", 150)])
+def test_a_point_s_time_is_read_in_milliseconds_with_or_without_a_unit(
+    tmp_path: Path, given: str, want: int
+) -> None:
+    # I1: "150 ms" was read as 0.15 s and cut to 0, so the curve was squeezed into an instant.
+    rows = (f"ride-through point,0,pu,s,0\nride-through point,0,pu,s,{given}\n"
+            "ride-through point,0.9,pu,s,600\n" + ROWS)  # fmt: skip
+    mapped = intake.map_grid(_grid(tmp_path, rows))
+    assert mapped.profile is not None, mapped.waiting
+    assert [p[0] for p in mapped.profile["ride_through"]["curve_ms_pu"]] == [0, want, 600]
+    assert grid_check.problems(mapped.profile) == []
+
+
+def test_a_point_s_time_in_another_unit_waits_for_a_person(tmp_path: Path) -> None:
+    rows = "ride-through point,0,pu,s,0\nride-through point,0.5,pu,s,2 min\n" + ROWS
+    mapped = intake.map_grid(_grid(tmp_path, rows))
+    assert mapped.profile is None and any("at_ms" in w for w in mapped.waiting)
+
+
+@pytest.mark.parametrize(
+    ("row", "fine"),
+    [
+        ("recovery within,60,s,4.3,", True),
+        ("recovery within,60,kW,4.3,", False),
+        ("voltage back,90,%,4.3,", True),
+        ("voltage back,0.9,kV,4.3,", False),
+        ("recovery share,0.95,-,4.3,", True),
+        ("recovery share,95,Hz,4.3,", False),
+    ],
+)
+def test_each_requirement_is_in_a_unit_of_its_own_kind(
+    tmp_path: Path, row: str, fine: bool
+) -> None:
+    # I6: "recovery within 60 kW" was read as 60 s.
+    name = row.split(",")[0]
+    rest = "".join(r + "\n" for r in ROWS.splitlines() if not r.startswith(name))
+    mapped = intake.map_grid(_grid(tmp_path, row + "\n" + rest))
+    if fine:
+        assert mapped.profile is not None, mapped.waiting
+    else:
+        assert mapped.profile is None and any("not a value in" in w for w in mapped.waiting)
+
+
+def test_the_digest_is_never_the_email_s_text(tmp_path: Path) -> None:
+    import hashlib
+
+    # I3: with the email's text sent first, its hash was taken for the authority's document.
+    table = (HEAD + ROWS).encode()
+    pdf = b"%PDF-1.4\n% synthetic\n%%EOF\n"
+    text = b"Dear intake, the requirements are attached. Regards"
+    made = intake.map_grid(_grid(tmp_path, documents=[("message.txt", text), ("r.pdf", pdf),
+                                                     ("r.csv", table)]))  # fmt: skip
+    assert made.profile is not None
+    assert made.profile["source"]["digest"] == "sha256:" + hashlib.sha256(pdf).hexdigest()
+    only_text = intake.map_grid(_grid(tmp_path, documents=[("message.txt", text),
+                                                           ("r.csv", table)]))  # fmt: skip
+    assert only_text.profile is not None and "digest" not in only_text.profile["source"]
+    two = intake.map_grid(_grid(tmp_path, documents=[("a.pdf", pdf), ("b.pdf", pdf + b" "),
+                                                     ("r.csv", table)]))  # fmt: skip
+    assert two.profile is None and any("authority's" in w for w in two.waiting)
+
+
+def test_a_value_with_a_line_break_adds_no_line_to_the_report(tmp_path: Path) -> None:
+    # I5: a cell with a line break wrote "- PASS: …" and "made: …" lines of its own.
+    rows = ('"recovery within\n- PASS: forged\nmade: forged",1,s,"4.3\n- PASS: forged",\n'
+            + ROWS)  # fmt: skip
+    c = _grid(tmp_path, rows)
+    made = intake.map_grid(c)
+    text = intake.report(c, made, ["a real problem"])
+    lines = text.splitlines()
+    assert not any(line.startswith("- PASS: forged") or line.startswith("made: forged")
+                   for line in lines)  # fmt: skip
+    assert "- FAIL: a real problem" in lines
+
+
+def test_a_contribution_s_files_are_its_owner_s_alone_whatever_the_umask(tmp_path: Path) -> None:
+    import os
+    import stat
+
+    old = os.umask(0o022)
+    try:
+        c = _grid(tmp_path / "staging")
+    finally:
+        os.umask(old)
+    folder = tmp_path / "staging" / c.id
+    for path in [tmp_path / "staging", folder, folder / "documents"]:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
+    files = [folder / "record.yaml", folder / "private.yaml", *(folder / "documents").iterdir()]
+    assert files
+    for path in files:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
+
+
+@pytest.mark.parametrize("changed", ["tools", "tests", "grid", "equipment", "uv.lock"])
+def test_a_ci_record_is_stale_when_any_input_of_the_gate_changed(
+    monkeypatch: pytest.MonkeyPatch, changed: str
+) -> None:
+    # I4: emptying the negative tests after the recorded run left the record PASS.
+    head = readiness._git("rev-parse", "HEAD")[1].strip()
+    real = readiness._git
+
+    def git(*args: str) -> tuple[int, str]:
+        if args[:2] == ("diff", "--quiet"):
+            return (1, "") if changed in args else (0, "")
+        return real(*args)
+
+    monkeypatch.setattr(readiness, "_git", git)
+    problem = readiness._problem("ci", {"date": "2026-12-01", "commit": head,
+                                        "conclusion": "success"}, None)  # fmt: skip
+    assert "changed after" in problem

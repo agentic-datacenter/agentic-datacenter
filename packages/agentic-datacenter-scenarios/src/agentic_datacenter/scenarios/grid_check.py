@@ -14,6 +14,7 @@ as met or not met.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -87,8 +88,13 @@ class Requirements:
     ramp_mw_per_min: float | None = None
 
 
+#: The largest share of the load before a dip that a recovery level may name.
+MAX_SHARE = 2.0
+
+
 def _is_number(value: object) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
+    """A finite number: ``.inf`` or ``.nan`` from YAML is no requirement (audit 2, I2)."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _is_whole(value: object) -> bool:
@@ -130,6 +136,10 @@ def problems(data: object) -> list[str]:
             found.append("ride_through.curve_ms_pu must be points of [whole ms, pu]")
         elif any(a[0] > b[0] for a, b in zip(curve, curve[1:], strict=False)):
             found.append("ride_through.curve_ms_pu must go forward in time")
+        elif not dips_of([(int(t), float(v)) for t, v in curve]):
+            # A curve squeezed into one instant, say, gives nothing to try: a result
+            # against it would try no dip and still read as a result (audit 2, I1).
+            found.append("ride_through.curve_ms_pu gives no dip to try")
     if isinstance(ride, Mapping):
         dips = ride.get("dips_pu_ms") or []
         if not isinstance(dips, list):
@@ -147,6 +157,8 @@ def problems(data: object) -> list[str]:
         levels = recovery.get("levels") if isinstance(recovery, Mapping) else None
         if not isinstance(recovery, Mapping) or not _is_number(recovery.get("voltage_back_pu")):
             found.append("recovery.voltage_back_pu must be a number")
+        elif not 0.0 < recovery["voltage_back_pu"] <= 1.5:
+            found.append("recovery.voltage_back_pu must be above 0 and at most 1.5")
         if not isinstance(levels, list) or not levels:
             found.append("recovery.levels must list at least one level")
         else:
@@ -158,6 +170,15 @@ def problems(data: object) -> list[str]:
                     and (level.get("within_s") is None or _is_number(level["within_s"]))
                 ):  # fmt: skip
                     found.append("a recovery level needs name, min_share, max_share and within_s")
+                elif not (
+                    0.0 <= level["min_share"] <= MAX_SHARE
+                    and (level.get("max_share") is None
+                         or level["min_share"] <= level["max_share"] <= MAX_SHARE)
+                ):  # fmt: skip
+                    # A share is of the load before the dip, which may come back a little
+                    # above it; never below zero, and the least first (I2).
+                    found.append(f"a recovery level's shares are from 0 to {MAX_SHARE:g}, "
+                                 "min_share first")  # fmt: skip
                 elif level.get("within_s") is not None and not 0 < level["within_s"] <= WATCH_S / 2:
                     found.append(
                         f"a recovery time is more than 0 and at most {WATCH_S // 2} s:"
@@ -174,15 +195,19 @@ def problems(data: object) -> list[str]:
     if ramp is not None and not (
         isinstance(ramp, Mapping)
         and all(
-            ramp.get(key) is None or _is_number(ramp[key])
+            ramp.get(key) is None or (_is_number(ramp[key]) and ramp[key] > 0)
             for key in ("limit_share_per_s", "limit_mw_per_min", "max_step_mw")
         )
     ):
-        found.append("ramp limits must be numbers or null")
+        # A limit of zero or less, or none that is finite, is no limit to hold to (I2).
+        found.append("ramp limits must be numbers above zero, or null")
     low = data.get("low_frequency")
     if low is not None and not (
         isinstance(low, Mapping)
-        and (low.get("threshold_hz") is None or _is_number(low["threshold_hz"]))
+        and (
+            low.get("threshold_hz") is None
+            or (_is_number(low["threshold_hz"]) and low["threshold_hz"] > 0)
+        )
         and isinstance(low.get("note"), str)
     ):
         found.append("low_frequency must give threshold_hz, a number or null, and a note")

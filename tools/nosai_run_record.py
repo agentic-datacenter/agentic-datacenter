@@ -602,8 +602,11 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
             found.insert(0, f"the case is in the card {repeated[case]} times")
         if found:
             differences.append(f"{case}: " + "; ".join(found))
+        # Without an expectation nothing is compared, so a row matches nothing: it is
+        # "not_established", as the total is (audit 2, E1).
+        outcome = "differs" if found else ("matches" if expect else "not_established")
         results.append({"case": case, "expected": dict(expect), "observed": observed,
-                        "outcome": "differs" if found else "matches"})  # fmt: skip
+                        "outcome": outcome})  # fmt: skip
     not_run = [r["case"] for r in results if r["outcome"] == "not_run"]
     covered = len(wanted) - len(not_run)
 

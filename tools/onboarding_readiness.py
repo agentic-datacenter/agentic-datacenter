@@ -38,7 +38,10 @@ OPERATIONS = "docs/reference/onboarding-operations.yaml"
 
 
 #: What a CI run must not have changed since, for its record to speak for the code here.
-CODE = ("tools", "examples/onboarding", "packages", ".github", "profiles", "contracts")
+#: Every input of the gate (audit 2, I4): a change to the tests, the requirements, the
+#: equipment or the locked dependencies makes the record stale as much as one to the code.
+CODE = ("tools", "examples/onboarding", "packages", ".github", "profiles", "contracts",
+        "tests", "grid", "equipment", "uv.lock", "pyproject.toml")  # fmt: skip
 
 
 def _git(*args: str) -> tuple[int, str]:
@@ -161,17 +164,31 @@ NEGATION = re.compile(r"\b(no|not|none|never|nothing|without|cannot|isn't|is not
 
 #: "not only", "not just": the word after it is asserted, not denied (audit P16).
 NOT_DENIED = re.compile(r"\s+(only|just|merely|simply|solely)\b", re.I)
+#: A word between a negation and the claim that turns the negation away from the claim
+#: (audit 2): "we never stop saying it is our partner", "there is no doubt it is".
+TURNED = re.compile(
+    r"\b(stop|stops|stopped|cease|ceases|ceased|fail|fails|failed|forget|forgets|forgot|"
+    r"hesitate|hesitates|hesitated|doubt|doubts|doubted|deny|denies|denied|tire|tired|"
+    r"say|says|said|saying|claim|claims|claimed|mention|mentions|mentioned|tell|tells|"
+    r"told|stress|stresses|repeat|repeats|wonder|question|questioned)\b",
+    re.I,
+)
 
 
 def _denied(sentence: str, start: int) -> bool:
     """Whether a word at *start* is denied in its own clause ("no maker is a partner").
 
     A negation followed by "only", "just", "merely", "simply" or "solely" does not
-    deny: "not only our partner" says it is one.
+    deny: "not only our partner" says it is one. Nor does one with a verb of saying,
+    stopping or doubting between it and the word: "we never stop saying it is our
+    partner" says it is one.
     """
     clause = re.split(r"[,;:\u2014\u2013(]|\bbut\b", sentence[:start])[-1]
     window = " ".join(clause.split()[-6:])
-    return any(not NOT_DENIED.match(window, m.end()) for m in NEGATION.finditer(window))
+    return any(
+        not NOT_DENIED.match(window, m.end()) and not TURNED.search(window, m.end())
+        for m in NEGATION.finditer(window)
+    )
 
 
 #: The id of the fixtures' requirements files, without their version.

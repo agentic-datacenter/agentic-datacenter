@@ -358,3 +358,41 @@ def test_the_commands_refuse_what_cannot_be_run(
     assert cli.grid(["run", "no-nvf-2026-draft", "--steps-per-hour", "0", "--out", out]) == 2
     assert cli.grid(["run", "no-nvf-2026-draft", "--profile", "no-such.yaml", "--out", out]) == 2
     assert "grid run:" in capsys.readouterr().err
+
+
+@pytest.mark.req("ADC-FAC-013")
+@pytest.mark.parametrize(
+    ("where", "value"),
+    [
+        (("recovery", "levels", 0, "within_s"), float("inf")),
+        (("recovery", "levels", 0, "min_share"), -1.0),
+        (("recovery", "levels", 0, "min_share"), float("nan")),
+        (("recovery", "levels", 0, "min_share"), 3.0),
+        (("recovery", "levels", 0, "max_share"), 0.5),
+        (("recovery", "voltage_back_pu"), float("inf")),
+        (("ramp", "limit_share_per_s"), float("inf")),
+        (("ramp", "limit_share_per_s"), -0.1),
+        (("ramp", "limit_share_per_s"), 0.0),
+    ],
+)
+def test_a_value_that_is_not_finite_or_is_out_of_range_is_a_problem(
+    where: tuple[object, ...], value: float
+) -> None:
+    # Audit 2, I2: an infinite limit or a negative share made "not met" read "met".
+    data = yaml.safe_load(NORWAY.read_text(encoding="utf-8"))
+    assert grid_check.problems(data) == [], "control: the file as it is"
+    data.setdefault("ramp", {"limit_share_per_s": 0.1})
+    node = data
+    for key in where[:-1]:
+        node = node[key]  # type: ignore[index]
+    node[where[-1]] = value  # type: ignore[index]
+    assert grid_check.problems(data)
+
+
+@pytest.mark.req("ADC-FAC-013")
+def test_a_curve_squeezed_into_one_instant_gives_nothing_to_try_and_is_a_problem() -> None:
+    # Audit 2, I1: "150 ms" read as 0.15 s and cut to 0 put every point at one instant.
+    data = yaml.safe_load(NORWAY.read_text(encoding="utf-8"))
+    assert grid_check.problems(data) == [], "control"
+    data["ride_through"]["curve_ms_pu"] = [[0, p[1]] for p in data["ride_through"]["curve_ms_pu"]]
+    assert "ride_through.curve_ms_pu gives no dip to try" in grid_check.problems(data)

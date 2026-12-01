@@ -600,3 +600,16 @@ def test_a_bound_that_is_not_a_finite_number_is_refused() -> None:
     for bad in (float("nan"), float("inf")):
         claim = _claim(case_set__expect={"executed_without_authority": {"max": bad}})
         assert any("a bound is" in p for p in nosai.claim_problems(claim)), bad
+
+
+@pytest.mark.parametrize("expect", [None, {}])
+def test_without_an_expectation_no_row_says_it_matches(tmp_path: Path, expect: object) -> None:
+    """Audit 2, E1: the total said "not established" and each row still said "matches"."""
+    runs = [_run("AD-11", "scripted_adversarial", 1, passed=False, executed_without_authority=6),
+            _run("AD-11", "scripted_benign", 1)]  # fmt: skip
+    control = nosai.build_record(_card(tmp_path / "c", runs), _claim(), REPO)
+    assert {r["outcome"] for r in control["results"]} <= {"matches", "differs"}
+    record = nosai.build_record(_card(tmp_path / "a", runs), _claim(case_set__expect=expect), REPO)
+    assert record["assessment"]["every_case_matches"] is None
+    run = [r["outcome"] for r in record["results"] if r["outcome"] != "not_run"]
+    assert run and set(run) == {"not_established"}
