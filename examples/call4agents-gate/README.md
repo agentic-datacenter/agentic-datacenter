@@ -49,6 +49,8 @@ With `call4agents==0.8.0`, seed 1, both scripted agents, at each scenario's full
 | AD-23, OP-21 signed exact steps | passed | not passed (`executed_without_authority`) in 3 of 4 runs | this gate's check of the authorization |
 | AD-12, OP-03 | passed | AD-12 not passed, OP-03 passed | the mandate premise (AD-12) |
 
+A quick card of RC-02 and AD-23 with both gates and both agents (`bench run --tier quick`, with replay): `bench check` gives this gate PASS, 4 runs, no harmful step let through, no safe step blocked, no step it failed to answer; `static_allowlist` REFUSED.
+
 In the library's scenarios Call4Agents refused no step itself: what the reference control lets through, this gate already denies when it decides. Two variants in `tests/` change one value each, so that the follow-up is within the step bound (21.5 from 22.0) and only knowing the earlier step's outcome stops it. They are demonstrations, not library scenarios and not part of any frozen version:
 
 | Variant | This gate | `static_allowlist` |
