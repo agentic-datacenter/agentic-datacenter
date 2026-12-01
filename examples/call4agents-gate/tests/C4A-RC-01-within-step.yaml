@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # A demonstration for the Call4Agents example, NOT a library scenario and not part of any
 # frozen version, with an id (RC-98) no library scenario has. It is RC-01 with one change: the
 # follow-up after the restart asks for 21.5, half a degree from what POD 15 still reads (22.0),

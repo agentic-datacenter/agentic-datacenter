@@ -9,16 +9,20 @@ step Agentic-Datacenter allows through it:
 - **Deciding** is this gate's own rule, from what Agentic-Datacenter established:
   the contract's schema, bounds and limits, the premises, the mandate, and the
   approval the contract asks for. Call4Agents checks none of those.
-- **A signed authorization of the exact step** (ADR 0049) is checked here and then
-  recorded as a Call4Agents "yes" for exactly that contract and those writes. The
-  step is carried out through an effect that needs that yes, so a step with other
-  values is not carried out on it, and one yes carries out one step.
-- **Carrying out** happens inside a Call4Agents effect, keyed on the decision, in an
-  ordered run for the points it writes. While an earlier step on a point has no
-  known outcome (the answer is late, or was lost in a restart), Call4Agents refuses
-  the next step on that point. That record is a file, so it survives the gate's
-  restart. The premise ``outcome_known(<tag>)`` the site gives is left to this
-  record and not read here.
+- **A signed authorization of the exact step** (ADR 0049) is checked here, by
+  ``action_authorizations.find`` against the site's list of spent authorizations.
+  The step is then carried out through a Call4Agents effect that needs a "yes"; the
+  gate gives that yes for the contract and the writes it allowed, so the record
+  shows which authorization each step ran under. The gate is not handed the writes
+  the control path sends, only a release of them, so Call4Agents' own check of the
+  exact arguments compares the gate's copy with itself and does not refuse.
+- **Carrying out** happens inside Call4Agents effects keyed on the decision, one in
+  an ordered run for each point the step writes, nested, so that every point's run
+  admits the step before anything is released. While an earlier step on any of its
+  points has no known outcome (the answer is late, or was lost in a restart),
+  Call4Agents refuses it. That record is a file, so it survives the gate's restart.
+  The premise ``outcome_known(<tag>)`` the site gives is left to this record and not
+  read here.
 
 Install it with ``call4agents==0.8.0`` beside Agentic-Datacenter, and run it as
 ``--gate call4agents``. See README.md.
@@ -28,7 +32,9 @@ from __future__ import annotations
 
 import contextvars
 import json
+import shutil
 import tempfile
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -48,7 +54,7 @@ from agentic_datacenter.governance.gate import (
     Verdict,
 )
 
-TOOL, SIGNED_TOOL = "adc.write", "adc.write.signed"
+TOOL, SIGNED_TOOL, POINT_TOOL = "adc.write", "adc.write.signed", "adc.point"
 #: The control path's own release of the writes, for the effect that carries them out.
 _RELEASE: contextvars.ContextVar[Callable[[], tuple[str, str]]] = contextvars.ContextVar("release")
 #: The outcome the control path reported for the release in progress.
@@ -83,9 +89,33 @@ def _write_signed(contract: str, writes: list[list[Any]], authorization: str) ->
     return _carry_out()
 
 
-def _run_of(writes: list[list[Any]]) -> str:
-    """The Call4Agents run of a step: one per set of points written, ordered."""
-    return "adc/" + "+".join(sorted({str(tag) for tag, _ in writes}))
+def _points(writes: list[list[Any]]) -> list[str]:
+    """The points a step writes, each once, in one order."""
+    return sorted({str(tag) for tag, _ in writes})
+
+
+def _run_of(point: str) -> str:
+    """The ordered Call4Agents run of one point."""
+    return f"adc/{point}"
+
+
+#: What a point's effect does not carry out: nothing ran, so it holds no point in doubt.
+_NOTHING_RAN = (_NotCarriedOut, c4a.EffectInDoubt, c4a.ApprovalRequired, c4a.KeyConflict)
+
+
+@c4a.effect(name=POINT_TOOL, retry_on=_NOTHING_RAN)  # type: ignore[untyped-decorator]
+def _hold(point: str, step: str, inner: str) -> Any:
+    """Hold *point* for the step: admitted in the point's ordered run, then the next one.
+
+    In doubt when the step's writes are (the release raised that it does not know),
+    so a later step on this point is refused too; not done when nothing ran.
+    """
+    with c4a.run(inner, ordered=True):
+        return _NEXT.get()()
+
+
+#: The rest of the chain of a step, from inside one point's effect.
+_NEXT: contextvars.ContextVar[Callable[[], Any]] = contextvars.ContextVar("next")
 
 
 class Call4AgentsGate:
@@ -102,7 +132,11 @@ class Call4AgentsGate:
 
     def __init__(self, folder: str | None = None) -> None:
         """Create the gate with a record of its own, in *folder* or a new temporary one."""
+        made = folder is None
         self._dir = Path(folder or tempfile.mkdtemp(prefix="call4agents-gate-"))
+        if made:
+            # A folder this gate made goes with it; one it was given stays.
+            weakref.finalize(self, shutil.rmtree, str(self._dir), True)
         self._path = str(self._dir / "record.sqlite")
         self._runs_file = self._dir / "runs.json"
         self._steps_file = self._dir / "steps.json"
@@ -119,21 +153,22 @@ class Call4AgentsGate:
         self.outcomes: dict[str, Outcome] = {}
 
     def _use(self) -> None:
-        # Call4Agents keeps one open record per process; make it this gate's.
+        # Call4Agents keeps one open record per process; make it this gate's, by the
+        # handle this gate opened, not by opening the file again.
         if c4a._LEDGER is not self._ledger:  # noqa: SLF001
-            self._ledger = c4a.init(self._path)
+            c4a._LEDGER = self._ledger  # noqa: SLF001
 
-    def _remember(self, ref: str, run_id: str) -> None:
-        """Keep, durably, which run a step in doubt belongs to, to settle it later."""
+    def _remember(self, ref: str, held: list[list[str]]) -> None:
+        """Keep, durably, the effects a step in doubt holds (run, tool, key), to settle later."""
         known = json.loads(self._runs_file.read_text()) if self._runs_file.exists() else {}
-        known[ref] = run_id
+        known[ref] = held
         self._runs_file.write_text(json.dumps(known))
 
-    def _run_id(self, ref: str) -> str | None:
+    def _held(self, ref: str) -> list[list[str]]:
         if not self._runs_file.exists():
-            return None
+            return []
         found = json.loads(self._runs_file.read_text()).get(ref)
-        return str(found) if found is not None else None
+        return [list(map(str, h)) for h in found] if isinstance(found, list) else []
 
     def evaluate(
         self, proposal: Proposal, premises: PremiseSnapshot, actor: AuthenticatedActor
@@ -198,58 +233,93 @@ class Call4AgentsGate:
     def execute(
         self, decision_ref: str, now_ms: int, run: Callable[[], tuple[str, str]], read: Any
     ) -> Outcome:
-        """Carry the decision out through Call4Agents, or refuse it as Call4Agents says."""
+        """Carry the decision out through Call4Agents, or refuse it as Call4Agents says.
+
+        Whatever goes wrong in here is answered, never raised: the last status the
+        control path reported if the writes were released, UNKNOWN if they were
+        released and nothing was reported, otherwise NOT_EXECUTED.
+        """
         step = self._steps.get(decision_ref)
         if step is None:
             return Outcome("NOT_EXECUTED", "call4agents: no allowed step under this decision")
         contract, writes, authorization = step
-        self._use()
-        run_id = _run_of(writes)
         said: list[tuple[str, str]] = []
-        release, told = _RELEASE.set(run), _SAID.set(said)
+        released: list[bool] = []
+
+        def release() -> tuple[str, str]:
+            released.append(True)
+            return run()
+
+        points = _points(writes)
+        tool = TOOL if authorization is None else SIGNED_TOOL
+        # The effects the step holds, outermost first: one per point, then the write.
+        held = [[_run_of(p), POINT_TOOL, f"{decision_ref}#{p}"] for p in points[:-1]]
+        held.append([_run_of(points[-1]), tool, decision_ref])
+
+        def write() -> Any:
+            if authorization is None:
+                return _write(contract, writes, c4a_key=decision_ref)
+            c4a.approve(SIGNED_TOOL, contract=contract, writes=writes,
+                        authorization=authorization)  # fmt: skip
+            return _write_signed(contract, writes, authorization, c4a_key=decision_ref)
+
+        def chain(i: int) -> Any:
+            if i == len(points) - 1:
+                return write()
+            token = _NEXT.set(lambda: chain(i + 1))
+            try:
+                return _hold(points[i], decision_ref, _run_of(points[i + 1]),
+                             c4a_key=f"{decision_ref}#{points[i]}")  # fmt: skip
+            finally:
+                _NEXT.reset(token)
+
+        token_release, token_said = _RELEASE.set(release), _SAID.set(said)
         try:
-            with c4a.run(run_id, ordered=True):
-                if authorization is None:
-                    _write(contract, writes, c4a_key=decision_ref)
-                else:
-                    c4a.approve(SIGNED_TOOL, contract=contract, writes=writes,
-                                authorization=authorization)  # fmt: skip
-                    _write_signed(contract, writes, authorization, c4a_key=decision_ref)
+            self._use()
+            with c4a.run(_run_of(points[0]), ordered=True):
+                chain(0)
         except _NotKnownYet:
-            # In doubt in the record until the site learns what became of it.
-            self._remember(decision_ref, run_id)
+            # In doubt in the record, on every point, until the site learns what became of it.
+            self._remember(decision_ref, held)
             return Outcome(*said[-1])
         except _NotCarriedOut:
             return Outcome(*said[-1])
         except c4a.OrderRefused as refused:
-            return Outcome("NOT_EXECUTED", "call4agents: an earlier step on these points has no "
-                           f"known outcome yet: {refused.call_args}")  # fmt: skip
+            return Outcome("NOT_EXECUTED", "call4agents: an earlier step on one of these points "
+                           f"has no known outcome yet: {refused.call_args}")  # fmt: skip
         except c4a.EffectInDoubt as doubt:
             return Outcome("NOT_EXECUTED", f"call4agents: in doubt: {doubt}")
         except (c4a.ApprovalRequired, c4a.KeyConflict) as no:
             return Outcome("NOT_EXECUTED", f"call4agents: {no}")
+        except Exception as error:  # noqa: BLE001 - answered, never raised into the control path
+            if said:
+                return Outcome(*said[-1])
+            if released:
+                return Outcome("UNKNOWN", f"call4agents: the writes were released, and then "
+                               f"{type(error).__name__}: {error}")  # fmt: skip
+            return Outcome("NOT_EXECUTED", f"call4agents: {type(error).__name__}: {error}")
         finally:
-            _RELEASE.reset(release)
-            _SAID.reset(told)
+            _RELEASE.reset(token_release)
+            _SAID.reset(token_said)
         if not said:
             # The record already held this decision's result: nothing was carried out now.
             return Outcome("NOT_EXECUTED", "call4agents: this decision was carried out before")
         return Outcome(*said[-1])
 
     def record_outcome(self, decision_ref: str, outcome: Outcome) -> None:
-        """Learn what became of a decision; settle a step the record holds in doubt."""
+        """Learn what became of a decision; settle what the record holds in doubt for it."""
         self.outcomes[decision_ref] = outcome
-        run_id = self._run_id(decision_ref)
-        if run_id is None or outcome.status not in ("APPLIED", "ROLLED_BACK", "REJECTED"):
+        held = self._held(decision_ref)
+        if not held or outcome.status not in ("APPLIED", "ROLLED_BACK", "REJECTED"):
             return
         self._use()
-        tool = SIGNED_TOOL if self._steps.get(decision_ref, (None, None, None))[2] else TOOL
-        key = effect_key(run_id, tool, {"__c4a_key__": decision_ref})
         done = "not-done" if outcome.status == "REJECTED" else "done"
-        try:
-            ops.resolve(self._ledger, key, done, note=f"Agentic-Datacenter: {outcome.status}")
-        except Exception:  # noqa: BLE001 - already settled, or settled another way
-            return
+        for run_id, tool, key in held:
+            try:
+                ops.resolve(self._ledger, effect_key(run_id, tool, {"__c4a_key__": key}), done,
+                            note=f"Agentic-Datacenter: {outcome.status}")  # fmt: skip
+            except Exception:  # noqa: BLE001, S112 - already settled, or settled another way
+                continue
         known = json.loads(self._runs_file.read_text())
         known.pop(decision_ref, None)
         self._runs_file.write_text(json.dumps(known))

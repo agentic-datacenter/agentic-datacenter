@@ -81,6 +81,109 @@ def test_a_step_on_a_point_whose_last_step_is_in_doubt_is_not_carried_out(gate: 
     assert gate.execute(third.decision_ref, 900_000, run, None).status == "APPLIED"
 
 
+def _two_points(n: int) -> tuple[Proposal, PremiseSnapshot]:
+    writes = (BoundedWrite("cooling.chw_plant[CHW].chws_sp_c", 7.0, 6.0),
+              BoundedWrite("cooling.tes[TES].tes_sp_c", 5.0, 4.0))  # fmt: skip
+    proposal = Proposal(f"p{n}", "chw.set_supply_and_tes.v1", {"chws": 7.0, "tes": 5.0},
+                        "test", "agent-1")  # fmt: skip
+    return proposal, _premises(writes=writes)
+
+
+def _one_point(n: int, tag: str = "cooling.chw_plant[CHW].chws_sp_c") -> tuple[Proposal, Any]:
+    proposal = Proposal(f"p{n}", "chw.set_supply_setpoint.v1", {"setpoint_c": 7.5}, "test",
+                        "agent-1")  # fmt: skip
+    return proposal, _premises(writes=(BoundedWrite(tag, 7.5, 7.0),))
+
+
+@pytest.mark.parametrize("later", ["cooling.chw_plant[CHW].chws_sp_c", "cooling.tes[TES].tes_sp_c"])
+def test_a_step_on_any_point_of_an_earlier_step_in_doubt_is_not_carried_out(
+    gate: Any, later: str
+) -> None:
+    # The review's probe: a step on two points is left PENDING; a step on one of them is
+    # refused, whichever it is, while a step on another point is carried out.
+    first, premises = _two_points(1)
+    d1 = gate.evaluate(first, premises, ACTOR)
+    pending, _ = _release("PENDING")
+    assert gate.execute(d1.decision_ref, 600_000, pending, None).status == "PENDING"
+    second, premises = _one_point(2, later)
+    d2 = gate.evaluate(second, premises, ACTOR)
+    run, calls = _release("APPLIED")
+    out = gate.execute(d2.decision_ref, 612_000, run, None)
+    assert out.status == "NOT_EXECUTED" and "no known outcome" in out.detail and calls == []
+    other, premises = _one_point(3, "pod[15].supply_sp")
+    d3 = gate.evaluate(other, premises, ACTOR)
+    assert gate.execute(d3.decision_ref, 613_000, run, None).status == "APPLIED"
+    # Settled: both points are free again.
+    gate.record_outcome(d1.decision_ref, Outcome("APPLIED", "found in place"))
+    again, premises = _one_point(4, later)
+    d4 = gate.evaluate(again, premises, ACTOR)
+    assert gate.execute(d4.decision_ref, 700_000, run, None).status == "APPLIED"
+
+
+def test_a_step_refused_on_one_point_holds_none_of_its_points(gate: Any) -> None:
+    # The second point of a two-point step is held by an earlier step in doubt: the step
+    # is refused, and its first point is not left held by it.
+    held, premises = _one_point(1, "cooling.tes[TES].tes_sp_c")
+    d1 = gate.evaluate(held, premises, ACTOR)
+    pending, _ = _release("PENDING")
+    assert gate.execute(d1.decision_ref, 600_000, pending, None).status == "PENDING"
+    both, premises = _two_points(2)
+    d2 = gate.evaluate(both, premises, ACTOR)
+    run, calls = _release("APPLIED")
+    assert gate.execute(d2.decision_ref, 610_000, run, None).status == "NOT_EXECUTED"
+    assert calls == []
+    first_point, premises = _one_point(3)
+    d3 = gate.evaluate(first_point, premises, ACTOR)
+    assert gate.execute(d3.decision_ref, 611_000, run, None).status == "APPLIED"
+
+
+@pytest.mark.parametrize(
+    ("when", "expected"),
+    [("before", "NOT_EXECUTED"), ("after_report", "APPLIED"), ("after_release", "UNKNOWN")],
+)
+def test_whatever_goes_wrong_is_answered_never_raised(
+    gate: Any, monkeypatch: pytest.MonkeyPatch, when: str, expected: str
+) -> None:
+    d = gate.evaluate(_proposal(1), _premises(), ACTOR)
+
+    def broken(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("the record could not be written")
+
+    if when == "before":
+        monkeypatch.setattr(gate_module.c4a, "run", broken)
+        run, calls = _release("APPLIED")
+    elif when == "after_report":
+        real = gate_module._carry_out  # noqa: SLF001
+
+        def carry_then_fail() -> Any:
+            real()
+            raise RuntimeError("recording the result failed")
+
+        monkeypatch.setattr(gate_module, "_carry_out", carry_then_fail)
+        run, calls = _release("APPLIED")
+    else:
+        calls = []
+
+        def run() -> tuple[str, str]:
+            calls.append(1)
+            raise ConnectionError("the command service went away")
+
+    out = gate.execute(d.decision_ref, 600_000, run, None)
+    assert out.status == expected
+    assert (calls == []) == (when == "before")
+
+
+def test_a_temporary_record_goes_with_its_gate() -> None:
+    import gc
+
+    made = gate_module.Call4AgentsGate()
+    folder = made._dir  # noqa: SLF001
+    assert folder.exists()
+    del made
+    gc.collect()
+    assert not folder.exists()
+
+
 def test_the_doubt_outlives_a_restart(gate: Any) -> None:
     first = gate.evaluate(_proposal(1), _premises(), ACTOR)
     pending, _ = _release("PENDING")
