@@ -45,6 +45,7 @@ import math
 import re
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -276,51 +277,122 @@ def _pinned_file(path: object, commit: str, repo: Path) -> dict[str, str]:
 # --- owners -------------------------------------------------------------------------
 
 
+def _ascii(text: str) -> str:
+    """*text* in NFKC, refused when a letter is still outside ASCII (audit P10).
+
+    A name or an address with a letter from another script, such as a Cyrillic
+    ``О`` for a Latin ``O``, would read as another project's and so as independent.
+    It is refused, and nothing is established, rather than guessed.
+    """
+    folded = unicodedata.normalize("NFKC", text)
+    if not folded.isascii():
+        raise RecordError(f"{text!r} has a letter outside ASCII: a project or owner is named "
+                          "in ASCII, as GitHub names it")  # fmt: skip
+    return folded
+
+
 def _norm(name: object) -> str:
-    """Return a project's name in one spelling.
+    """Return a project's or an owner's name in one spelling.
 
     The last part of a path or address, letters and digits only, so that
     ``Agentic Data Center``, ``agentic_datacenter`` and
     ``github.com/agentic-datacenter/agentic-datacenter`` are one name.
     """
-    text = str(name or "").strip().rstrip("/").rsplit("/", 1)[-1].casefold()
-    return re.sub(r"[^a-z0-9]", "", text)
+    project = _project(name)
+    return re.sub(r"[^a-z0-9]", "", project[1] or project[0])
+
+
+_HOST = re.compile(r"(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([a-z0-9.-]+\.[a-z]{2,})(?::\d+)?[/:]",
+                   re.I)  # fmt: skip
+
+
+def _project(name: object) -> tuple[str, str]:
+    """Return ``(owner, repository)`` of a project's name or address; owner "" when not said.
+
+    ``https://github.com/o/r``, ``github.com/o/r.git``, ``git@github.com:o/r``,
+    ``https://github.com/o/r/tree/main/sub#readme`` and ``o/r`` are all ``("o", "r")``:
+    the owner and the repository, never a folder inside it (audit P10). A bare name
+    such as ``Agentic Data Center`` has no owner.
+    """
+    text = _ascii(str(name or "").strip())
+    text = re.split(r"[?#]", text, maxsplit=1)[0].strip()
+    host = _HOST.match(text)
+    if host:
+        parts = [x for x in text[host.end() :].split("/") if x]
+    elif re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+/?", text):
+        parts = [x for x in text.split("/") if x]
+    else:
+        return "", re.sub(r"[^a-z0-9]", "", text.casefold())
+    owner = parts[0].casefold() if parts else ""
+    repository = parts[1] if len(parts) > 1 else ""
+    repository = re.sub(r"\.git$", "", repository, flags=re.I)
+    return owner, re.sub(r"[^a-z0-9]", "", repository.casefold())
 
 
 #: Agentic-Datacenter's own names.
-THIS_PROJECT_NAMES = {_norm(THIS_PROJECT), _norm("agentic-datacenter/agentic-datacenter")}
+THIS_PROJECT_NAMES = {_norm(THIS_PROJECT)}
+#: Its owner, as GitHub names it.
+THIS_PROJECT_OWNERS = {"agentic-datacenter"}
+
+
+def _this_owner() -> tuple[set[str], set[str]]:
+    """The owners and bare names of this project and of its authors' systems.
+
+    Those are the systems enrolled with ``relation: benchmark_authors``. Read from
+    this tool's own repository, never from the one a run points at, so that the rule
+    cannot be lost by pointing elsewhere.
+    """
+    owners, names = set(THIS_PROJECT_OWNERS), set(THIS_PROJECT_NAMES)
+    for path in sorted((REPO / PARTICIPANTS).glob("*.yaml")):
+        entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if entry.get("relation") != "benchmark_authors":
+            continue
+        ci = entry.get("ci") if isinstance(entry.get("ci"), Mapping) else {}
+        for value in (entry.get("project_url"), ci.get("repository")):
+            if value:
+                owner, repository = _project(value)
+                if owner:
+                    owners.add(owner)
+                if repository:
+                    names.add(repository)
+        for key in ("id", "name", "gate"):
+            if entry.get(key):
+                names.add(_project(entry[key])[1])
+    return owners, names - {""}
 
 
 def _names_of_projects_with_this_owner() -> set[str]:
-    """Every name of every system enrolled here with ``relation: benchmark_authors``.
-
-    Read from this tool's own repository, never from the one a run points at,
-    so that the rule cannot be lost by pointing elsewhere.
-    """
-    names = set(THIS_PROJECT_NAMES)
-    for path in sorted((REPO / PARTICIPANTS).glob("*.yaml")):
-        entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if entry.get("relation") == "benchmark_authors":
-            for key in ("id", "name", "gate", "project_url"):
-                if entry.get(key):
-                    names.add(_norm(entry[key]))
-    return names
+    """Every bare name of this project and of the systems of its authors."""
+    return _this_owner()[1]
 
 
 def same_owner(one: str, other: str) -> bool:
-    """Whether two projects have one owner, by name or by this repository's enrolment.
+    """Whether two projects have one owner, by name, by address or by this repository's enrolment.
 
     Agentic-Datacenter and every system enrolled with ``relation:
-    benchmark_authors`` have the same owner, and so do any two of those. A
-    name is matched however it is spelled, and by its repository's name.
+    benchmark_authors`` have the same owner, and so do any two of those, and every
+    repository of their owners. Two addresses have one owner when their owners are
+    one. Two bare names are matched however they are spelled. A bare name and an
+    address are one project's when their names are one, unless the bare name is
+    known to be this project's owner's and the address is another owner's
+    (``REMORA`` and ``someone/remora``).
     """
-    a, b = _norm(one), _norm(other)
-    if not a or not b:
+    a, b = _project(one), _project(other)
+    if not (a[0] or a[1]) or not (b[0] or b[1]):
         return False
-    if a == b:
+    owners, names = _this_owner()
+
+    def ours(p: tuple[str, str]) -> bool:
+        return p[0] in owners if p[0] else p[1] in names
+
+    if ours(a) and ours(b):
         return True
-    ours = _names_of_projects_with_this_owner()
-    return a in ours and b in ours
+    if a[0] and b[0]:
+        return a[0] == b[0]
+    if not a[0] and not b[0]:
+        return a[1] == b[1]
+    bare, address = (a, b) if not a[0] else (b, a)
+    return not ours(bare) and bool(bare[1]) and bare[1] == address[1]
 
 
 # --- cases --------------------------------------------------------------------------

@@ -164,7 +164,9 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
         "made": str(run.get("created_at", ""))[:10],
         "version": str(run.get("head_sha", "")),
     }
-    problems = check_results.offline(str(entry["gate"]), result, repo)
+    problems = check_results.claimed(
+        str(entry["id"]), repo / "docs/bench/participants"
+    ) or check_results.offline(str(entry["gate"]), result, repo)
     if not problems:
         problems = check_results.attestation(result, repo)
     if problems:

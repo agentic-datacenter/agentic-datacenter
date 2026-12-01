@@ -36,7 +36,7 @@ name: Acme
 gate: remora_governed
 version: {sha}
 connection: http_gate
-relation: independent
+relation: benchmark_authors
 provides: [decisions]
 enrolled:
   issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/500
