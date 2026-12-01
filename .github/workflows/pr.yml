@@ -72,8 +72,9 @@ jobs:
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 35  # in parallel; it outgrew 20 minutes with the weekly runs the seal tests make
     steps:
+      # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen
       # In parallel: run one after another, the weekly tests alone took it past its limit.
@@ -93,7 +94,7 @@ jobs:
         part: [scenario-1, scenario-2, scenario-3, bench, rest]
     steps:
       - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs $(test "${{ matrix.part }}" = rest && echo golang-go rustc) && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies

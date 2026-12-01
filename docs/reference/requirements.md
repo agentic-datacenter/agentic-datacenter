@@ -134,6 +134,8 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-INT-018` | 42 | no | none | `tests/conformance/test_onboarding_equipment.py` |
 | `ADC-INT-019` | 43 | no | none | `tests/conformance/test_onboarding_grid.py` |
 | `ADC-INT-020` | 47 | no | none | `tests/conformance/test_participant_roles.py` |
+| `ADC-INT-021` | - | no | none | `tests/conformance/test_more_gates.py` |
+| `ADC-INT-022` | - | no | none | `tests/conformance/test_more_gates.py` |
 | `ADC-KRN-001` | 1 | yes | `agentic-datacenter-core` | `packages/agentic-datacenter-core/tests/test_contract.py`<br>`packages/agentic-datacenter-core/tests/test_plant.py`<br>`packages/agentic-datacenter-remora/tests/test_binding.py`<br>`tests/property/test_counterfactual_identity.py`<br>`tests/property/test_determinism.py`<br>`tests/property/test_generic_profile.py`<br>`tests/scenario/test_measured_weather.py` |
 | `ADC-KRN-002` | 1 | yes | `agentic-datacenter-core` | `packages/agentic-datacenter-core/tests/test_contract.py`<br>`packages/agentic-datacenter-core/tests/test_plant.py`<br>`tests/property/test_generic_profile.py`<br>`tests/property/test_snapshot.py` |
 | `ADC-KRN-003` | 1 | yes | `agentic-datacenter-core` | `packages/agentic-datacenter-core/tests/test_no_wallclock.py` |

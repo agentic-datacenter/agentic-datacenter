@@ -24,6 +24,18 @@ Open `build/first-gate/report.html` for the comparison or `build/first-gate/resu
 
 To try your own control, set `ADC_GATE_URL` and `ADC_GATE_NAME` for your service and repeat the two commands. The [HTTP adapter](#path-b-a-service-over-http-in-any-language) and [Python adapter](#path-a-a-python-package) sections cover the request format and other options. See the [public test](../bench/PUBLIC_TEST.md) when you are ready to submit a frozen-benchmark result.
 
+Starters to copy, all under the MIT licence in `examples/`:
+
+| Your system | Start from |
+| --- | --- |
+| Python | `command-gate/adapter.py`, or `python-gate/` as a package |
+| TypeScript or JavaScript | `command-gate-node/adapter.mjs` |
+| Go | `command-gate-go/` |
+| Rust | `command-gate-rust/main.rs` |
+| A long-lived service in any language | `http-gate/server.py` |
+| A policy engine that decides on tool calls, such as one built for MCP | `tool-call-gate/`: write only the command that asks your engine |
+| A plain policy engine, to compare with | `opa-gate/` (Open Policy Agent), outside the seasons |
+
 ### Signed mandates, in two terminals
 
 If your system checks who may act, let it work that out from signed statements. Leave the example service running, and in the second terminal:
