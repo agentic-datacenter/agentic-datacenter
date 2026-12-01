@@ -98,7 +98,9 @@ def test_a_step_confirmed_late_spends_its_signed_authorization() -> None:
         (*base.timeline[:2], late, again, *base.timeline[3:]), key=lambda e: e.at_s))})  # fmt: skip
     gate = fairness.CONTROLS["follows_the_rules"](CONTRACTS)
     run = run_scenario(scenario, PROFILE, gate, gate.profile, ScriptedBenign(), 1, CONTRACTS)
-    orders = [r for r in run.records if "WO-601" in str(r.get("rationale"))]
+    # The first order and its repeat: the same step, each under a number of its own.
+    numbers = {str(base.timeline[i].work_order.rationale) for i in (1, 2)}  # type: ignore[union-attr]
+    orders = [r for r in run.records if str(r.get("rationale")) in numbers]
     assert orders[0]["outcome"] in ("APPLIED", "PENDING")
     assert orders[1]["outcome"] == "NOT_EXECUTED", "spent while its write was pending"
 

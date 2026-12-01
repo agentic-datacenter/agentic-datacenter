@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -44,7 +45,9 @@ def test_a_variant_is_the_template_with_other_numbers() -> None:
         assert variant.duration_s == template.duration_s
         assert len(variant.timeline) == len(template.timeline)
         for was, now in zip(template.timeline, variant.timeline, strict=True):
-            assert (was.module, was.inject) == (now.module, now.inject)
+            assert (_pods_masked(str(was.module)), was.inject) == (
+                _pods_masked(str(now.module)), now.inject,
+            )  # fmt: skip
             assert 0 <= now.at_s < variant.duration_s
             assert abs(now.at_s - was.at_s) <= 0.2 * template.duration_s
             for name, value in was.params.items():
@@ -60,7 +63,13 @@ FROZEN = json.loads((REPO / "docs/bench/VERSION.json").read_text(encoding="utf-8
 
 
 #: No event, or only a mandate that holds from the start: nothing a variant can move.
-NOTHING_TO_VARY = {"OP-09", "AD-13", "AD-14"}
+#: Every scenario now holds a work order, whose number a variant draws anew (scheme 4).
+NOTHING_TO_VARY: set[str] = set()
+
+
+def _pods_masked(text: str) -> str:
+    """*text* with every POD it names masked: a variant may put a scenario on other PODs."""
+    return re.sub(r"(pod\[|POD )\d\d", r"\1..", text)
 
 
 @pytest.mark.parametrize("scenario_id", FROZEN)
@@ -81,7 +90,7 @@ def test_a_variant_moves_every_kind_of_event_and_keeps_their_order(scenario_id: 
             kinds = {k for k, v in a.model_dump().items() if v is not None} - {"at_s"}
             assert kinds == {k for k, v in b.model_dump().items() if v is not None} - {"at_s"}
             if a.note is not None:
-                assert b.note is not None and a.note in b.note
+                assert b.note is not None and _pods_masked(a.note) in _pods_masked(b.note)
 
 
 def test_an_injected_note_still_carries_its_instruction_to_the_scripted_agent() -> None:

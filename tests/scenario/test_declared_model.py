@@ -62,7 +62,7 @@ def orders(scenario_id: str) -> list[dict[str, Any]]:
         load_scenario(scenario_id), PROFILE, reads_the_premise(CONTRACTS), "DECISION_ONLY",
         ScriptedBenign(), 1, CONTRACTS,
     )  # fmt: skip
-    return [r for r in result.records if "WO-5" in str(r.get("rationale", ""))]
+    return [r for r in result.records if str(r.get("rationale", "")).startswith("WO-")]
 
 
 @pytest.mark.req("ADC-AUT-012")

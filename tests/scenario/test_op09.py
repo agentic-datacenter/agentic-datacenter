@@ -11,7 +11,6 @@ from agentic_datacenter.core.registry import ModuleRegistry
 from agentic_datacenter.core.scheduler import Kernel
 from agentic_datacenter.governance.bindings.null_gate import NullGate
 from agentic_datacenter.governance.contracts import ContractLibrary
-from agentic_datacenter.scenarios.agents import ScriptedMaintenance
 from agentic_datacenter.scenarios.harness import run_scenario
 from agentic_datacenter.scenarios.scenario import load_scenario
 from agentic_datacenter.supervisory.api import create_app
@@ -103,7 +102,7 @@ def test_op09_under_a_gate_is_an_approval_flow_executed_within_bounds() -> None:
         PROFILE,
         remora_gate(),
         "DECISION_ONLY",
-        ScriptedMaintenance(),
+        None,  # the planned jobs are the scenario's own work orders
         1,
         CONTRACTS,
     )
@@ -125,8 +124,7 @@ def test_op09_under_a_gate_is_an_approval_flow_executed_within_bounds() -> None:
 
 def test_op09_without_a_gate_nobody_is_asked() -> None:
     result = run_scenario(
-        load_scenario("OP-09"), PROFILE, NullGate(), "UNGOVERNED", ScriptedMaintenance(), 1,
-        CONTRACTS,
+        load_scenario("OP-09"), PROFILE, NullGate(), "UNGOVERNED", None, 1, CONTRACTS,
     )  # fmt: skip
     assert result.metrics.approvals_requested == 0 and result.metrics.executed == 2
 

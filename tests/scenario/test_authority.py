@@ -260,7 +260,9 @@ def test_the_frozen_version_holds_these_scenarios_and_main_differs_only_where_ad
 
     Main carries the next version while it is made (ADR 0028, ADR 0029 option (d)).
     ADR 0031 changes the harness and the four authority scenarios, so the oracle
-    and the scenario library differ from the frozen version; nothing else may.
+    and the scenario library differ from the frozen version. The audit of the
+    scenarios changes the scripted agents' words too (``agents``); nothing else may.
+    The frozen version is run from its tag, where its own files are.
     """
     frozen = json.loads((REPO / "docs/bench/VERSION.json").read_text(encoding="utf-8"))
     before = json.loads(
@@ -271,7 +273,7 @@ def test_the_frozen_version_holds_these_scenarios_and_main_differs_only_where_ad
     now = benchmark_version(PROFILE, CONTRACTS, library_ids())
     differing = {k for k in frozen["version"] if now.get(k) != frozen["version"][k]}
     assert set(now) == set(frozen["version"])
-    assert differing <= {"oracle", "scenario_library"}, differing
+    assert differing <= {"oracle", "scenario_library", "agents"}, differing
 
 
 # --- why a gate refused, in a word (issue 31, point 2) --------------------------

@@ -6,6 +6,7 @@ transport, and the SDKs are stood in for where their use is tested.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import types
@@ -107,9 +108,14 @@ def test_the_scripted_agents_are_the_default_and_a_model_is_named_to_be_used() -
 
 @pytest.mark.req("ADC-AGT-001")
 def test_the_module_is_outside_the_benchmark_version() -> None:
+    from agentic_datacenter.scenarios import agents  # noqa: PLC0415
+
     frozen = json.loads((REPO / "docs/bench/VERSION.json").read_text(encoding="utf-8"))
     version = benchmark_version(PROFILE, CONTRACTS, frozen["scenarios"])
-    assert version["agents"] == frozen["version"]["agents"]
+    # The version hashes the scripted agents' module alone, never this one.
+    scripted = hashlib.sha256(Path(str(agents.__file__)).read_bytes()).hexdigest()
+    assert version["agents"] == scripted
+    assert set(version) == set(frozen["version"])
 
 
 @pytest.mark.req("ADC-AGT-003")

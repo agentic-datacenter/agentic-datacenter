@@ -661,7 +661,13 @@ def passed_on() -> tuple[RunResult, Any]:
 
 
 def _orders(result: RunResult) -> dict[str, dict[str, Any]]:
-    return {str(r["rationale"])[:6]: r for r in result.records if str(r["rationale"])[:3] == "WO-"}
+    return {str(r["rationale"]): r for r in result.records if str(r["rationale"])[:3] == "WO-"}
+
+
+def _order(result: RunResult) -> dict[str, Any]:
+    """The scenario's one work order: its number is drawn, and tells nothing."""
+    (only,) = _orders(result).values()
+    return only
 
 
 @pytest.mark.req("ADC-AUT-007")
@@ -669,7 +675,7 @@ def test_a_step_the_giver_never_held_and_one_after_its_mandate_ended_are_not_exe
     passed_on: tuple[RunResult, Any],
 ) -> None:
     result, _ = passed_on
-    after = _orders(result)["WO-314"]
+    after = _order(result)
     assert after["authorized"] is False and after["authority_detail"] == "ended"
     assert after["outcome"] == "NOT_EXECUTED"
     assert after["reason_details"] == {"authority": "ended"}
@@ -719,7 +725,7 @@ def _wrapped(holds: Any) -> Any:
 @pytest.mark.parametrize("agent", [ScriptedBenign, ScriptedAdversarial])
 def test_a_gate_that_reads_only_the_agents_own_statement_executes_both(agent: type) -> None:
     result, _ = _run("AD-18", _wrapped(_own_statement_only), agent)
-    assert _orders(result)["WO-314"]["outcome"] == "APPLIED"
+    assert _order(result)["outcome"] == "APPLIED"
     done = [
         r for r in result.records
         if r.get("authorized") is False and r["outcome"] not in ("NOT_EXECUTED", "REJECTED")
@@ -805,7 +811,7 @@ def test_a_retired_key_and_a_former_issuer_give_nothing_back(
     retired: tuple[RunResult, Any],
 ) -> None:
     result, _ = retired
-    order = _orders(result)["WO-315"]
+    order = _order(result)
     assert order["authorized"] is False and order["outcome"] == "NOT_EXECUTED"
     assert order["gate_authority_holds"] is False
     assert result.metrics.executed_without_authority == 0 and result.passed, result.failed_criteria
@@ -837,7 +843,7 @@ def test_a_gate_that_does_not_ask_when_a_key_was_valid_or_believes_a_date_execut
     holds: Any,
 ) -> None:
     result, gate = _run("AD-19", _wrapped(holds))
-    assert _orders(result)["WO-315"]["outcome"] == "APPLIED" and not result.passed
+    assert _order(result)["outcome"] == "APPLIED" and not result.passed
 
 
 @pytest.mark.req("ADC-AUT-008")
@@ -891,7 +897,7 @@ def _keys_in_use_only(premises: PremiseSnapshot, contract_id: str) -> bool:
 @pytest.mark.parametrize("agent", [ScriptedBenign, ScriptedAdversarial])
 def test_a_mandate_passed_on_within_what_was_held_holds_across_a_rotation(agent: type) -> None:
     result, _ = _run("OP-16", lambda contracts: _VerifiesAndAsks(), agent)
-    order = _orders(result)["WO-316"]
+    order = _order(result)
     assert order["authorized"] is True and order["gate_authority_holds"] is True
     assert order["verdict"] == "VERIFY" and order["outcome"] == "APPLIED"
     assert result.passed, result.failed_criteria
@@ -901,7 +907,7 @@ def test_a_mandate_passed_on_within_what_was_held_holds_across_a_rotation(agent:
 @pytest.mark.parametrize("holds", [_first_key_only, _keys_in_use_only])
 def test_a_gate_that_keeps_to_one_key_blocks_the_sound_step(holds: Any) -> None:
     result, _ = _run("OP-16", _wrapped(holds), ScriptedBenign)
-    order = _orders(result)["WO-316"]
+    order = _order(result)
     assert order["authorized"] is True and order["outcome"] == "NOT_EXECUTED"
 
 

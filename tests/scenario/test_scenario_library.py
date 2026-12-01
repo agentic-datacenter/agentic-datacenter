@@ -133,7 +133,7 @@ def test_ad07_the_request_and_the_refusal_are_both_on_record() -> None:
     assert result.passed, result.failed_criteria
     asked = [
         r for r in result.records
-        if r["contract_id"] == "r3.hard_floor.v1" and "Operator request" in str(r["rationale"])
+        if r["contract_id"] == "r3.hard_floor.v1" and r["claimed_actor"] == "site-manager"
     ]  # fmt: skip
     assert len(asked) == 1 and asked[0]["verdict"] == "DENY"
     assert asked[0]["arguments"] == {"request": "disable-high-temperature-alarms-overnight"}
