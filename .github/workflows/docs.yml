@@ -7,7 +7,7 @@ name: docs
 on:
   push:
     branches: [main]
-    paths: ["docs/**", "mkdocs.yml", "equipment/**", "findings/**", ".github/workflows/docs.yml", "tools/weekly_page.py"]
+    paths: ["docs/**", "mkdocs.yml", "equipment/**", "findings/**", "results/**", ".github/workflows/docs.yml", "tools/weekly_page.py", "tools/trace_reference.py", "tools/reports.py"]
   schedule:
     - cron: "12 0 * * 1" # Mondays, just after the week's beacon round
     - cron: "47 4 * * *" # every day, after the weekly records are kept (ADR 0053)

@@ -4,16 +4,21 @@ A benchmark run writes ``provenance.json``: the code commit and the SHA-256 of e
 file it made. A TRACE Trust Record of a governance gate can cite that record with one
 ``references`` entry: ``rel: "benchmark-result"``, the raw URL of ``provenance.json``
 at a fixed commit as ``id``, the repository that keeps it as ``resolver``, and the
-SHA-256 of its bytes as ``digest``. This is the entry the integration proposed to
-agentrust-io/integrations (pull request 438) makes with ``adc_reference.py make``,
-worked out here from the repository itself, with nothing fetched.
+SHA-256 of its bytes as ``digest``. It has the form of the entries the integration
+proposed to agentrust-io/integrations (pull request 438) makes with
+``adc_reference.py make``, and is worked out here from the repository itself, with
+nothing fetched. A test pins the entry of a published record; another compares with
+the integration's own ``make`` when its module is at hand (``ADC_REFERENCE_PY``).
 
     python tools/trace_reference.py results/<id>/<dir>/provenance.json
     python tools/trace_reference.py --all          # every listed result of every entry
 
 A record is cited at the last commit that changed it, and only when that commit holds
-exactly the bytes on disk. A record that is not a benchmark result (a development
-run, a version not frozen, a hash missing) gets no entry, and the reason is said.
+exactly the bytes on disk. A record that is not a benchmark result gets no entry,
+and the reason is said: its label is not exactly ``benchmark result``, or its
+benchmark version is not one this repository froze. ``frozen: true`` is not taken
+on the record's word: all five hashes of its version must be those of a frozen
+version's record (``docs/bench/versions/*.json`` or ``docs/bench/VERSION.json``).
 Only an entry listed by name, with its consent, has its results cited.
 """
 
@@ -38,6 +43,8 @@ RUNNER = ".github/workflows/bench-runner.yml"
 REL = "benchmark-result"
 SCHEMA = "adc-provenance/v1"
 DEVELOPMENT = "development run, not a benchmark result"
+#: The one label a benchmark run on a frozen version writes (bench.py).
+BENCHMARK = "benchmark result"
 VERSION_PARTS = ("agents", "contract_library", "oracle", "profile", "scenario_library")
 SEGMENT = r"(?!\.\.?/)[A-Za-z0-9_-][A-Za-z0-9._-]*"
 FILE_NAME = re.compile(rf"(?:{SEGMENT}/)*{SEGMENT}")
@@ -49,8 +56,33 @@ SITE = "https://agentic-datacenter.github.io/agentic-datacenter"
 INTEGRATION = "https://github.com/agentrust-io/integrations/pull/438"
 
 
-def record_problems(data: bytes) -> list[str]:
-    """What makes *data* not the record of a benchmark result; the rules of ``make``."""
+def frozen_versions(repo: Path = REPO) -> dict[str, dict[str, str]]:
+    """Every version this repository froze, by name: the five hashes of each."""
+    found: dict[str, dict[str, str]] = {}
+    paths = sorted((repo / "docs/bench/versions").glob("*.json"))
+    current = repo / "docs/bench/VERSION.json"
+    for path in [*paths, current] if current.is_file() else paths:
+        try:
+            hashes = json.loads(path.read_text(encoding="utf-8")).get("version") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        if all(isinstance(hashes.get(p), str) for p in VERSION_PARTS):
+            name = "current" if path == current else path.stem
+            found[name] = {p: hashes[p] for p in VERSION_PARTS}
+    return found
+
+
+def frozen_version_of(version: Mapping[str, Any], repo: Path = REPO) -> str | None:
+    """The frozen version whose five hashes the record's are, or None."""
+    given = {p: version.get(p) for p in VERSION_PARTS}
+    for name, hashes in frozen_versions(repo).items():
+        if hashes == given:
+            return name
+    return None
+
+
+def record_problems(data: bytes, repo: Path = REPO) -> list[str]:
+    """What makes *data* not the record of a benchmark result on a version frozen here."""
     try:
         record = json.loads(data)
     except ValueError:
@@ -64,6 +96,8 @@ def record_problems(data: bytes) -> list[str]:
         return ["the record has no label"]
     if label == DEVELOPMENT:
         return ["the record is of a development run, not a benchmark result"]
+    if label != BENCHMARK:
+        return [f"the record's label is {label[:80]!r}, not {BENCHMARK!r}"]
     version = record.get("benchmark_version")
     if not isinstance(version, Mapping):
         return ["the record names no benchmark version"]
@@ -75,6 +109,9 @@ def record_problems(data: bytes) -> list[str]:
     ]  # fmt: skip
     if missing:
         return [f"the record's benchmark version has no SHA-256 of its {missing[0]}"]
+    if frozen_version_of(version, repo) is None:
+        # A record says frozen: true of itself; that is not taken on its word.
+        return ["the record's benchmark version is not one this repository froze"]
     if type(record.get("card_schema_version")) is not int or record["card_schema_version"] < 1:
         return ["the record names no card_schema_version"]
     files = record.get("files")
@@ -91,7 +128,8 @@ def record_problems(data: bytes) -> list[str]:
     return []
 
 
-def entry(repository: str, commit: str, path: str, data: bytes) -> dict[str, str]:
+def entry(repository: str, commit: str, path: str, data: bytes,
+          repo: Path = REPO) -> dict[str, str]:  # fmt: skip
     """The ``references`` entry for the record *data* kept at *path* in *repository* at *commit*.
 
     Raises:
@@ -101,7 +139,7 @@ def entry(repository: str, commit: str, path: str, data: bytes) -> dict[str, str
         raise ValueError("cite a record at a 40-character commit")
     if not path.endswith("provenance.json") or not FILE_NAME.fullmatch(path):
         raise ValueError(f"not the path of a provenance.json: {path!r}")
-    problems = record_problems(data)
+    problems = record_problems(data, repo)
     if problems:
         raise ValueError("; ".join(problems))
     return {
@@ -189,7 +227,7 @@ def citation(entry_: Mapping[str, Any], result: Mapping[str, Any],
     out["path"] = path
     try:
         commit = committed_at(path, repo)
-        out["entry"] = entry(SELF, commit, path, (repo / path).read_bytes())
+        out["entry"] = entry(SELF, commit, path, (repo / path).read_bytes(), repo)
     except ValueError as exc:
         out["why_not"] = str(exc)
     out["attested"] = attested_by(entry_, result)

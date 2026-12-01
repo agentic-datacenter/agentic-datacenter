@@ -66,7 +66,7 @@ A result made by this project's [benchmark runner](bench-runner.md) is uploaded 
 A check that passes shows three things:
 
 - the bytes behind the URL are the bytes the Trust Record cites;
-- they are the record of a benchmark result on a frozen version, and each file checked against it is the file the run made;
+- the record says it is a benchmark result on a frozen version, and each file checked against it is the file the run made. This repository's `trace_reference.py` gives an entry only when the record's five version hashes are those of a version frozen here (`docs/bench/versions/`); the integration's `check` reads the record as it is and does not compare its hashes with a frozen version;
 - with `--attestations`, a workflow of the repository that keeps the record attested those bytes. For this repository it must be `.github/workflows/bench-runner.yml`.
 
 It does not show:

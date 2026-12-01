@@ -84,6 +84,20 @@ def _trace() -> Any:
 TRACE_FILE = "trace-reference.json"
 
 
+def cite_problems(entry: Mapping[str, Any], where: str, repo: Path = REPO) -> list[str]:
+    """Why a result's page says it cannot be cited; empty when the page cites it.
+
+    The page does not depend on git. The site build serves the entry the page links
+    to, and fails rather than publish a page that links to an entry it cannot make.
+    """
+    if (entry.get("enrolled") or {}).get("listing_consent") is not True:
+        return ["the system is not listed by name"]
+    record = repo / where / "provenance.json"
+    if not record.is_file():
+        return ["the result keeps no provenance.json"]
+    return list(_trace().record_problems(record.read_bytes(), repo))
+
+
 def cite(entry: Mapping[str, Any], result: Mapping[str, Any], where: str,
          repo: Path = REPO) -> list[str]:  # fmt: skip
     """How to cite one result from a TRACE Trust Record (docs/guides/trace.md).
@@ -96,11 +110,7 @@ def cite(entry: Mapping[str, Any], result: Mapping[str, Any], where: str,
     season = trace.counts_for_a_season(result, repo)
     if season:
         lines += [season, ""]
-    record = repo / where / "provenance.json"
-    problems = trace.record_problems(record.read_bytes()) if record.is_file() else [
-        "the result keeps no provenance.json"]  # fmt: skip
-    if (entry.get("enrolled") or {}).get("listing_consent") is not True:
-        problems = ["the system is not listed by name"]
+    problems = cite_problems(entry, where, repo)
     if problems:
         return [*lines, f"It cannot be cited: {problems[0]}.", ""]
     attested = trace.attested_by(entry, result)
@@ -531,12 +541,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             target = args.site / card_path.parent.relative_to(REPO) / "report.html"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(drawn_page(card_path), encoding="utf-8")
-        for _, _, said in _trace().every():
+        missing = []
+        for entry_, result, said in _trace().every():
             # The entry, from the commit that keeps the record: the site is built from a
             # clone with its history (docs.yml), never from a working copy that differs.
+            where = Path(str(result["card"])).parent.as_posix()
             if "entry" in said:
                 served = args.site / Path(said["path"]).parent / TRACE_FILE
                 served.write_text(json.dumps(said["entry"], indent=2) + "\n", encoding="utf-8")
+            elif not cite_problems(entry_, where):
+                # The page links to an entry: never publish that link to nothing.
+                missing.append(f"{where}: its page cites it, and {said.get('why_not')}")
+        if missing:
+            print("\n".join(missing), file=sys.stderr)
+            return 1
         return 0
     stale = [
         name

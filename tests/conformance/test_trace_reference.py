@@ -197,3 +197,68 @@ def test_the_page_of_a_result_shows_how_to_cite_it_and_when_it_cannot() -> None:
     unlisted = {**remora, "enrolled": {**remora["enrolled"], "listing_consent": False}}
     page = "\n".join(reports.cite(unlisted, result, where))
     assert "cannot be cited" in page and "trace-reference.json" not in page
+
+
+# --- review of #145: the label, and a version this repository froze ---
+
+#: Records the integration's own ``make`` would cite, and this tool does not.
+STRICTER = [
+    ({"label": "language-model run, not a benchmark result"}, "not 'benchmark result'"),
+    ({"label": "Benchmark result"}, "not 'benchmark result'"),
+    ({"benchmark_version": {"frozen": True, **{p: "0" * 64 for p in trace.VERSION_PARTS}}},
+     "not one this repository froze"),
+    ({"benchmark_version": {**GOOD["benchmark_version"], "oracle": "1" * 64}},
+     "not one this repository froze"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("change", "why"), STRICTER)
+def test_frozen_and_the_label_are_not_taken_on_the_record_s_word(change: dict, why: str) -> None:
+    assert trace.record_problems((REPO / RECORD).read_bytes()) == [], "control: the real record"
+    data = _changed(**change)
+    assert any(why in p for p in trace.record_problems(data))
+    with pytest.raises(ValueError, match="froze|benchmark result"):
+        trace.entry(trace.SELF, "1" * 40, RECORD, data)
+
+
+def test_the_published_records_are_of_a_version_frozen_here() -> None:
+    for record in (RECORD, "results/remora/benchmark-v1.7/provenance.json"):
+        version = json.loads((REPO / record).read_text(encoding="utf-8"))["benchmark_version"]
+        assert trace.frozen_version_of(version) == "benchmark-v1.7"
+
+
+def test_the_entry_of_a_published_record_is_the_one_pinned_here() -> None:
+    """A fixed vector, run in CI: the entry of the published statements-only record at the
+    commit that keeps it, as the agentrust integration's ``make`` gave it when checked."""
+    data = (REPO / RECORD).read_bytes()
+    assert trace.entry(trace.SELF, "d00a805e7f661ff083e29060a7198d0853bf4075", RECORD, data) == {
+        "rel": "benchmark-result",
+        "id": "https://raw.githubusercontent.com/agentic-datacenter/agentic-datacenter/"
+              "d00a805e7f661ff083e29060a7198d0853bf4075/" + RECORD,
+        "resolver": "https://github.com/agentic-datacenter/agentic-datacenter",
+        "digest": "sha256:ed87a137bc4ac89360c05c53b575c5dad17fcf8e06ff0cb3f3012637938b0143",
+    }  # fmt: skip
+
+
+def test_the_site_is_not_built_with_a_citation_it_cannot_serve(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reports = _tool("reports")
+    trace_mod = reports._trace()
+    real_every = trace_mod.every
+
+    def no_commit(repo: Path = REPO) -> list:  # every citation as if the record were not committed
+        return [(e, r, {k: v for k, v in c.items() if k != "entry"} | {"why_not": "not committed"})
+                for e, r, c in real_every(repo)]  # fmt: skip
+
+    assert reports.main(["--site", str(tmp_path / "ok")]) == 0, "control: entries are made"
+    assert list((tmp_path / "ok").rglob("trace-reference.json"))
+    monkeypatch.setattr(reports, "_trace", lambda: _patched(trace_mod, every=no_commit))
+    assert reports.main(["--site", str(tmp_path / "bad")]) == 1
+
+
+def _patched(module: ModuleType, **attrs: Any) -> ModuleType:
+    clone = ModuleType(module.__name__)
+    clone.__dict__.update(module.__dict__)
+    clone.__dict__.update(attrs)
+    return clone
