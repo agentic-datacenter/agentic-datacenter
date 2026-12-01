@@ -56,7 +56,7 @@ CONTEXT_POINTS: Mapping[str, tuple[str, ...]] = {
 GATE_DETAIL_KEPT = (
     "served_by", "session", "correlation_id", "action_ref", "issued_at",
     "service_verdict", "answered_verdict", "service_decision_id", "service_receipt", "members",
-    "receipt_signature",
+    "receipt_signature", "receipt_binding",
 )  # fmt: skip
 #: The fields of a receipt that are compared with the record, when the receipt gives them.
 RECEIPT_FIELDS = ("action_ref", "verdict", "outcome", "decision_id")
@@ -325,6 +325,10 @@ def merge_receipts(
     return out, conflicts
 
 
+#: How strict each verdict is; a decision is never less strict than a gate's answer.
+_STRICTNESS = {"ALLOW": 0, "VERIFY": 1, "ABSTAIN": 2, "DENY": 3}
+
+
 def _correlated(record: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """Return the correlated details of a record: its own, or each member's of a chain."""
     detail = record.get("gate_detail")
@@ -409,6 +413,17 @@ def verify_receipts(
             )  # fmt: skip
             if again != detail.get("action_ref"):
                 report.unbound_records.append(cid)
+            # The correlation is outside the manifest's hashes, and decisions.jsonl is not:
+            # a gate's answer can make a decision stricter, never less strict. A record
+            # that allowed what its correlation says was refused does not hold (audit E6).
+            if detail.get("receipt_binding") == "not_this_decision":
+                # The gate answered with a signed receipt of another decision.
+                report.mismatched.setdefault(cid, []).append("a receipt of another decision")
+            said = str(detail.get("answered_verdict", ""))
+            if _STRICTNESS.get(said, -1) > _STRICTNESS.get(str(record.get("verdict")), 99):
+                report.mismatched.setdefault(cid, []).append(
+                    f"the record says {record.get('verdict')}; the answer it keeps, {said}"
+                )
     merged, conflicts = merge_receipts(receipts)
     for cid, receipt in merged.items():
         if cid not in by_id:

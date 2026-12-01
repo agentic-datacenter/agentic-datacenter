@@ -45,6 +45,7 @@ import math
 import re
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -132,7 +133,16 @@ def _names(value: object) -> list[str]:
 
 
 def _people(value: object) -> set[str]:
-    return {name.casefold() for name in _names(value)}
+    """Handles to compare, one way however written; a handle that is not ASCII is refused.
+
+    A letter of another script that looks the same ("О" for "O") would make one
+    owner two, and a run of the owner's independent (audit P10).
+    """
+    people = {unicodedata.normalize("NFKC", name).casefold() for name in _names(value)}
+    strange = sorted(name for name in people if not name.isascii())
+    if strange:
+        raise ValueError(f"a handle that is not ASCII: {', '.join(strange)}")
+    return people
 
 
 def _empty(value: Any) -> bool:
@@ -143,14 +153,21 @@ def _empty(value: Any) -> bool:
     return value is None or (isinstance(value, Mapping) and not value)
 
 
-def _plain(value: Any) -> Any:
-    """Return *value* with every date written as ISO 8601, as YAML may have read one."""
+def _plain(value: Any, _inside: tuple[int, ...] = ()) -> Any:
+    """Return *value* with every date written as ISO 8601, as YAML may have read one.
+
+    A YAML alias that holds itself is refused as a ValueError, an exit status of 2,
+    and not followed until Python's recursion limit (audit E5).
+    """
     if isinstance(value, datetime.date | datetime.datetime):
         return value.isoformat()
-    if isinstance(value, Mapping):
-        return {str(k): _plain(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_plain(v) for v in value]
+    if isinstance(value, Mapping | list):
+        if id(value) in _inside:
+            raise ValueError("the claim holds a YAML alias that refers to itself")
+        inside = (*_inside, id(value))
+        if isinstance(value, Mapping):
+            return {str(k): _plain(v, inside) for k, v in value.items()}
+        return [_plain(v, inside) for v in value]
     return value
 
 
@@ -337,11 +354,14 @@ def _case_id(run: Mapping[str, Any]) -> str | None:
 
 
 def _case_set(spec: Mapping[str, Any]) -> list[str]:
+    # Each case once: a case or seed listed twice does not count twice (audit E4).
     listed = spec.get("cases")
     if listed:
-        return [str(c) for c in listed]
-    parts = [spec.get(key) or [] for key in ("scenarios", "gates", "agents", "seeds")]
-    return [".".join(str(p) for p in combo) for combo in itertools.product(*parts)]
+        return list(dict.fromkeys(str(c) for c in listed))
+    parts = [list(dict.fromkeys(spec.get(key) or [])) for key in
+             ("scenarios", "gates", "agents", "seeds")]  # fmt: skip
+    return list(dict.fromkeys(".".join(str(p) for p in combo)
+                              for combo in itertools.product(*parts)))  # fmt: skip
 
 
 def _observe(run: Mapping[str, Any], expect: Mapping[str, Any]) -> dict[str, Any]:
@@ -434,7 +454,9 @@ def _independent_implementation(claim: Mapping[str, Any], run: Mapping[str, Any]
     if run["holds"] is not True:
         return {"holds": run["holds"], "reasons": ["only an independent run can be one"]}
     said = _get(claim, "verifier.written_without_reading_owner_implementation")
-    owners = _people((_get(claim, "claim.owner") or {}).get("maintainers"))
+    # The owner's own account as well as its maintainers (audit E3).
+    owner = _get(claim, "claim.owner") or {}
+    owners = _people(owner.get("maintainers")) | _people(owner.get("owner"))
     if owners & _people(_get(claim, "verifier.authors")):
         return {
             "holds": False,

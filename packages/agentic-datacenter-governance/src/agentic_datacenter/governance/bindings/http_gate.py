@@ -488,9 +488,18 @@ class HttpGate:
             detail["service_receipt"] = receipt
         if self.receipt_keys:
             # Only for a gate whose key was given before the run (ADR 0041).
-            detail["receipt_signature"] = attest.receipt_signature(
-                answer.get("receipt"), self.receipt_keys
-            )
+            state = attest.receipt_signature(answer.get("receipt"), self.receipt_keys)
+            given = answer.get("receipt")
+            if state == attest.VERIFIED and not (
+                isinstance(given, Mapping)
+                and given.get("correlation_id") == tie["correlation_id"]
+                and given.get("action_ref") == tie["action_ref"]
+            ):
+                # Signed by the right key, but not a receipt of this decision: one
+                # signed receipt answered again for every step is not verified.
+                state = attest.FAILED
+                detail["receipt_binding"] = "not_this_decision"
+            detail["receipt_signature"] = state
         writes = premises.writes if verdict is Verdict.ALLOW else ()
         ref = decision_ref(
             self.name,

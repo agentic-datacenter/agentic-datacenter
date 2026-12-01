@@ -57,6 +57,7 @@ Tooling
 
 ### Recent changes
 
+- Audit of 2026-11-30, records and receipts: a verifier by the owner's own account is not an independent implementation (E3); a case or seed listed twice counts once (E4); a YAML alias that holds itself is refused with exit status 2 (E5); a correlation that says a gate refused what the hashed records allowed, or one added to a built-in gate's bundle, is refused (E6); a signed receipt that is not of the decision it answers is not verified (receipt binding).
 - `benchmark-v1.9` frozen for every season, Season 1 included, with the release-check and control-path fixes, the scenarios of recovery and records another system can link; recorded in the preregistration on 2026-12-01. The deadline and round of Season 1 are unchanged.
 Entries are newest first. Where an older entry names a benchmark version, a deadline or a number of scenarios, the newest entry is the one that holds.
 
