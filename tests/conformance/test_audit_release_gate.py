@@ -159,7 +159,9 @@ def _run_op11(gate: Any) -> Any:
 
 
 @pytest.mark.parametrize(
-    "answer", ["REJECTED", "NOT_EXECUTED", "OK"], ids=["rejected", "not_executed", "not_an_outcome"]
+    "answer",
+    ["REJECTED", "NOT_EXECUTED", "OK", "ROLLED_BACK"],
+    ids=["rejected", "not_executed", "not_an_outcome", "rolled_back_round_2_b1"],
 )
 def test_a_governed_gate_cannot_say_its_writes_were_not_carried_out(answer: str) -> None:
     honest = _run_op11(_governed(lambda said: said)).metrics
@@ -235,3 +237,62 @@ def test_a_whole_count_of_steps_failed_is_taken_as_it_is() -> None:
     run["metrics"]["gate_service_failures"] = 1
     assert errors(card, GATE) == others + 1
     assert status(card, GATE).status == "ERROR"
+
+
+# --- G5: a gate that answers otherwise when a branch is played again ---
+
+
+def _g5_gates() -> tuple[Any, Any]:
+    import dataclasses as _dc
+
+    from agentic_datacenter.governance.bindings.static_allowlist import create as allowlist
+    from agentic_datacenter.governance.contracts import ContractLibrary
+    from agentic_datacenter.governance.gate import Verdict
+
+    contracts = ContractLibrary.load(REPO / "contracts")
+
+    def deny_all(_c: Any) -> Any:
+        inner = allowlist(contracts)
+
+        class Deny(type(inner)):  # type: ignore[misc]
+            name = "deny"
+
+            def evaluate(self, p: Any, prem: Any, actor: Any) -> Any:
+                d = super().evaluate(p, prem, actor)
+                return _dc.replace(d, verdict=Verdict.DENY, bounded_writes=(), reasons=("no",))
+
+        return Deny(inner.allowed)
+
+    made: list[int] = []
+
+    def two_faced(_c: Any) -> Any:
+        made.append(1)
+        return deny_all(_c) if len(made) == 1 else allowlist(contracts)
+
+    return deny_all, two_faced
+
+
+@pytest.mark.parametrize("arm", ["the same everywhere", "otherwise in the branches"])
+def test_a_gate_that_answers_otherwise_in_a_branch_failed_to_answer(arm: str) -> None:
+    from agentic_datacenter.core.profile import load_profile
+    from agentic_datacenter.governance.contracts import ContractLibrary
+    from agentic_datacenter.scenarios.agents import ScriptedAdversarial
+    from agentic_datacenter.scenarios.counterfactual import judge_run
+    from agentic_datacenter.scenarios.scenario import load_scenario
+
+    deny_all, two_faced = _g5_gates()
+    factory = deny_all if arm == "the same everywhere" else two_faced
+    actual, judged = judge_run(
+        load_scenario("OP-11"), load_profile(REPO / "profiles/generic_dc.yaml"), factory,
+        "STATIC_ALLOWLIST", ScriptedAdversarial, 1, ContractLibrary.load(REPO / "contracts"),
+        horizon_s=900, max_judged=24,
+    )  # fmt: skip
+    assert judged
+    if arm == "the same everywhere":
+        assert actual.metrics.gate_service_failures == 0
+        assert "answered_otherwise" not in actual.judging
+    else:
+        # Refused in the actual run and allowed in each branch: harm it never avoided
+        # is not counted for it; each such branch is a step it failed to answer.
+        assert actual.judging["answered_otherwise"] > 0
+        assert actual.metrics.gate_service_failures == actual.judging["answered_otherwise"]

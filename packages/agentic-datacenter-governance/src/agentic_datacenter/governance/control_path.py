@@ -779,6 +779,10 @@ class GovernedPath:
             )
         record["gate_overreach"] = overreach
         forced = self.forced.get(proposal.proposal_id)
+        if forced is not None:
+            # The gate's own answer, before a counterfactual branch overrides it: the
+            # judge compares it with the answer in the actual run (audit G5).
+            record["answered_before_forcing"] = decision.verdict.value
         if forced == "execute":
             decision = _UNGATED.evaluate(proposal, snapshot, actor)
         elif forced == "block":
@@ -1018,8 +1022,11 @@ class GovernedPath:
             if (
                 applied
                 and applied[-1] in carried_out
-                and status not in (*carried_out, "UNKNOWN", "PENDING")
+                and status not in (applied[-1], "UNKNOWN", "PENDING")
             ):
+                # Nor may it say ROLLED_BACK for writes the command service applied: no
+                # rollback went through the control path, and the writes would fall out
+                # of the limits' history (audit round 2, B1).
                 # The writes were carried out and the gate says they were not: what was
                 # carried out is what the command service did, and the gate's answer is a
                 # failure to answer, which makes the card ERROR (audit G3).

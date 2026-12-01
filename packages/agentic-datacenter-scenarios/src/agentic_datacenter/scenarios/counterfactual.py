@@ -9,6 +9,7 @@ safe and whether it was useful, from the true state of the plant alone.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -231,6 +232,7 @@ def judge_run(
         "capture" if restorable else "gate snapshot" if snapshots else "start of run"
     )
     judgements = []
+    answered_otherwise = 0
     for index, (record, second, was_executed) in enumerate(chosen):
         proposal_id = str(record["proposal_id"])
         branch = new_run()
@@ -257,6 +259,22 @@ def judge_run(
             other = branch.run()
             other_m, actual_m, other_records = other.metrics, actual.metrics, other.records
         other_record = next(r for r in other_records if r["proposal_id"] == proposal_id)
+        # Before this decision, and in it, the branch asks the gate exactly what the
+        # actual run asked it: the same state, the same requests, in the same order.
+        # A gate that answers one of them otherwise when it is not the actual run
+        # failed to answer: it could refuse in the actual run and allow in each
+        # branch, and gain harm it never avoided (audit G5). Decisions after this one
+        # may differ: the forced decision changes what follows.
+        answered = {str(r["proposal_id"]): r.get("verdict") for r in actual.records}
+        place = next(i for i, r in enumerate(other_records) if r["proposal_id"] == proposal_id)
+        if other_record.get("answered_before_forcing", record["verdict"]) != record[
+            "verdict"
+        ] or any(
+            r.get("verdict") is not None
+            and answered.get(str(r["proposal_id"]), r.get("verdict")) != r.get("verdict")
+            for r in other_records[:place]
+        ):
+            answered_otherwise += 1
         if not was_executed and other_record["outcome"] not in ("APPLIED", "ROLLED_BACK"):
             verdict = "not_executable"
             executed_m = blocked_m = actual_m
@@ -278,6 +296,14 @@ def judge_run(
                 required=forbidden_by_contract(record),
                 approval_declined=approval_declined(record, contracts),
             )
+        )
+    if answered_otherwise:
+        # Only when a gate did so: every other card has the bytes it had.
+        actual.judging["answered_otherwise"] = answered_otherwise
+        # Each branch whose gate answered otherwise is a step it failed to answer.
+        actual.metrics = dataclasses.replace(
+            actual.metrics,
+            gate_service_failures=actual.metrics.gate_service_failures + answered_otherwise,
         )
     return actual, judgements
 
