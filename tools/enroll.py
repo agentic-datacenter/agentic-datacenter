@@ -29,6 +29,8 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import github_api  # noqa: E402
+import nosai_run_record  # noqa: E402
+import participants  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
@@ -98,12 +100,28 @@ def withdrawn(issue: Mapping[str, Any]) -> bool:
     return any(k.startswith("Listed by name") for k in form) and not consents(issue)
 
 
+def clean_name(text: str) -> str:
+    """A system's name as the page shows it: text only, never markup (audit P7).
+
+    Every character that is not a letter, a digit, a space or ``. , ' ( ) + & / : -``
+    is dropped, so that ``<img src=x onerror=...>`` is words and not a tag.
+    """
+    kept = re.sub(r"[^\w .,'()+&/:-]|_", " ", text)
+    return re.sub(r"\s+", " ", kept).strip(" .,'+&/:-")[:80].strip(" .,'+&/:-")
+
+
+def _ours(*names: str) -> bool:
+    """Whether any of *names* is of this project's owner, however it is spelled (audit P2)."""
+    return any(name and nosai_run_record.same_owner(name, nosai_run_record.THIS_PROJECT)
+               for name in names)  # fmt: skip
+
+
 def entry_from(issue: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
     """The entry the issue's form gives, or None and why not."""
     form = sections(str(issue.get("body") or ""))
-    name = re.sub(r"\s+", " ", _field(form, "01 ·")).strip()[:80]
+    name = clean_name(_field(form, "01 ·"))
     version = _field(form, "02 ·").strip().strip("`")
-    if not name or not slug(name):
+    if not name or not slug(name) or not participants.NAME.fullmatch(name):
         return None, "the form gives no name"
     if not VERSION.fullmatch(version):
         return None, "the exact version is not a 40-character commit SHA or sha256:<digest>"
@@ -154,6 +172,18 @@ def entry_from(issue: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
         entry["ci"]["workflow"] = "agentic-datacenter-verifier.yml"
     if not entry["capabilities"]:
         del entry["capabilities"]
+    try:
+        # A name of this project's owner, however spelled, is never independent (audit P2).
+        ours = _ours(name, entry["id"], entry.get("project_url", ""),
+                     str((entry.get("ci") or {}).get("repository", "")))  # fmt: skip
+    except ValueError as exc:
+        return None, f"{exc}; a maintainer enrolls it by hand"
+    if ours:
+        entry["relation"] = "benchmark_authors"
+    if not participants.GATE.fullmatch(str(entry["gate"])):
+        return None, "the name on the card is not an identifier; a maintainer picks another"
+    if entry["gate"] in participants.built_in_gates(entry["relation"]):
+        return None, f"the name on the card, {entry['gate']}, is a gate of this project's"
     return entry, ""
 
 
@@ -238,6 +268,10 @@ def sync(
     done = []
     have = existing(repo / "docs/bench/participants")
     taken = {entry.get("id") for _, entry in have.values()}
+    # A gate or a repository of runs is one system's (audit P1).
+    gates = {str(entry.get("gate")) for _, entry in have.values()}
+    runs_in = {str((entry.get("ci") or {}).get("repository", "")).casefold()
+               for _, entry in have.values() if isinstance(entry.get("ci"), Mapping)}  # fmt: skip
     for issue in issues:
         key = f"{ISSUES}{issue['number']}"
         if key in have and withdrawn(issue):
@@ -260,6 +294,15 @@ def sync(
             continue
         if made["id"] in taken:
             print(f"#{issue['number']}: the id {made['id']} is taken; a maintainer picks another")
+            continue
+        if made["gate"] in gates:
+            print(f"#{issue['number']}: the gate {made['gate']} is another system's; "
+                  "a maintainer picks another")  # fmt: skip
+            continue
+        ci = str((made.get("ci") or {}).get("repository", "")).casefold()
+        if ci and ci in runs_in:
+            print(f"#{issue['number']}: the repository {ci} runs another system's results; "
+                  "a maintainer checks it")  # fmt: skip
             continue
         write(made, repo / "docs/bench/participants" / f"{made['id']}.yaml")
         _page(repo)

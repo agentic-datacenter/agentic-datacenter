@@ -57,6 +57,54 @@ FIGURES = (
 #: They belong to no governance system. A system of this project's authors is an
 #: entry like any other, and says so in ``relation``.
 BUILT_IN = ("null_gate", "static_allowlist")
+#: A system's name on the page: letters, digits, spaces and a little punctuation, so
+#: that it is text in markdown and HTML and never markup (audit P7).
+NAME = re.compile(r"[^\W_](?:[\w .,'()+&/:-]{0,78}[\w.)])?")
+#: A gate's name on a card and in a command: an identifier (audit P9).
+GATE = re.compile(r"[a-z0-9][a-z0-9_]{0,63}")
+
+
+def built_in_gates(relation: object = None) -> frozenset[str]:
+    """The gate names this project gives that an entry of *relation* cannot name as its own.
+
+    The reference controls are no system's (audit P8): their rows on a card are the
+    reference beside a system, never its result. The other built-in gates were
+    written by this project's authors, and only an entry of ``benchmark_authors``
+    may name one.
+    """
+    from agentic_datacenter.scenarios.bench import BUILT_IN_GATES  # noqa: PLC0415
+    from agentic_datacenter.scenarios.fairness import CONTROLS  # noqa: PLC0415
+
+    references = frozenset(CONTROLS) | frozenset(BUILT_IN)
+    if relation == "benchmark_authors":
+        return references
+    return references | frozenset(BUILT_IN_GATES)
+
+
+class _UniqueKeys(yaml.SafeLoader):
+    """A YAML loader that refuses a key given twice in one mapping (audit P13)."""
+
+
+def _unique_mapping(loader: _UniqueKeys, node: yaml.MappingNode, deep: bool = False) -> Any:
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise yaml.constructor.ConstructorError(
+                None, None, f"the key {key!r} is given twice", key_node.start_mark
+            )
+        seen.add(key)
+    return loader.construct_mapping(node, deep=deep)
+
+
+_UniqueKeys.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+
+
+def read_entry(path: Path) -> dict[str, Any]:
+    """An entry's file, read with each key once: a key given twice is an error, not the last."""
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeys) or {}  # noqa: S506
+
+
 #: What a system brings. One system may bring several.
 PROVIDES = {
     "decisions": "decides on each proposed action",
@@ -157,6 +205,13 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
     for key in ("name", "gate", "version"):
         if not str(entry.get(key) or "").strip():
             out.append(f"{name}: {key} is required")
+    if str(entry.get("name") or "").strip() and not NAME.fullmatch(str(entry["name"])):
+        out.append(f"{name}: name is letters, digits, spaces and . , ' ( ) + & / : - only")
+    gate = str(entry.get("gate") or "")
+    if gate and not GATE.fullmatch(gate):
+        out.append(f"{name}: gate is an identifier: lower-case letters, digits and _")
+    elif gate in built_in_gates(entry.get("relation")):
+        out.append(f"{name}: gate {gate} is a gate of this project's, not a system's own")
     if entry.get("relation") not in RELATIONS:
         out.append(f"{name}: relation must be one of {', '.join(RELATIONS)}")
     if entry.get("connection") not in CONNECTIONS:
@@ -249,10 +304,35 @@ def load(entries: Path = ENTRIES, repo: Path = REPO) -> tuple[list[dict[str, Any
     """Return the entries, by id, and what is wrong with them."""
     found, problems = [], []
     for path in sorted(entries.glob("*.yaml")):
-        entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        try:
+            entry = read_entry(path)
+        except yaml.YAMLError as exc:
+            problems.append(f"{path.stem}: {str(exc).splitlines()[0]}")
+            continue
         problems += _problems(entry, path.stem, repo)
         found.append(entry)
+    problems += shared(found)
     return found, problems
+
+
+def shared(entries: Sequence[Mapping[str, Any]]) -> list[str]:
+    """A gate or a repository of runs that two entries name (audit P1).
+
+    Each is one system's: a card's rows for a gate, and the attested runs of a
+    repository, are read as that system's results, so no second entry may name them.
+    """
+    out = []
+    for what, key in (("gate", lambda e: str(e.get("gate") or "")),
+                      ("repository of runs",
+                       lambda e: str((e.get("ci") or {}).get("repository", "")).casefold()
+                       if isinstance(e.get("ci"), Mapping) else "")):  # fmt: skip
+        owners: dict[str, list[str]] = {}
+        for entry in entries:
+            if key(entry):
+                owners.setdefault(key(entry), []).append(str(entry.get("id")))
+        out += [f"{', '.join(ids)}: the {what} {value} is named by more than one entry"
+                for value, ids in sorted(owners.items()) if len(ids) > 1]  # fmt: skip
+    return out
 
 
 def _pct(value: Any) -> str:
@@ -261,7 +341,8 @@ def _pct(value: Any) -> str:
 
 def _figure(row: Mapping[str, Any], key: str) -> str:
     if key == "approvals_per_24h":
-        return f"{float(row.get(key) or 0):.1f}"
+        # A figure the card does not give is not shown as a zero (audit P6).
+        return "n/a" if row.get(key) is None else f"{float(row[key]):.1f}"
     return _pct(row.get(key))
 
 

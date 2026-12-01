@@ -43,11 +43,37 @@ ENTRIES = REPO / "docs/bench/participants"
 SELF = "agentic-datacenter/agentic-datacenter"
 RUN = re.compile(r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/actions/runs/(\d+)")
 #: A verdict line of ``check.txt``: the gate, then what its runs came to.
+#: A gate's name, as it may go into a command (audit P9).
+GATE = re.compile(r"[a-z0-9][a-z0-9_]{0,63}")
 VERDICT = re.compile(r"^(\S+): (passed|[A-Z_]+), \d+ runs checked")
 #: Statuses a published result may have: the run finished and every gate answered.
 PUBLISHABLE = ("PASS", "REFUSED")
 
 Verify = Callable[[Path, str], list[dict[str, Any]]]
+
+
+def claimed(entry_id: str, entries: Path = ENTRIES) -> list[str]:
+    """What makes a result not the entry's own: its gate or repository is another's (audit P1).
+
+    A gate is one system's, and so is the repository whose runs are read as its
+    results; neither may be a reference control, and only an entry of this
+    project's authors may name a gate they wrote.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import participants  # noqa: PLC0415
+
+    found = {}
+    for path in sorted(entries.glob("*.yaml")):
+        try:
+            found[path.stem] = participants.read_entry(path)
+        except yaml.YAMLError as exc:
+            if path.stem == entry_id:
+                return [f"the entry cannot be read: {str(exc).splitlines()[0]}"]
+    mine = found.get(entry_id) or {}
+    out = [p for p in participants.shared(list(found.values())) if entry_id in p.split(":")[0]]
+    if str(mine.get("gate")) in participants.built_in_gates(mine.get("relation")):
+        out.append(f"the gate {mine.get('gate')} is a gate of this project's, not the entry's own")
+    return out
 
 
 def results(entries: Path = ENTRIES) -> list[tuple[str, str, Mapping[str, Any]]]:
@@ -82,6 +108,12 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
         if given != want:
             problems.append(f"the card is not of {version}: its version hashes differ")
     gates = {r.get("gate") for r in card.get("runs", [])}
+    named = {str(g) for g in gates} | {str(r.get("gate")) for r in card.get("results") or []
+                                       if isinstance(r, Mapping)}  # fmt: skip
+    odd = sorted(g for g in named if not GATE.fullmatch(g))
+    if odd:
+        # A gate's name goes into the command that makes the card again (audit P9).
+        problems.append(f"the card names a gate that is not an identifier: {odd[0]!r}")
     if gate not in gates:
         problems.append(f"the gate {gate} did not run on the card")
     else:
@@ -227,7 +259,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     failed = 0
     found = results()
     for entry_id, gate, result in found:
-        problems = offline(gate, result)
+        problems = claimed(entry_id) or offline(gate, result)
         if args.attestations and not problems:
             problems = attestation(result)
         name = f"{entry_id}: {result.get('card')}"

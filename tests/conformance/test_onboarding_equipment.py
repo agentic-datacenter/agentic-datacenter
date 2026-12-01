@@ -179,6 +179,31 @@ def test_units_are_normalized_and_kept(value: float, unit: str, expected: float)
     assert intake.normalize(value, unit)[0] == pytest.approx(expected, abs=0.01)
 
 
+@pytest.mark.parametrize(
+    ("value", "unit"),
+    [(float("nan"), "kW"), (float("inf"), "kW"), (-850.0, "kW"), (-1.0, "TR"), (-0.6, "kW/TR")],
+)
+def test_a_rating_that_is_not_finite_or_is_negative_is_refused(value: float, unit: str) -> None:
+    # Audit P14: float() reads "nan", "inf" and "-850"; none of them is a rating.
+    with pytest.raises(intake.IntakeError):
+        intake.normalize(value, unit)
+
+
+def test_a_negative_temperature_is_a_rating() -> None:
+    assert intake.normalize(-5.0, "degC")[0] == -5.0
+    assert intake.normalize(14.0, "F")[0] == pytest.approx(-10.0)
+
+
+@pytest.mark.parametrize("raw", ["nan", "inf", "-850"])
+def test_a_capacity_that_is_not_a_rating_makes_no_entry(raw: str, tmp_path: Path) -> None:
+    one = _new(tmp_path, [("rev-a.csv", _table(f"cooling capacity,{raw},kW,t1\nCOP,6,-,t1\n"))])
+    intake.extract(one, tmp_path)
+    assert intake.map_equipment(one, "cooling.chw_plant").entry is None
+    good = _new(tmp_path, [("rev-b.csv", _table("cooling capacity,850,kW,t1\nCOP,6,-,t1\n"))])
+    intake.extract(good, tmp_path)
+    assert intake.map_equipment(good, "cooling.chw_plant").entry is not None
+
+
 @pytest.mark.parametrize("unit", ["ton", "°", "furlongs", ""])
 def test_an_ambiguous_or_unknown_unit_is_never_guessed(unit: str) -> None:
     with pytest.raises(intake.IntakeError):
@@ -234,6 +259,10 @@ def test_every_module_the_categories_name_exists() -> None:
     [
         ("Example Maker is our partner, not a reseller.", "FAIL"),
         ("We are proud partners of Example Maker.", "FAIL"),
+        # Audit P16: "not only" and the like assert what follows.
+        ("Example Maker is not only our partner.", "FAIL"),
+        ("Example Maker is not just a partner but a friend.", "FAIL"),
+        ("Example Maker is not merely our partner.", "FAIL"),
         ("Example Maker endorsed the model.", "FAIL"),
         ("No maker is named a partner here.", "PASS"),
         ("**Is this a partnership?** No. It is voluntary.", "PASS"),

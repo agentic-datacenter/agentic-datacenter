@@ -59,6 +59,9 @@ FIELDS = {
     "attached": "How will you connect it?",
     "project_url": "Project URL",
 }
+#: A version a registration may give: a whole commit SHA, or an image digest, as the
+#: form asks and tools/enroll.py takes. A branch such as ``main`` moves (audit P12).
+VERSION = re.compile(r"[0-9a-f]{40}|sha256:[0-9a-f]{64}")
 _QUERY = """
 query($owner: String!, $name: String!, $label: String!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -211,6 +214,14 @@ def registrations(
             entry["problem"] = "; ".join(problems)
         elif text is not None:
             entry.update(fields(text))
+            given = str(entry.get("version", "")).strip().strip("`")
+            if not VERSION.fullmatch(given):
+                # Listed, with the problem and without a version, as nothing is guessed.
+                entry.pop("version", None)
+                entry["problem"] = ("the version is not a 40-character commit SHA or "
+                                    f"sha256:<digest>: {given[:60]!r}")  # fmt: skip
+            else:
+                entry["version"] = given
             entry["text_sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
             entry["edited_after_deadline"] = not _same(text, str(issue["body"]))
         listed.append(entry)

@@ -29,6 +29,8 @@ dev = [
     "import-linter",
     "types-pyyaml",
     "httpx",
+    # The participants page is rendered in a test, as mkdocs renders it (audit P7).
+    "markdown",
 ]
 test = ["pytest", "pytest-xdist", "hypothesis", "httpx"]
 docs = ["mkdocs"]
