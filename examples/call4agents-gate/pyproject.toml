@@ -1,0 +1,19 @@
+# A gate for Agentic-Datacenter that carries out each step through Call4Agents.
+# Install it beside Agentic-Datacenter with the pinned Call4Agents release (README.md).
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "call4agents-gate"
+version = "0.1.0"
+description = "Agentic-Datacenter gate whose steps are carried out through Call4Agents"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["agentic-datacenter-governance", "call4agents==0.8.0"]
+
+[project.entry-points."agentic_datacenter.gates"]
+call4agents = "call4agents_gate:create"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/call4agents_gate"]
