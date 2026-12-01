@@ -78,17 +78,39 @@ def signer_record(name: str) -> dict[str, JsonValue]:
     }
 
 
+#: The largest integer JavaScript holds exactly; a larger one is refused in signed JSON.
+MAX_SAFE_INTEGER = 2**53 - 1
+
+
+def _lone_surrogate(text: str) -> bool:
+    """Whether *text* holds a surrogate that is not half of a pair, as JSON can write one."""
+    return any(0xD800 <= ord(c) <= 0xDFFF for c in text)
+
+
 def _numbers_as_in_rfc_8785(value: JsonValue) -> JsonValue:
     """Return *value* with each number as RFC 8785 writes it, so every language agrees.
 
     A number with no fraction is written as an integer (``21.0`` as ``21``),
     as JavaScript writes it. One that JavaScript or Python would write with an
     exponent (below 1e-4, or from 1e21) is refused: no step of a contract needs one.
+    So is an integer beyond 2**53 - 1, and a key with a character outside the
+    Basic Multilingual Plane, where JavaScript would read or sort it otherwise.
 
     Raises:
         ValueError: If a number is not finite or would need an exponent.
     """
-    if isinstance(value, bool) or value is None or isinstance(value, str | int):
+    if isinstance(value, str):
+        if _lone_surrogate(value):
+            # Python cannot write it as UTF-8, and JavaScript escapes it: refused by both.
+            raise ValueError("a text in an authorization holds a lone surrogate")
+        return value
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, int):
+        if abs(value) > MAX_SAFE_INTEGER:
+            # JavaScript reads it as another number (2**53 + 1 as 2**53): the two would
+            # not sign the same bytes (audit round 2, R9).
+            raise ValueError(f"{value} is beyond 2**53 - 1; give it another way")
         return value
     if isinstance(value, float):
         if value != value or value in (float("inf"), float("-inf")):
@@ -97,11 +119,23 @@ def _numbers_as_in_rfc_8785(value: JsonValue) -> JsonValue:
         # decimal ("0.00001"), and below 1e-6 both do: refused, so the two always agree.
         if value != 0 and not 1e-4 <= abs(value) < 1e21:
             raise ValueError(f"{value!r} would be written with an exponent; give it another way")
-        return int(value) if value.is_integer() else value
+        if value.is_integer():
+            return _numbers_as_in_rfc_8785(int(value))
+        return value
     if isinstance(value, list | tuple):
         return [_numbers_as_in_rfc_8785(v) for v in value]
     if isinstance(value, Mapping):
-        return {str(k): _numbers_as_in_rfc_8785(v) for k, v in value.items()}
+        out = {}
+        for key, item in value.items():
+            name = str(key)
+            if _lone_surrogate(name):
+                raise ValueError(f"the key {name!r} holds a lone surrogate")
+            if any(ord(c) > 0xFFFF for c in name):
+                # Outside the Basic Multilingual Plane, JavaScript sorts by UTF-16 code
+                # units and Python by code points: the order would differ (R9).
+                raise ValueError(f"the key {name!r} has a character outside the BMP")
+            out[name] = _numbers_as_in_rfc_8785(item)
+        return out
     raise ValueError(f"{type(value).__name__} is not JSON")
 
 

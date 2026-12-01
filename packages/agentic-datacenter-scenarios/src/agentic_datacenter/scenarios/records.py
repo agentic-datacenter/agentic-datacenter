@@ -55,7 +55,11 @@ def es_number(value: float | int) -> str:
     Raises:
         ValueError: If it is not finite.
     """
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        # An integer too large for a double, such as 10**400 (audit R8).
+        raise ValueError("a number in canonical JSON fits a double") from None
     if number != number or number in (float("inf"), float("-inf")):
         raise ValueError("a number in canonical JSON is finite")
     if number == 0:
@@ -140,6 +144,10 @@ def time_utc(time_ms: int) -> str:
 #: writes are then those the control path worked out at approval, kept on the
 #: decision as ``approved_writes``.
 APPROVED = "+approved"
+#: How long a decision reference holds once registered with the command service.
+DECISION_TTL_MS = 30_000
+#: Who undoes a step in the control path: its undo writes name no decision.
+ROLLBACK_ACTOR = "rollback-monitor"
 
 
 def _ref(entry: Mapping[str, Any]) -> tuple[str, int] | None:
@@ -152,11 +160,16 @@ def _ref(entry: Mapping[str, Any]) -> tuple[str, int] | None:
     return (base, int(index)) if index.isdigit() else None
 
 
+def _approved(entry: Mapping[str, Any]) -> bool:
+    """Whether a change-log row was carried out when a person approved its step."""
+    return str(entry.get("decision_ref", "")).rpartition("#")[0].endswith(APPROVED)
+
+
 def _authorized(decision: Mapping[str, Any], entry: Mapping[str, Any] | None = None) -> Any:
     """The writes a decision authorized: at approval when the row (or decision) says so."""
     approved = "approved_writes" in decision
     if entry is not None:
-        approved = str(entry.get("decision_ref", "")).rpartition("#")[0].endswith(APPROVED)
+        approved = _approved(entry)
     return decision.get("approved_writes" if approved else "writes")
 
 
@@ -240,30 +253,42 @@ def _pairs(writes: Any) -> list[tuple[str, Any]] | None:
     return [(str(w[0]), w[1]) for w in writes]
 
 
+def _count(value: Any) -> int | None:
+    """A count as a whole number that is not negative; None when it is not one."""
+    ok = isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return value if ok else None
+
+
 def _stated(directory: Path, manifest: Any) -> dict[str, Any]:
     """How many steps, receipts and change-log rows the bundle says it holds.
 
     The manifest's ``records.counts`` when it gives them; else the number of decided
     proposals in ``metrics.json``, which is also the number of receipts. A count the
-    bundle does not state is None.
+    bundle does not state is None. ``by_people`` is how many writes people made at a
+    workstation and the command service accepted (``operator_writes`` less
+    ``operator_writes_refused`` in ``metrics.json``): the only accepted writes, apart
+    from the control path's undo, that name no decision; 0 when not stated.
     """
-    stated: dict[str, Any] = {"steps": None, "receipts": None, "log_rows": None, "from": None}
+    stated: dict[str, Any] = {"steps": None, "receipts": None, "log_rows": None, "from": None,
+                              "by_people": 0}  # fmt: skip
+    try:
+        metrics = json.loads((directory / "metrics.json").read_text("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        metrics = None
+    counted = metrics.get("metrics") if isinstance(metrics, dict) else None
+    counted = counted if isinstance(counted, dict) else {}
+    made, refused = (_count(counted.get(k)) for k in ("operator_writes", "operator_writes_refused"))
+    if made is not None and refused is not None and refused <= made:
+        stated["by_people"] = made - refused
     block = manifest.get("records") if isinstance(manifest, dict) else None
     counts = block.get("counts") if isinstance(block, dict) else None
     if isinstance(counts, dict):
         for key in ("steps", "receipts", "log_rows"):
-            value = counts.get(key)
-            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-                stated[key] = value
+            stated[key] = _count(counts.get(key))
         stated["from"] = "manifest.json records.counts"
         return stated
-    try:
-        metrics = json.loads((directory / "metrics.json").read_text("utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
-        return stated
-    counted = metrics.get("metrics") if isinstance(metrics, dict) else None
-    proposals = counted.get("proposals") if isinstance(counted, dict) else None
-    if isinstance(proposals, int) and not isinstance(proposals, bool) and proposals >= 0:
+    proposals = _count(counted.get("proposals"))
+    if proposals is not None:
         stated["steps"] = stated["receipts"] = proposals
         stated["from"] = "metrics.json proposals"
     return stated
@@ -292,7 +317,7 @@ def check_records(directory: Path) -> dict[str, Any]:
                            "coverage": {"decision_rows": 0, "steps": 0, "receipts": 0,
                                         "log_rows": 0, "writer_rows": 0},
                            "expected": {"steps": None, "receipts": None, "log_rows": None,
-                                        "from": None},
+                                        "from": None, "by_people": 0},
                            "checked": "the decision records, the change log and the outcome "
                                       "receipts agree on each step, each is given once, and "
                                       "there are as many as the bundle states",
@@ -319,12 +344,21 @@ def check_records(directory: Path) -> dict[str, Any]:
         out["problems"].append("a record file cannot be read as lines of JSON objects")
         return out
     if receipts is None:
-        # A bundle made before ADR 0061 has no records block in its manifest. One that
-        # says its records carry bindings and has no receipts has had them taken away.
+        # A bundle made before ADR 0061 has no records block in its manifest and no
+        # bindings on its records. One that says, either way, that its records carry
+        # bindings and has no receipts has had them taken away (audit R3).
         if isinstance(manifest, dict) and "records" in manifest:
             out["status"] = "INCONSISTENT"
             out["problems"].append(
                 f"the manifest says the records carry bindings; no {OUTCOMES_FILE}"
+            )
+            return out
+        marks = ("action_binding", "write_index", "requested")
+        bound = [r for r in (*decisions, *log) if any(k in r for k in marks)]
+        if bound:
+            out["status"] = "INCONSISTENT"
+            out["problems"].append(
+                f"{len(bound)} records carry bindings; no {OUTCOMES_FILE} to check them against"
             )
             return out
         out["problems"].append(f"no {OUTCOMES_FILE}: a bundle made before ADR 0061")
@@ -333,13 +367,13 @@ def check_records(directory: Path) -> dict[str, Any]:
     coverage["decision_rows"] = len(decisions)
     coverage["receipts"] = len(receipts)
     coverage["log_rows"] = len(log)
+    expected = _stated(directory, manifest)
     try:
-        problems, steps, writer_rows = _problems(decisions, log, receipts)
-    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        problems, steps, writer_rows = _problems(decisions, log, receipts, expected["by_people"])
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError) as exc:
         problems, steps, writer_rows = [f"a record cannot be read: {type(exc).__name__}"], 0, 0
     coverage["steps"], coverage["writer_rows"] = steps, writer_rows
     out["steps"] = steps
-    expected = _stated(directory, manifest)
     out["expected"] = expected
     short = []
     for key, have in (("steps", steps), ("receipts", len(receipts)), ("log_rows", len(log))):
@@ -383,11 +417,14 @@ def _receipt_writes(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     ]  # fmt: skip
 
 
-def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], int, int]:
+def _problems(decisions: Rows, log: Rows, receipts: Rows,
+              by_people: int = 0) -> tuple[list[str], int, int]:  # fmt: skip
     """What differs between the records, the number of steps, and the rows bound to one."""
     problems: list[str] = []
-    by_ref = {}
+    by_ref: dict[str, dict[str, Any]] = {}
     decided = [row for row in decisions if row.get("verdict") is not None]
+    # One decision is one step: a second step under its ref would be carried out on
+    # the first one's receipt (audit R2).
     problems += _once([str(r["decision_ref"]) for r in decided if r.get("decision_ref")],
                       "decision")  # fmt: skip
     for row in decided:
@@ -399,48 +436,92 @@ def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], in
         if row.get("action_binding") != record_binding(row):
             problems.append(f"{row.get('proposal_id')}: its action_binding is not its own step")
         if row.get("decision_ref"):
-            by_ref[str(row["decision_ref"])] = row
+            by_ref.setdefault(str(row["decision_ref"]), row)
     problems += _once([str(e.get("seq")) for e in log], "change log")
     rows_of: dict[str, list[dict[str, Any]]] = {}
-    carried: list[str] = []
+    carried: dict[tuple[str, int], int] = {}
+    asked: dict[tuple[str, bool, int], int] = {}  # (decision, approved, write) -> when asked
+    timed_out: dict[str, list[int]] = {}
+    undone: list[dict[str, Any]] = []
+    unbound = 0
     for entry in log:
+        where = f"change log {entry.get('seq')}"
         found = _ref(entry)
         if not found:
+            if not entry.get("accepted"):
+                continue
+            if entry.get("actor") == ROLLBACK_ACTOR:
+                undone.append(entry)
+                continue
+            # Apart from the control path's undo, only people at a workstation write
+            # under no decision, and the bundle states how many such writes there were.
+            # Any other, whatever role it names, was carried out on nobody's word.
+            unbound += 1
+            if unbound > by_people:
+                problems.append(f"{where}: a write carried out under no decision")
             continue
-        decision = by_ref.get(found[0])
-        where = f"change log {entry.get('seq')}"
+        ref, index = found
+        approved = _approved(entry)
+        decision = by_ref.get(ref)
         if decision is None:
-            problems.append(f"{where}: no decision {found[0]}")
+            problems.append(f"{where}: no decision {ref}")
             continue
-        rows_of.setdefault(found[0], []).append(entry)
-        if entry.get("accepted"):
-            carried.append(str(entry.get("decision_ref")))
+        rows_of.setdefault(ref, []).append(entry)
         if entry.get("action_binding") != decision["action_binding"]:
             problems.append(f"{where}: another step than {decision['proposal_id']}")
+        if entry.get("write_index") != index:
+            problems.append(f"{where}: its write_index is not its reference's")
         authorized = _pairs(_authorized(decision, entry)) or []
-        index = found[1]
         if index >= len(authorized) or entry.get("tag") != authorized[index][0]:
             problems.append(f"{where}: a write {decision['proposal_id']} did not authorize")
         elif entry.get("requested") != authorized[index][1]:
             problems.append(f"{where}: requested another value than was authorized")
         elif entry.get("accepted") and entry.get("new") != authorized[index][1]:
             problems.append(f"{where}: read back another value than was authorized")
-    problems += _once(carried, "write")
+        when = entry.get("time_ms")
+        if not isinstance(when, int) or isinstance(when, bool):
+            problems.append(f"{where}: no time")
+            continue
+        sent = asked.setdefault((ref, approved, index), when)  # its first entry: when asked
+        if entry.get("code") == "TIMEOUT":
+            timed_out.setdefault(ref, []).append(index)
+        if not entry.get("accepted"):
+            continue
+        # A decision is used once: each of its writes is carried out once, whether
+        # directly or when its approval came in (audit R4).
+        carried[(ref, index)] = carried.get((ref, index), 0) + 1
+        if carried[(ref, index)] > 1:
+            problems.append(f"{where}: write {index} of {decision['proposal_id']} carried "
+                            "out again")  # fmt: skip
+        if decision.get("verdict") not in ("ALLOW", "VERIFY") or decision.get("outcome") in (
+            None,
+            "NOT_EXECUTED",
+        ):
+            problems.append(f"{where}: carried out under a decision that let nothing be "
+                            "carried out")  # fmt: skip
+        if not _held(decision, approved, sent):
+            problems.append(f"{where}: carried out outside the time its decision held")
     for ref, decision in by_ref.items():
-        problems += _writer_rows(decision, rows_of.get(ref, []))
+        done = {i for (r, i) in carried if r == ref}
+        problems += _writer_rows(decision, rows_of.get(ref, []), done, timed_out.get(ref, []))
+    problems += _undone(by_ref, rows_of, carried, timed_out, undone)
     problems += _once([str(r.get("decision_ref")) for r in receipts], "outcome receipt")
-    seen = set()
+    seen: set[str] = set()
     for receipt in receipts:
         ref = str(receipt.get("decision_ref"))
         decision = by_ref.get(ref)
         if decision is None:
             problems.append(f"outcome receipt {ref}: no decision")
             continue
+        if ref in seen:
+            continue  # given twice: found above
         seen.add(ref)
         if receipt.get("action_binding") != decision["action_binding"]:
             problems.append(f"outcome receipt {ref}: another step than its decision")
         if receipt.get("outcome") != decision.get("outcome"):
             problems.append(f"outcome receipt {ref}: another outcome than its decision says")
+        # Each write the receipt reports is the change log's entry of it, field by field,
+        # and every entry of the decision is reported (audit R1).
         if receipt.get("writes") != _receipt_writes(rows_of.get(ref, [])):
             problems.append(f"outcome receipt {ref}: its writes are not the change log's")
     for ref, decision in by_ref.items():
@@ -449,24 +530,87 @@ def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], in
     return problems, len(decided), sum(len(rows) for rows in rows_of.values())
 
 
-def _writer_rows(decision: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> list[str]:
+def _held(decision: Mapping[str, Any], approved: bool, sent: int) -> bool:
+    """Whether a write asked at *sent* was asked while its decision held (ADR 0058).
+
+    An allowed step from its decision until it expires; a decision that does not say
+    when it expires holds at its own instant only, never without end. A step that
+    waited for approval within ``DECISION_TTL_MS`` of the check made when its last
+    approval came in. A write confirmed late is judged by when it was asked.
+    """
+    if approved:
+        trace = decision.get("trace")
+        checked = trace.get("checked_at_ms") if isinstance(trace, Mapping) else None
+        return (
+            decision.get("verdict") == "VERIFY"
+            and _count(checked) is not None
+            and checked <= sent <= checked + DECISION_TTL_MS
+        )
+    since = _count(decision.get("time_ms"))
+    until = _count(decision.get("expires_at_ms"))
+    if since is None:
+        return False
+    return decision.get("verdict") == "ALLOW" and since <= sent <= (
+        until if until is not None else since
+    )
+
+
+def _writer_rows(decision: Mapping[str, Any], rows: Sequence[Mapping[str, Any]],
+                 done: set[int], lost: Sequence[int]) -> list[str]:  # fmt: skip
     """What is missing from the change log for one decision, by its outcome.
 
-    APPLIED: an accepted row for each write it authorized, except for a step whose
-    outcome was first unknown and then read from the plant, which needs one row: the
-    writes after the unanswered one were never sent. ROLLED_BACK: at least one row.
-    NOT_EXECUTED: no accepted row. Other outcomes may or may not have rows.
+    APPLIED: an accepted row for each write it authorized (at approval, for a step
+    that waited for one), except for a step whose outcome was first unknown and then
+    read from the plant, with one write unanswered: that write and those after it
+    need no accepted row, for the later ones were never sent. ROLLED_BACK: at least
+    one row. NOT_EXECUTED: no accepted row. Other outcomes may or may not have rows.
     """
     name, outcome = decision.get("proposal_id"), decision.get("outcome")
     authorized = _pairs(_authorized(decision)) or []
-    accepted = {found[1] for r in rows if r.get("accepted") and (found := _ref(r))}
-    if outcome == "APPLIED" and authorized and not decision.get("was_unknown"):
-        lost = [i for i in range(len(authorized)) if i not in accepted]
-        return (
-            [f"{name}: APPLIED, and no accepted change-log row of write {lost[0]}"] if lost else []
-        )
+    if outcome == "APPLIED" and authorized:
+        wanted = set(range(len(authorized)))
+        if decision.get("was_unknown") and len(lost) == 1:
+            # Unanswered, and later found in place by a read of the plant.
+            wanted = {i for i in wanted if i < lost[0]}
+        missing = sorted(wanted - done)
+        if missing:
+            # An executed write taken out of the log (audit R1).
+            return [f"{name}: APPLIED, and no accepted change-log row of write {missing[0]}"]
     if outcome in ("APPLIED", "ROLLED_BACK") and authorized and not rows:
         return [f"{name}: {outcome}, and no change-log row of it"]
-    if outcome == "NOT_EXECUTED" and accepted:
+    if outcome == "ROLLED_BACK" and not (done or lost):
+        return [f"{name}: rolled back, and the change log has nothing of it carried out"]
+    if outcome == "NOT_EXECUTED" and done:
         return [f"{name}: NOT_EXECUTED, and the change log has a write of it accepted"]
     return []
+
+
+def _undone(by_ref: Mapping[str, Mapping[str, Any]], rows_of: Mapping[str, Rows],
+            carried: Mapping[tuple[str, int], int], timed_out: Mapping[str, list[int]],
+            undone: Rows) -> list[str]:  # fmt: skip
+    """A step rolled back, or rejected after part of it was carried out, without its undo.
+
+    Its undo is an accepted row of the control path's rollback, on a point the step
+    wrote, no earlier than the step's first row. Each such row undoes one step only:
+    the steps that started last choose first, each the earliest row it can use.
+    """
+    problems = []
+    waiting = []
+    for ref, decision in by_ref.items():
+        outcome = decision.get("outcome")
+        done = any(r == ref for (r, _) in carried)
+        mine = rows_of.get(ref, [])
+        if mine and ((outcome == "ROLLED_BACK" and (done or timed_out.get(ref)))
+                     or (outcome == "REJECTED" and done)):  # fmt: skip
+            first = min(int(e["time_ms"]) for e in mine)
+            waiting.append((first, decision, {str(e.get("tag")) for e in mine}))
+    free = sorted(undone, key=lambda u: (int(u.get("time_ms", -1)), int(u.get("seq", -1))))
+    for first, decision, tags in sorted(waiting, key=lambda w: -w[0]):
+        fits = [u for u in free if str(u.get("tag")) in tags and int(u.get("time_ms", -1)) >= first]
+        use = fits[0] if fits else None
+        if use is None:
+            problems.append(f"{decision['proposal_id']}: {str(decision['outcome']).lower()}, "
+                            "and the change log has no undo of it")  # fmt: skip
+        else:
+            free.remove(use)
+    return problems

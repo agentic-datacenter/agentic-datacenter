@@ -211,7 +211,12 @@ def sync(repo: Path = REPO, dry_run: bool = False) -> list[str]:
             continue
         if not found:
             continue
-        pull, problems = take(path, entry, found[0], repo, dry_run)
+        try:
+            pull, problems = take(path, entry, found[0], repo, dry_run)
+        except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
+            # One result that cannot be read is refused by itself; the others are still
+            # read (audit round 2, R7).
+            pull, problems = None, [f"its result cannot be read: {type(exc).__name__}: {exc}"]
         if problems:
             done.append(f"{entry['id']}: run {found[0]['run']['id']} not taken: {problems}")
             if not dry_run:

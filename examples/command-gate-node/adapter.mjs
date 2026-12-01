@@ -36,7 +36,7 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
-import { fromRequest as mandateFromStatements } from "./mandates.mjs";
+import { canonicalSigned, fromRequest as mandateFromStatements } from "./mandates.mjs";
 
 const SCHEMA = "agentic_datacenter.gate.http/1";
 const APPROVERS = { one_operator: 1, two_person: 2 };
@@ -107,7 +107,12 @@ const ACTION_WHY = ["not_signed", "no_standing", "other_action", "not_yet", "exp
 function actionWhyNot(auth, signers, step, nowMs, used) {
   const body = {};
   for (const name of ACTION_SIGNED) body[name] = auth[name] === undefined ? null : auth[name];
-  const bytes = Buffer.from(canonical(body), "utf8");
+  let bytes;
+  try {
+    bytes = Buffer.from(canonicalSigned(body), "utf8");
+  } catch {
+    return "not_signed"; // what Python would write otherwise is never verified
+  }
   const signature = auth.signature || {};
   if (auth.schema !== ACTION_SCHEMA || signature.alg !== "Ed25519") return "not_signed";
   if (auth.id !== `sha256:${createHash("sha256").update(bytes).digest("hex")}`) return "not_signed";
@@ -136,12 +141,19 @@ function actionNotSigned(request) {
   if (!given) return "";
   const told = request.premises.premises.find((p) => p.expr.startsWith("action_authorized("));
   if (told) return told.holds === true ? "" : "told";
+  const portable = (v) => {
+    try {
+      return canonicalSigned(v);
+    } catch {
+      return null;
+    }
+  };
   const step = { principal: given.principal, contract_id: request.proposal.contract_id,
-    arguments: canonical(request.proposal.arguments) };
+    arguments: portable(request.proposal.arguments) };
   let nearest = -1;
   for (const auth of given.authorizations) {
     const same = auth.principal === step.principal && auth.contract_id === step.contract_id
-      && canonical(auth.arguments) === step.arguments;
+      && step.arguments !== null && portable(auth.arguments) === step.arguments;
     if (!same) continue;
     const why = actionWhyNot(auth, given.signers, step, request.premises.time_ms, given.used);
     if (!why) return "";
