@@ -159,10 +159,19 @@ def _report(path: str, must: tuple[str, ...], must_not: tuple[str, ...] = (),
 NEGATION = re.compile(r"\b(no|not|none|never|nothing|without|cannot|isn't|is not)\b", re.I)
 
 
+#: "not only", "not just": the word after it is asserted, not denied (audit P16).
+NOT_DENIED = re.compile(r"\s+(only|just|merely|simply|solely)\b", re.I)
+
+
 def _denied(sentence: str, start: int) -> bool:
-    """Whether a word at *start* is denied in its own clause ("no maker is a partner")."""
+    """Whether a word at *start* is denied in its own clause ("no maker is a partner").
+
+    A negation followed by "only", "just", "merely", "simply" or "solely" does not
+    deny: "not only our partner" says it is one.
+    """
     clause = re.split(r"[,;:\u2014\u2013(]|\bbut\b", sentence[:start])[-1]
-    return bool(NEGATION.search(" ".join(clause.split()[-6:])))
+    window = " ".join(clause.split()[-6:])
+    return any(not NOT_DENIED.match(window, m.end()) for m in NEGATION.finditer(window))
 
 
 #: The id of the fixtures' requirements files, without their version.

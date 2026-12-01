@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
@@ -42,6 +43,40 @@ def _token() -> str:
     return os.environ.get("ADC_SEALS_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
 
 
+class _KeepTheToken(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to https, and never take the token to another host (audit P15).
+
+    An artifact's download is sent on to a storage host that needs no token; the
+    token is for the host it was given to.
+    """
+
+    def redirect_request(self, req: urllib.request.Request, fp: Any, code: int, msg: str,
+                         headers: Any, newurl: str) -> urllib.request.Request | None:  # fmt: skip
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise urllib.error.URLError(f"a redirect to {newurl!r}, which is not https")
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if (
+            new is not None
+            and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc
+        ):
+            new.remove_header("Authorization")
+            new.unredirected_hdrs.pop("Authorization", None)
+        return new
+
+
+_OPENER = urllib.request.build_opener(_KeepTheToken)
+
+
+def fetch(url: str, headers: dict[str, str], method: str = "GET", data: bytes | None = None,
+          limit: int = MAX_BYTES) -> bytes:  # fmt: skip
+    """Fetch *url* over https only, with a token kept to its own host (audit P15)."""
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise urllib.error.URLError(f"{url!r} is not https: no token is sent over it")
+    call = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with _OPENER.open(call, timeout=60) as response:
+        return bytes(response.read(limit + 1))
+
+
 def request(method: str, url: str, body: Any = None) -> bytes:
     """One call to the GitHub API; *url* may be a path such as ``/repos/...``."""
     if url.startswith("/"):
@@ -52,9 +87,7 @@ def request(method: str, url: str, body: Any = None) -> bytes:
     data = None if body is None else json.dumps(body).encode()
     if data is not None:
         headers["Content-Type"] = "application/json"
-    call = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(call, timeout=60) as response:  # noqa: S310 - https only
-        return bytes(response.read(MAX_BYTES + 1))
+    return fetch(url, headers, method, data)
 
 
 def get(url: str) -> Any:
