@@ -91,6 +91,7 @@ from typing import Any
 
 from agentic_datacenter.core.state import JsonValue
 from agentic_datacenter.governance import attest
+from agentic_datacenter.governance.bounded import OutputTooLong, run_bounded
 from agentic_datacenter.governance.envelope_ref import DECISION_TTL_MS, decision_ref
 from agentic_datacenter.governance.gate import (
     OUTCOMES,
@@ -589,21 +590,24 @@ class CommandGate(HttpGate):
     def _post(self, path: str, body: Mapping[str, JsonValue]) -> Any:
         message = json.dumps({"endpoint": path, "request": body}, sort_keys=True)
         try:
-            done = subprocess.run(  # noqa: S603 - the command the user configured
-                self.command, input=message, capture_output=True, text=True,
-                timeout=self.timeout_s, check=False,
+            # Read in bounds: a command that writes without end is stopped at the cap,
+            # not read whole (audit: an endless writer reached 3.6 GB).
+            done = run_bounded(
+                self.command, message.encode(), self.timeout_s,
+                max_stdout=MAX_ANSWER_BYTES, max_stderr=MAX_ANSWER_BYTES,
             )  # fmt: skip
         except subprocess.TimeoutExpired as error:
             raise TimeoutError(f"no answer within {self.timeout_s:g} s") from error
+        except OutputTooLong as error:
+            raise ValueError(
+                f"the command's {error.stream} is longer than {error.cap} bytes"
+            ) from error
         except FileNotFoundError as error:
             raise OSError(f"the command {self.command[0]!r} was not found") from error
-        said = [line.strip() for line in done.stderr.splitlines() if line.strip()]
-        if (
-            done.returncode == 2
-            and not done.stdout.strip()
-            and said
-            and said[0].startswith(DENY_MARK)
-        ):
+        stdout = done.stdout.decode("utf-8", errors="replace")
+        stderr = done.stderr.decode("utf-8", errors="replace")
+        said = [line.strip() for line in stderr.splitlines() if line.strip()]
+        if done.returncode == 2 and not stdout.strip() and said and said[0].startswith(DENY_MARK):
             reason = said[0][len(DENY_MARK) :].strip() or "the command refused"
             return {"schema": SCHEMA, "verdict": "DENY", "reasons": [reason]}
         if done.returncode != 0:
@@ -613,9 +617,9 @@ class CommandGate(HttpGate):
         if path != "/evaluate":
             return None
         try:
-            return json.loads(done.stdout)
+            return json.loads(stdout)
         except ValueError as error:
-            start = done.stdout.strip()[:120] or "nothing"
+            start = stdout.strip()[:120] or "nothing"
             raise OSError(f"the command's answer is not JSON; it wrote {start!r}") from error
 
 

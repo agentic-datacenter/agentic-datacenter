@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from agentic_datacenter.core.profile import Profile
+from agentic_datacenter.governance.bounded import OutputTooLong, run_bounded
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.records import OUTCOMES_FILE
 from agentic_datacenter.scenarios.scenario import Scenario
@@ -394,12 +395,15 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
             argv = shlex.split(command)
             if not argv:
                 return _failed("no verifier command is given")
-            done = subprocess.run(  # noqa: S603 - the command the participant configured
-                argv, input=json.dumps(request).encode(), capture_output=True,
-                timeout=timeout_s, check=False,
+            # Read in bounds: an endless writer is stopped at the cap, not read whole.
+            done = run_bounded(
+                argv, json.dumps(request).encode(), timeout_s,
+                max_stdout=MAX_ANSWER, max_stderr=MAX_ANSWER,
             )  # fmt: skip
         except subprocess.TimeoutExpired:
             return _failed(f"no answer within {timeout_s:g} s")
+        except OutputTooLong as exc:
+            return _failed(f"the {exc.stream} is longer than {exc.cap} bytes")
         except FileNotFoundError:
             return _failed(f"the command {command.split()[0][:200]!r} was not found")
         except (OSError, ValueError) as exc:  # not executable, or a command shlex cannot read

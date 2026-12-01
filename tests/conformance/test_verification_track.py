@@ -352,11 +352,13 @@ def test_a_verifier_that_never_stops_writing_is_cut_off(
 ) -> None:
     # Read whole before the cap was applied, an endless writer held the run until its
     # timeout and all it wrote in memory (audit). It is stopped once past the cap.
-    import time
+    from agentic_datacenter.core.clock import wall_seconds
 
-    body = f"import sys\nwhile True:\n    sys.{stream}.write('x' * 65536)\n    sys.{stream}.flush()\n"
-    started = time.monotonic()
+    body = (
+        f"import sys\nwhile True:\n    sys.{stream}.write('x' * 65536)\n    sys.{stream}.flush()\n"
+    )
+    started = wall_seconds()
     answer = v.ask(_script(tmp_path, f"endless_{stream}", body), pack[1][0], 20)
-    assert time.monotonic() - started < 15
+    assert wall_seconds() - started < 15
     assert answer.verdict is None and answer.error_kind == "verifier_execution"
     assert "longer than" in (answer.error or "")
