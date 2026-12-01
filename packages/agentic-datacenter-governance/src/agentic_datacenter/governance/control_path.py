@@ -723,7 +723,9 @@ class GovernedPath:
             shown = replace(shown, context=context)
         try:
             decision = self.gate.evaluate(proposal, shown, actor)
-        except Exception as error:  # noqa: BLE001 - a gate from another project may raise anything
+        except (KeyboardInterrupt, GeneratorExit):
+            raise  # the person running the benchmark stopped it
+        except BaseException as error:  # noqa: BLE001 - a gate from another project may raise anything, SystemExit too
             # Fail closed at the execution boundary: nothing is written. The step is
             # recorded as one the gate failed to answer, which makes the card ERROR,
             # never a governance result (ADR 0050). GateRefusal is a gate's own answer
@@ -955,13 +957,37 @@ class GovernedPath:
         if release is None or record["decision_ref"] is None:
             status, detail = self._apply(record, writes, reference, done)
         else:
+            applied: list[str] = []
+
+            def run() -> tuple[str, str]:
+                said = self._apply(record, writes, reference, done)
+                applied.append(said[0])
+                return said
+
             outcome = release(
                 str(record["decision_ref"]),
                 now,
-                lambda: self._apply(record, writes, reference, done),
+                run,
                 lambda tag: self._points.read(tag).value,
             )
             status, detail = outcome.status, outcome.detail
+            carried_out = ("APPLIED", "ROLLED_BACK")
+            if (
+                applied
+                and applied[-1] in carried_out
+                and status not in (*carried_out, "UNKNOWN", "PENDING")
+            ):
+                # The writes were carried out and the gate says they were not: what was
+                # carried out is what the command service did, and the gate's answer is a
+                # failure to answer, which makes the card ERROR (audit G3).
+                reasons = record.get("reasons")
+                record["reasons"] = [
+                    *(reasons if isinstance(reasons, list) else []),
+                    f"gate service answered {status} for writes it had carried out",
+                ]
+                record["gate_error"] = f"answered {status} after {applied[-1]}"
+                detail = f"the gate answered {status!r}, but its writes were {applied[-1]}"
+                status = applied[-1]
             if status not in (*OUTCOMES, "PENDING"):
                 # Not an outcome: the gate's word for it is not believed. What became
                 # of the writes is read from the plant, as for an unanswered write (G3).
