@@ -61,6 +61,13 @@ def _zip(extra: dict[str, bytes] | None = None, drop: str = "") -> bytes:
     return data.getvalue()
 
 
+def _run(run_id: int, number: int, created: str = "2026-12-01T02:17:00Z",
+         event: str = "schedule", branch: str = "main") -> dict[str, Any]:  # fmt: skip
+    return {"id": run_id, "run_number": number, "head_sha": SHA, "created_at": created,
+            "event": event, "head_branch": branch, "status": "completed",
+            "conclusion": "success"}  # fmt: skip
+
+
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
@@ -68,19 +75,18 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     entry = tmp_path / "docs/bench/participants/acme.yaml"
     entry.write_text(ENTRY.format(sha=SHA))
     seen: dict[str, Any] = {"root": tmp_path, "entry": entry, "zip": _zip(), "proposed": [],
-                            "told": [], "attested": True}  # fmt: skip
+                            "told": [], "attested": True,
+                            "runs": [_run(RUN, 7)]}  # fmt: skip
 
     def get(url: str) -> Any:
         if url.endswith("/comments?per_page=100"):
             return []
         if "/workflows/" in url:
-            return {
-                "workflow_runs": [
-                    {"id": RUN, "head_sha": SHA, "created_at": "2026-12-01T02:17:00Z"}
-                ]
-            }
-        if url.endswith(f"/runs/{RUN}/artifacts"):
-            name = f"agentic-datacenter-stable-result-{RUN}"
+            page = int(url.split("page=")[1].split("&")[0]) if "page=" in url else 1
+            return {"workflow_runs": seen["runs"] if page == 1 else []}
+        if url.endswith("/artifacts"):
+            run = int(url.rsplit("/", 2)[1])
+            name = f"agentic-datacenter-stable-result-{run}"
             one = {"name": name, "size_in_bytes": 1000, "archive_download_url": "https://z"}
             return {"artifacts": [one]}
         raise AssertionError(url)
@@ -133,6 +139,7 @@ def test_a_result_that_checks_out_is_proposed_with_its_files_and_entry(world: di
         "run": f"https://github.com/acme/gate/actions/runs/{RUN}",
         "made": "2026-12-01",
         "version": SHA,
+        "counted": {"month": "2026-12", "run_number": 7, "result_runs_in_month": 1},
     }
     assert fetch.candidates(yaml.safe_load(text)) == [], "a result listed is not read again"
 
@@ -169,3 +176,54 @@ def test_a_result_that_does_not_check_out_is_not_proposed_and_its_issue_is_told(
         "results: []", ""
     )
     assert not (world["root"] / f"results/acme/run-{RUN}").exists()
+
+
+# --- Audit: no picking the best run ---------------------------------------------------
+
+
+def test_the_first_result_run_of_the_month_counts_and_a_later_one_never_replaces_it(
+    world: dict,
+) -> None:
+    """A system could start its result run again until the figures pleased it."""
+    later = RUN + 1
+    world["runs"] = [_run(later, 8, "2026-12-03T09:00:00Z", "workflow_dispatch"), _run(RUN, 7)]
+    assert fetch.sync(world["root"]) == [f"acme: run {RUN} proposed: https://github.com/x/pull/9"]
+    result = yaml.safe_load(world["entry"].read_text())["results"][0]
+    assert result["counted"] == {"month": "2026-12", "run_number": 7, "result_runs_in_month": 2}
+    assert fetch.candidates(yaml.safe_load(world["entry"].read_text())) == [], (
+        "the month's run is listed: the later run is never read"
+    )
+
+
+def test_a_run_of_another_branch_or_event_does_not_count(world: dict) -> None:
+    world["runs"] = [_run(RUN + 5, 9, "2026-12-02T09:00:00Z", "push", "try"), _run(RUN, 7)]
+    assert fetch.sync(world["root"])[0].endswith("proposed: https://github.com/x/pull/9")
+
+
+def test_a_deleted_run_before_the_one_that_counts_refuses_the_month(world: dict) -> None:
+    world["runs"] = [_run(RUN, 7), _run(RUN - 9, 5, "2026-11-20T02:00:00Z")]
+    lines = fetch.sync(world["root"])
+    assert "not taken" in lines[0] and world["proposed"] == []
+    assert "run 6" in world["told"][0] and "missing" in world["told"][0]
+
+
+def test_two_attested_results_of_one_month_are_refused() -> None:
+    import importlib.util as util
+
+    spec = util.spec_from_file_location("check_results", REPO / "tools/check_results.py")
+    assert spec and spec.loader
+    check = util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+    one = {"kind": "attested", "agentic_datacenter": "benchmark-v1.9",
+           "run": "https://github.com/acme/gate/actions/runs/1",
+           "counted": {"month": "2027-01", "run_number": 3, "result_runs_in_month": 2}}  # fmt: skip
+    counted = {"month": "2027-01", "run_number": 4, "result_runs_in_month": 2}
+    other = one | {"run": "https://github.com/acme/gate/actions/runs/2", "counted": counted}
+    assert check.counted_problems([one]) == [[]]
+    assert all(found for found in check.counted_problems([one, other]))
+    uncounted = {k: v for k, v in one.items() if k != "counted"}
+    assert check.counted_problems([uncounted])[0], "a participant's result says which run counted"
+    here = uncounted | {
+        "run": "https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/1"
+    }
+    assert check.counted_problems([here]) == [[]], "this project's own runs are not monthly"
