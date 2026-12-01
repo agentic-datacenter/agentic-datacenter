@@ -270,12 +270,36 @@ def not_theirs(entry: Mapping[str, Any], author: str) -> list[str]:
     ]
 
 
-def write(entry: Mapping[str, Any], path: Path) -> None:
-    """Write an entry made from a registration."""
+def render(entry: Mapping[str, Any]) -> str:
+    """The text of an entry made from a registration."""
     head = (f"# Made from the registration {entry['enrolled']['issue']} by tools/enroll.py.\n"
             "# It is the system's own to change from here, by pull request.\n")  # fmt: skip
-    text = yaml.safe_dump(dict(entry), sort_keys=False, allow_unicode=True)
-    path.write_text(head + text, encoding="utf-8")
+    return head + yaml.safe_dump(dict(entry), sort_keys=False, allow_unicode=True)
+
+
+def write(entry: Mapping[str, Any], path: Path) -> None:
+    """Write an entry made from a registration."""
+    path.write_text(render(entry), encoding="utf-8")
+
+
+def _proposed_already(entry_id: str, text: str) -> bool:
+    """Whether the entry's pull request is open with this very text: nothing to push again."""
+    import base64  # noqa: PLC0415
+    import urllib.error  # noqa: PLC0415
+
+    branch = f"enroll/{entry_id}"
+    owner = github_api.REPOSITORY.split("/")[0]
+    try:
+        if not github_api.get(
+            f"/repos/{github_api.REPOSITORY}/pulls?state=open&head={owner}:{branch}"
+        ):
+            return False
+        found = github_api.get(f"/repos/{github_api.REPOSITORY}/contents/docs/bench/participants/"
+                               f"{entry_id}.yaml?ref={branch}")  # fmt: skip
+        held = base64.b64decode(str((found or {}).get("content", ""))).decode("utf-8")
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError):
+        return False
+    return held == text
 
 
 def _page(repo: Path) -> None:
@@ -408,6 +432,10 @@ def sync(
             continue
         if proposed >= MAX_PROPOSALS:
             say(f"{MAX_PROPOSALS} entries proposed in this run; the rest wait for the next")
+            continue
+        if _proposed_already(str(made["id"]), render(made)):
+            # Its pull request is open as it is: an edit of the issue starts nothing (audit).
+            say(f"the entry {made['id']} is proposed already, as it is")
             continue
         proposed += 1
         write(made, repo / "docs/bench/participants" / f"{made['id']}.yaml")
