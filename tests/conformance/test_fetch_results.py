@@ -83,7 +83,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         if url.endswith("/comments?per_page=100"):
             return []
         if "/workflows/" in url:
-            page = int(url.split("page=")[1].split("&")[0]) if "page=" in url else 1
+            page = int(url.split("&page=")[1].split("&")[0]) if "&page=" in url else 1
             return {"workflow_runs": seen["runs"] if page == 1 else []}
         if url.endswith("/artifacts"):
             run = int(url.rsplit("/", 2)[1])

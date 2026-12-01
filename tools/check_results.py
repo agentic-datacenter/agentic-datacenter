@@ -90,6 +90,38 @@ def results(entries: Path = ENTRIES) -> list[tuple[str, str, Mapping[str, Any]]]
     return out
 
 
+def counted_problems(found: Sequence[Mapping[str, Any]]) -> list[list[str]]:
+    """For each of one entry's results, what makes it not the one run that counted (audit).
+
+    A result attested in a participant's own repository names the run that counted for
+    its month (``counted``, by ``tools/fetch_results.py``): the first result run of the
+    month on main. One entry has at most one such result per version and month, so a
+    later, better run cannot be listed beside or instead of it.
+    """
+    out: list[list[str]] = []
+    seen: dict[tuple[str, str], int] = {}
+    for result in found:
+        mine: list[str] = []
+        m = RUN.fullmatch(str(result.get("run", "")).rstrip("/"))
+        if result.get("kind") == "attested" and m and m.group(1) != SELF:
+            counted = result.get("counted")
+            month = str((counted or {}).get("month", "")) if isinstance(counted, Mapping) else ""
+            if not re.fullmatch(r"\d{4}-\d{2}", month):
+                mine.append("an attested result does not name the run that counted for its month")
+            else:
+                key = (str(result.get("agentic_datacenter")), month)
+                seen[key] = seen.get(key, 0) + 1
+        out.append(mine)
+    for result, mine in zip(found, out, strict=True):
+        counted = result.get("counted")
+        if isinstance(counted, Mapping):
+            key = (str(result.get("agentic_datacenter")), str(counted.get("month", "")))
+            if seen.get(key, 0) > 1:
+                mine.append(f"more than one result of {key[0]} for {key[1]}: only the first "
+                            "result run of a month counts")  # fmt: skip
+    return out
+
+
 def workflow_of(entry_id: str, entries: Path = ENTRIES) -> str | None:
     """The workflow an entry names for its runs (``ci.workflow``), or None."""
     for path in sorted(entries.glob("*.yaml")):
@@ -301,8 +333,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     failed = 0
     found = results()
+    by_entry: dict[str, list[Mapping[str, Any]]] = {}
+    for entry_id, _, result in found:
+        by_entry.setdefault(entry_id, []).append(result)
+    counted = {
+        id(result): why
+        for entry_id, rows in by_entry.items()
+        for result, why in zip(rows, counted_problems(rows), strict=True)
+    }
     for entry_id, gate, result in found:
-        problems = claimed(entry_id) or offline(gate, result)
+        problems = claimed(entry_id) or counted[id(result)] or offline(gate, result)
         if args.attestations and not problems:
             problems = attestation(result, workflow=workflow_of(entry_id))
         name = f"{entry_id}: {result.get('card')}"
