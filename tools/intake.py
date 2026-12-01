@@ -352,7 +352,13 @@ def _path(base: Path, cid: str) -> Path:
 
 
 def _private_dir(path: Path) -> None:
-    """Make *path*, readable by its owner only, whatever the umask (audit 2)."""
+    """Make *path*, readable by its owner only, whatever the umask (audit 2).
+
+    Only a folder made here is narrowed: one that was there already (a home folder
+    named as the staging base, say) is left as its owner set it.
+    """
+    if path.is_dir():
+        return
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     path.chmod(0o700)
 
@@ -730,12 +736,12 @@ GRID_REQUIREMENTS = {
     "continuous low": "continuous.low_pu", "continuous high": "continuous.high_pu",
     "ride-through point": "ride_through.curve_ms_pu",
 }  # fmt: skip
-#: The unit, once normalized, a value of each requirement must be in (audit 2, I6):
-#: "recovery within 60 kW" is not a time, and is never read as 60 s.
 #: The kinds of document an authority publishes its requirements in (audit 2, I3).
 AUTHORITY_KINDS = ("pdf", "xlsx", "ole")
 #: A share or a per-unit value may be given as a plain ratio or a percentage of nominal.
 _FRACTION = ("share", "pu", "-")
+#: The unit, once normalized, a value of each requirement must be in (audit 2, I6):
+#: "recovery within 60 kW" is not a time, and is never read as 60 s.
 GRID_UNIT: dict[str, tuple[str, ...]] = {
     "recovery.within_s": ("s",), "recovery.min_share": _FRACTION,
     "recovery.max_share": _FRACTION, "recovery.voltage_back_pu": _FRACTION,
@@ -869,9 +875,13 @@ def map_grid(c: Contribution, version: int = 1, supersedes: str = "") -> GridMap
     # The authority's own document as received (a PDF, say), not a table read from it.
     # Without that document the file names no digest rather than an empty one.
     # Only a document an authority publishes counts (a PDF or a workbook), never the
-    # text of the email it came with, an image or a link (audit 2, I3). With two such
-    # documents, which one is the authority's is for a person to say.
-    own = sorted({d.sha256 for d in c.documents if d.kind in AUTHORITY_KINDS})
+    # text of the email it came with, an image or a link (audit 2, I3). A workbook whose
+    # tables were read is the source only when no other such document came with it: a
+    # PDF and the workbook made from it are one requirement, not two. With two such
+    # documents still, which one is the authority's is for a person to say.
+    candidates = [d for d in c.documents if d.kind in AUTHORITY_KINDS]
+    unread = [d for d in candidates if not d.parsed]
+    own = sorted({d.sha256 for d in (unread or candidates)})
     if len(own) > 1:
         return GridMapped(None, missing, unsupported,
                           [*waiting, "two documents could be the authority's: which one is "

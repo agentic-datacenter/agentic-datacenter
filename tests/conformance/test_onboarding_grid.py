@@ -463,3 +463,28 @@ def test_a_ci_record_is_stale_when_any_input_of_the_gate_changed(
     problem = readiness._problem("ci", {"date": "2026-12-01", "commit": head,
                                         "conclusion": "success"}, None)  # fmt: skip
     assert "changed after" in problem
+
+
+def test_a_pdf_and_the_workbook_read_from_it_are_one_source(tmp_path: Path) -> None:
+    import dataclasses
+    import hashlib
+
+    table = (HEAD + ROWS).encode()
+    pdf = b"%PDF-1.4\n% synthetic\n%%EOF\n"
+    c = _grid(tmp_path, documents=[("r.pdf", pdf), ("r.csv", table)])
+    # The table read as a workbook would be: an authority's kind of document, parsed.
+    c.documents = [dataclasses.replace(d, kind="xlsx") if d.parsed else d for d in c.documents]
+    mapped = intake.map_grid(c)
+    assert mapped.profile is not None, mapped.waiting
+    assert mapped.profile["source"]["digest"] == "sha256:" + hashlib.sha256(pdf).hexdigest()
+
+
+def test_a_staging_folder_that_was_there_is_left_as_its_owner_set_it(tmp_path: Path) -> None:
+    import stat
+
+    base = tmp_path / "home"
+    base.mkdir(mode=0o755)
+    base.chmod(0o755)
+    c = _grid(base)
+    assert stat.S_IMODE(base.stat().st_mode) == 0o755
+    assert stat.S_IMODE((base / c.id).stat().st_mode) == 0o700
