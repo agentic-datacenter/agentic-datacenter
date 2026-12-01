@@ -419,6 +419,8 @@ def test_the_site_draws_each_report_from_its_card(tmp_path: Path) -> None:
 def test_the_guide_says_what_each_change_touches() -> None:
     guide = (REPO / "docs/guides/verify-evidence.md").read_text()
     table = guide.split("### What each change touches", 1)[1].split("###", 1)[0]
+    rows = {line.split("`", 2)[1] for line in table.splitlines() if line.startswith("| `")}
+    assert rows == set(v.CHANGES), "one row per change, and no other"
     for kind, (verdict, _) in v.CHANGES.items():
         assert f"| `{kind}` |" in table and table.split(f"| `{kind}` |", 1)[1].split("\n", 1)[
             0
@@ -440,3 +442,4 @@ def test_a_finding_about_the_gate_is_consistent_as_made(pack: tuple) -> None:
         )
     ]
     assert len(over) == 2, over
+    assert all(".null_gate." in c.source for c in cases if c.id in over), "both under null_gate"
