@@ -540,10 +540,10 @@ def _held(decision: Mapping[str, Any], approved: bool, sent: int) -> bool:
     """
     if approved:
         trace = decision.get("trace")
-        checked = trace.get("checked_at_ms") if isinstance(trace, Mapping) else None
+        checked = _count(trace.get("checked_at_ms")) if isinstance(trace, Mapping) else None
         return (
             decision.get("verdict") == "VERIFY"
-            and _count(checked) is not None
+            and checked is not None
             and checked <= sent <= checked + DECISION_TTL_MS
         )
     since = _count(decision.get("time_ms"))
