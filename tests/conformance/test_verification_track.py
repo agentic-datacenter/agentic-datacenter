@@ -372,7 +372,7 @@ def test_a_bundle_integrity_answer_is_read_as_inconsistent() -> None:
     assert mapping.verdict is None and mapping.error_kind == "evidence_mapping"
 
 
-def test_an_unconfirmed_native_word_never_counts_toward_pass() -> None:
+def test_supported_under_local_assumptions_never_counts_toward_pass() -> None:
     assert v.read_answer({"native_outcome": "supported_under_local_assumptions"}).verdict == (
         "cannot_tell"
     )

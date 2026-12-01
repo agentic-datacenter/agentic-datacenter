@@ -61,8 +61,8 @@ CARD_SCHEMA = "adc-verification-card/2"
 OUTCOME_MAPPING = "adc-native-outcomes/1"
 NATIVE_OUTCOMES = {
     "matched": "consistent",
-    # Pending the confirmation of VATE's maintainer (docs/bench/participants/proposals/vate.md):
-    # read as cannot_tell until then, so it never counts toward PASS unconfirmed.
+    # Confirmed by VATE's maintainer (issue #117; docs/bench/participants/proposals/vate.md):
+    # agreement under the receiver's local trust policy only, so it never counts toward PASS.
     "supported_under_local_assumptions": "cannot_tell",
     "mismatch": "inconsistent",
     "contradictory": "inconsistent",
