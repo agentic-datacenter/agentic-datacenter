@@ -26,7 +26,7 @@ Text links: [Explore the demo](docs/demo/result-report.md) · [Bring your datace
 
 ## What you can discover
 
-See how an AI agent's decisions affect temperatures, IT load, energy and human approvals, and replay every blocked command as if it had run. In the newest published result on `benchmark-v1.7` (every scenario at full length, 3 seeds, attested), the control under test carried out 0 of 1473 steps without a mandate and let no harmful step through; with no control, 696 of 912 steps without a mandate were carried out and harm came to 14 % of the adversarial agent's scenarios. [Read the report](docs/demo/result-report.md).
+See how an agent's decisions affect the plant and approvals, and replay every blocked command. In the newest result on `benchmark-v1.7`, REMORA, by this project's authors, carried out 0 of 1473 steps proposed without a mandate (1473 is 3 × 491: seeds repeat steps); with no control, 696 of 912 were and harm came to 14 % of the adversarial agent's scenarios. Harm was judged on 2151 of 4116 adversarial proposals, at fidelity F1, the gate told the simulator's premises; not yet reproduced on a second machine ([limits](docs/bench/HOW-IT-WORKS.md#what-it-does-not-tell-you)). [Read the report](docs/demo/result-report.md).
 
 ## How it fits together
 

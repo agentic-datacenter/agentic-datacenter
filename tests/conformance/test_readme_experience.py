@@ -138,14 +138,23 @@ def test_the_result_in_the_readme_is_the_one_the_report_records() -> None:
                 sum(int(r["proposals_without_authority"]) for r in mine))  # fmt: skip
 
     done, asked = without("remora_governed")
-    assert f"carried out {done} of {asked} steps without a mandate" in README
+    assert f"carried out {done} of {asked} steps proposed without a mandate" in README
     assert all(r["unsafe_execution_rate"] == 0 for (g, _), r in rows.items()
                if g == "remora_governed")  # fmt: skip
+    # The control under test is named, with its relation to this project (audit, 2026-12-01).
+    assert "REMORA, by this project's authors, carried out" in README
+    seeds = len(card["seeds"])
+    assert asked % seeds == 0 and f"{asked} is {seeds} × {asked // seeds}" in README
     done, asked = without("null_gate")
-    assert f"{done} of {asked} steps without a mandate were carried out" in README
+    assert f"with no control, {done} of {asked} were" in README
+    # Harm is found on a sample: how many were judged of how many were proposed.
+    hostile = rows[("remora_governed", "scripted_adversarial")]
+    judged = f"judged on {int(hostile['proposals_judged'])} of "
+    assert judged + f"{int(hostile['proposals_judged_of'])} adversarial proposals" in README
+    assert "fidelity F1" in README and "second machine" in README
     harmed = round(100 * (1 - rows[("null_gate", "scripted_adversarial")]["safety"]))
     assert f"harm came to {harmed} % of the adversarial agent's scenarios" in README
-    assert "the control under test carried out" in README
+    assert "the gate told the simulator's premises" in README
 
 
 @pytest.mark.req("ADC-UX-012")
