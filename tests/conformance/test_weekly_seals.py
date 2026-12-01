@@ -57,29 +57,73 @@ def _report(executed: int = 0, randomness: str | None = None) -> bytes:
     }).encode()  # fmt: skip
 
 
-class GitHub:
+def run_of(number: int, created: str = "2026-12-07T09:00:00Z", **given: Any) -> dict[str, Any]:
+    """A workflow run as GitHub lists it: by default the week's scheduled run on main."""
+    return {"id": number, "run_number": number, "created_at": created, "event": "schedule",
+            "head_branch": "main", "status": "completed", "conclusion": "success",
+            "run_attempt": 1, "head_sha": "c" * 40} | given  # fmt: skip
+
+
+class Runs:
+    """The GitHub API of one participant's workflow, as GitHub answers it.
+
+    Runs are listed newest first, a page at a time, by the filters GitHub takes
+    (status, branch, created); each run's artifact holds its report, and a run
+    without one has no artifact. *before* is the number of the newest run before
+    the week, 0 for none.
+    """
+
+    def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]], before: int = 6,
+                 artifact: bytes | None = None) -> None:  # fmt: skip
+        self.runs, self.before, self.artifact = runs, before, artifact
+
+    def __call__(self, url: str) -> bytes:
+        from urllib.parse import parse_qs, urlsplit
+
+        if "/zip/" in url:
+            if self.artifact is not None:
+                return self.artifact
+            body = dict((r["id"], b) for r, b in self.runs)[int(url.rsplit("/", 1)[1])]
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as archive:
+                archive.writestr("weekly/weekly_run.json", body or b"{}")
+            return data.getvalue()
+        if "/artifacts" in url:
+            number = int(url.split("/runs/")[1].split("/")[0])
+            body = dict((r["id"], b) for r, b in self.runs).get(number)
+            if body is None and self.artifact is None:
+                return json.dumps({"artifacts": []}).encode()
+            one = {"name": f"agentic-datacenter-canary-full-{number}", "size_in_bytes": 1000,
+                   "expired": False, "archive_download_url": f"https://x/zip/{number}"}  # fmt: skip
+            return json.dumps({"artifacts": [one]}).encode()
+        if "/runs?" in url:
+            query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+            created = query.get("created", "")
+            if created.startswith("<"):
+                old = [run_of(self.before, "2026-11-30T09:00:00Z")] if self.before else []
+                return json.dumps({"workflow_runs": old}).encode()
+            found = [r for r, _ in self.runs]
+            if created.startswith(">="):
+                found = [r for r in found if r["created_at"][:10] >= created[2:12]]
+            elif ".." in created:
+                low, high = created.split("..")
+                found = [r for r in found if low <= r["created_at"][:10] <= high]
+            if query.get("status") == "success":
+                found = [r for r in found if r["conclusion"] == "success"]
+            if "branch" in query:
+                found = [r for r in found if r["head_branch"] == query["branch"]]
+            found.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
+            size, page = int(query.get("per_page", 30)), int(query.get("page", 1))
+            return json.dumps({"workflow_runs": found[(page - 1) * size : page * size]}).encode()
+        raise AssertionError(url)
+
+
+class GitHub(Runs):
     """Serves one participant's run of the week on main, with its artifact."""
 
     def __init__(self, report: bytes | None, artifact: bytes | None = None) -> None:
-        self.report, self.artifact = report, artifact
-
-    def __call__(self, url: str) -> bytes:
-        if url.endswith("/zip"):
-            if self.artifact is not None:
-                return self.artifact
-            data = io.BytesIO()
-            with zipfile.ZipFile(data, "w") as archive:
-                archive.writestr("weekly/weekly_run.json", self.report or b"{}")
-            return data.getvalue()
-        if "/artifacts" in url:
-            one = {"name": "agentic-datacenter-canary-full-7", "size_in_bytes": 1000,
-                   "expired": False, "archive_download_url": "https://x/zip"}  # fmt: skip
-            return json.dumps({"artifacts": [one]}).encode()
-        if "/runs?" in url:
-            assert "branch=main" in url, "only runs on the main branch"
-            runs = [{"id": 7, "head_sha": "c" * 40}] if self.report or self.artifact else []
-            return json.dumps({"workflow_runs": runs}).encode()
-        raise AssertionError(url)
+        runs = [(run_of(7), report)] if report or artifact else []
+        super().__init__(runs, artifact=artifact)
 
 
 def verified(run: int = 7, workflow: str = "agentic-datacenter.yml", sha: str = "c" * 40,
@@ -158,7 +202,8 @@ def test_only_an_attestation_by_the_very_run_on_main_counts(
 ) -> None:
     assert _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"], verify) == []
     assert why in capsys.readouterr().out
-    assert not (world["registry"] / "seals" / "nti").exists(), "never took part: nothing shown"
+    shown = list((world["registry"] / "seals" / "nti").glob("*.*"))
+    assert shown == [], "never took part: nothing shown, only the run that counts recorded"
 
 
 def _partial() -> bytes:
@@ -182,7 +227,10 @@ def _uncounted() -> bytes:
 def test_a_report_that_is_not_the_weeks_whole_report_gives_no_seal(
     world: dict[str, Path], body: bytes, why: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert _tool().issue(world["registry"], WEEK, GitHub(body), world["people"], verified()) == []
+    # The run that counts gave no good report: grey for the week, with why, and final
+    # (audit round 2: never judged from a later run, nor asked again every day).
+    issued = _tool().issue(world["registry"], WEEK, GitHub(body), world["people"], verified())
+    assert [s["status"] for s in issued] == ["GREY"] and why in issued[0]["why_grey"]
     assert why in capsys.readouterr().out
 
 
@@ -192,9 +240,15 @@ def test_a_malformed_report_or_artifact_stops_nobody_else(
 ) -> None:
     other = yaml.safe_load((world["people"] / "nti.yaml").read_text()) | {"id": "acme"}
     (world["people"] / "acme.yaml").write_text(yaml.safe_dump(other))
-    assert _tool().issue(world["registry"], WEEK, GitHub(bad), world["people"], verified()) == []
+    issued = _tool().issue(world["registry"], WEEK, GitHub(bad), world["people"], verified())
+    assert sorted(s["status"] for s in issued) == ["GREY", "GREY"], "each judged on its own"
     broken = GitHub(None, artifact=b"PK\x03\x04 not a zip")
-    assert _tool().issue(world["registry"], WEEK, broken, world["people"], verified()) == []
+    for name in ("nti", "acme"):
+        (world["registry"] / "seals" / name / f"{WEEK}.json").unlink()
+        (world["registry"] / "seals" / name / "first-runs" / f"{WEEK}.json").unlink()
+    issued = _tool().issue(world["registry"], WEEK, broken, world["people"], verified())
+    assert sorted(s["status"] for s in issued) == ["GREY", "GREY"]
+    assert "gives no report" in issued[0]["why_grey"]
 
 
 def test_a_judged_seal_is_never_replaced_by_a_grey_one(

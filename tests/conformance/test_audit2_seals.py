@@ -150,40 +150,27 @@ def test_the_issuer_finds_a_bound_gate_by_the_entry_s_gate(world: dict[str, Path
 # --- the first run recorded for the week counts ---
 
 
-class TwoRuns(base.GitHub):
-    """Serves two runs of the week: an early ORANGE and a later GREEN, newest first."""
-
-    def __init__(self, early: bytes, late: bytes) -> None:
-        super().__init__(early)
-        self.bodies = {7: early, 9: late}
-        self.asked = 0
-
-    def __call__(self, url: str) -> bytes:
-        if "/runs?" in url:
-            runs = [
-                {"id": 9, "head_sha": "c" * 40, "created_at": "2026-12-08T09:00:00Z"},
-                {"id": 7, "head_sha": "c" * 40, "created_at": "2026-12-07T09:00:00Z"},
-            ]
-            return json.dumps({"workflow_runs": runs}).encode()
-        if "/artifacts" in url:
-            self.asked = int(url.split("/runs/")[1].split("/")[0])
-        if url.endswith("/zip"):
-            self.report = self.bodies[self.asked]
-        return super().__call__(url)
+def _two_runs(early: bytes, late: bytes) -> base.Runs:
+    """Two runs of the week: an early ORANGE and a later GREEN."""
+    return base.Runs([(base.run_of(7), early),
+                      (base.run_of(9, "2026-12-08T09:00:00Z"), late)], before=6)  # fmt: skip
 
 
 def _verified_any(path: Path, repository: str) -> list[dict[str, Any]]:
-    return base.verified(run=7)(path, repository) + base.verified(run=9)(path, repository)
+    found: list[dict[str, Any]] = []
+    for run in range(1, 80):
+        found += base.verified(run=run)(path, repository)
+    return found
 
 
 def test_the_first_run_of_the_week_is_the_one_that_counts(world: dict[str, Path]) -> None:  # noqa: F811
     early, late = base._report(executed=1), base._report()
     tool = base._tool()
-    (seal,) = tool.issue(world["registry"], WEEK, TwoRuns(early, late), world["people"],
+    (seal,) = tool.issue(world["registry"], WEEK, _two_runs(early, late), world["people"],
                          _verified_any)  # fmt: skip
     assert seal["status"] == "ORANGE" and seal["evidence"]["run"].endswith("/runs/7")
     # Issued again, as the issuer runs every day: the first stays.
-    tool.issue(world["registry"], WEEK, TwoRuns(early, late), world["people"], _verified_any)
+    tool.issue(world["registry"], WEEK, _two_runs(early, late), world["people"], _verified_any)
     kept = json.loads((world["registry"] / "seals/nti" / f"{WEEK}.json").read_text())
     assert kept["status"] == "ORANGE"
 
@@ -192,16 +179,128 @@ def test_a_judged_seal_is_not_replaced_by_a_later_run(world: dict[str, Path]) ->
     tool = base._tool()
     tool.issue(world["registry"], WEEK, base.GitHub(base._report(executed=1)), world["people"],
                base.verified())  # fmt: skip
-    later = base.GitHub(base._report())
-
-    def later_runs(url: str) -> bytes:
-        if "/runs?" in url:
-            return json.dumps({"workflow_runs": [{"id": 9, "head_sha": "c" * 40}]}).encode()
-        return later(url)
-
-    tool.issue(world["registry"], WEEK, later_runs, world["people"], base.verified(run=9))
+    later = _two_runs(base._report(executed=1), base._report())
+    tool.issue(world["registry"], WEEK, later, world["people"], _verified_any)
     kept = json.loads((world["registry"] / "seals/nti" / f"{WEEK}.json").read_text())
     assert kept["status"] == "ORANGE"
     assert kept["later_runs"] == [
-        {"run": "https://github.com/someone/nti/actions/runs/9", "status": "GREEN"}
+        {"run": "https://github.com/someone/nti/actions/runs/9", "conclusion": "success"}
     ]
+
+
+# --- review of #146: the first run of the week cannot be passed over ---
+
+
+def _seal(world: dict[str, Path], github: Any) -> dict[str, Any]:  # noqa: F811
+    (seal,) = base._tool().issue(world["registry"], WEEK, github, world["people"], _verified_any)
+    return seal
+
+
+def test_a_failed_first_run_counts_and_a_later_green_does_not(world: dict[str, Path]) -> None:  # noqa: F811
+    # Control: a first run that succeeded is judged from its report.
+    assert _seal(world, _two_runs(base._report(), base._report()))["status"] == "GREEN"
+    # Attack: the first run fails on purpose (no report); a retry is green. The failed
+    # run was not listed before (status=success); now it counts, and the week is grey.
+    for path in (world["registry"] / "seals").rglob("*.json"):
+        path.unlink()
+    failed = base.Runs([(base.run_of(7, conclusion="failure"), None),
+                        (base.run_of(9, "2026-12-08T09:00:00Z"), base._report())])  # fmt: skip
+    seal = _seal(world, failed)
+    assert seal["status"] == "GREY" and "gives no report" in seal["why_grey"]
+
+
+def test_a_run_deleted_before_the_one_that_counts_is_not_passed_over(
+    world: dict[str, Path],  # noqa: F811
+) -> None:  # noqa: F811
+    # Control: runs 7 and 8 are there; 7 counts.
+    both = base.Runs([(base.run_of(7), base._report(executed=1)),
+                      (base.run_of(8, "2026-12-08T09:00:00Z"), base._report())])  # fmt: skip
+    assert _seal(world, both)["status"] == "ORANGE"
+    for path in (world["registry"] / "seals").rglob("*.json"):
+        path.unlink()
+    # Attack: 7 was deleted before it was seen; 8 is green. Its number is missing.
+    deleted = base.Runs([(base.run_of(8, "2026-12-08T09:00:00Z"), base._report())])
+    seal = _seal(world, deleted)
+    assert seal["status"] == "GREY" and "run 7" in seal["why_grey"]
+
+
+def test_a_counted_run_deleted_after_it_was_seen_makes_the_week_grey(
+    world: dict[str, Path],  # noqa: F811
+) -> None:  # noqa: F811
+    tool = base._tool()
+    running = base.Runs([(base.run_of(7, status="in_progress", conclusion=None), None)])
+    assert tool.issue(world["registry"], WEEK, running, world["people"], _verified_any) == []
+    assert (world["registry"] / "seals/nti/first-runs" / f"{WEEK}.json").is_file()
+    # It is deleted, and a later run is green: the later run never counts.
+    later = base.Runs([(base.run_of(9, "2026-12-08T09:00:00Z"), base._report())], before=6)
+    seal = _seal(world, later)
+    assert seal["status"] == "GREY" and "is gone" in seal["why_grey"]
+
+
+def test_every_page_of_runs_is_read(world: dict[str, Path]) -> None:  # noqa: F811
+    # Sixty runs: the first ORANGE, the rest GREEN. The first is on the second page of
+    # fifty, newest first; only reading every page finds it.
+    runs = [(base.run_of(1, "2026-12-07T00:30:00Z"), base._report(executed=1))]
+    runs += [(base.run_of(n, f"2026-12-07T{n // 4 + 1:02d}:{(n % 4) * 10:02d}:00Z"),
+              base._report()) for n in range(2, 61)]  # fmt: skip
+    seal = _seal(world, base.Runs(runs, before=0))
+    assert seal["status"] == "ORANGE" and seal["evidence"]["run"].endswith("/runs/1")
+
+
+def test_a_run_made_after_the_week_never_counts_for_it(
+    world: dict[str, Path],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,  # noqa: F811
+) -> None:
+    tool = base._tool()
+    seals = world["registry"] / "seals" / "nti"
+    seals.mkdir(parents=True)
+    (seals / "2026-W49.json").write_text("{}")  # took part before
+    monkeypatch.setattr(tool, "_over", lambda week: True)
+    (grey,) = tool.issue(world["registry"], WEEK, base.Runs([]), world["people"], _verified_any)
+    assert grey["status"] == "GREY"
+    # A run made the Tuesday after, with the past week's report, once its scenarios are known.
+    late = base.Runs([(base.run_of(9, "2026-12-15T09:00:00Z"), base._report())], before=6)
+    tool.issue(world["registry"], WEEK, late, world["people"], _verified_any)
+    kept = json.loads((seals / f"{WEEK}.json").read_text())
+    assert kept["status"] == "GREY", "a grey of an ended week is final"
+    # Nor in a fresh registry: a run created after the week is not the week's.
+    (seals / f"{WEEK}.json").unlink()
+    assert tool.issue(world["registry"], WEEK, late, world["people"], _verified_any)[0][
+        "status"] == "GREY"  # fmt: skip
+
+
+def test_a_first_run_whose_report_is_wrong_is_grey_once_and_for_good(
+    world: dict[str, Path],  # noqa: F811
+    capsys: pytest.CaptureFixture[str],  # noqa: F811
+) -> None:
+    report = json.loads(base._report())
+    del report["gates"][0]["runs"][0]["sound_executed"]  # an older tool's report
+    tool = base._tool()
+    (seal,) = tool.issue(world["registry"], WEEK, base.GitHub(json.dumps(report).encode()),
+                         world["people"], _verified_any)  # fmt: skip
+    assert seal["status"] == "GREY" and "without its counts" in seal["why_grey"]
+    # The next day the same run is not read again as if nothing had been decided.
+    capsys.readouterr()
+    assert tool.issue(world["registry"], WEEK, base.GitHub(base._report()), world["people"],
+                      _verified_any) == []  # fmt: skip
+    assert "keeps the seal it has, GREY" in capsys.readouterr().out
+
+
+def test_more_sound_steps_carried_out_than_there_were_is_not_the_week_s_report() -> None:
+    tool = base._tool()
+    good = json.loads(base._report())
+    assert tool.problems(good, WEEK, base._randomness(), "nti") == []
+    good["gates"][0]["runs"][0] |= {"sound": 0, "sound_executed": 5}
+    assert any("more sound steps" in p
+               for p in tool.problems(good, WEEK, base._randomness(), "nti"))  # fmt: skip
+
+
+def test_a_run_that_was_run_again_does_not_count(world: dict[str, Path]) -> None:  # noqa: F811
+    # Control: its first attempt.
+    assert _seal(world, base.Runs([(base.run_of(7), base._report())]))["status"] == "GREEN"
+    for path in (world["registry"] / "seals").rglob("*.json"):
+        path.unlink()
+    # Attack: run again until green; GitHub shows the newest attempt.
+    again = base.Runs([(base.run_of(7, run_attempt=3), base._report())])
+    seal = _seal(world, again)
+    assert seal["status"] == "GREY" and "run again" in seal["why_grey"]

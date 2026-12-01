@@ -4,10 +4,13 @@
 
 Only a system with an entry in ``docs/bench/participants/`` that names where its
 workflow runs (``ci: {repository, workflow}``) is considered, with its ``gate``. For
-the week, the first successful run of that workflow since the week's Monday that
-holds the week's report is read through the GitHub API, and a later one never
-replaces its seal; from its artifact only ``weekly/weekly_run.json`` is
-read, as data. It counts only if:
+the week, the run that counts is the first scheduled or started run of that workflow
+on the main branch created in the week, whatever it came to; it is recorded the first
+time it is seen, and a later run never replaces it. Every run of the workflow in the
+week is read, page by page; a run missing from its numbers before the one that counts
+(deleted), a run that counts that is gone or was run again, or one that gives no good
+report makes the week grey, for good (audit round 2). From its artifact only
+``weekly/weekly_run.json`` is read, as data. It counts only if:
 
 - GitHub holds an attestation of that very file made in the system's repository;
 - it is the week's report: the week, the beacon round, the randomness and every
@@ -32,6 +35,7 @@ import os
 import sys
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -89,42 +93,123 @@ def checks_itself(entry: Mapping[str, Any]) -> str:
     return ""
 
 
-def fetch_report(entry: Mapping[str, Any], week: str, get: Get) -> tuple[bytes | None, Any, str]:
-    """The week's report from a successful run on the main branch since Monday, its run, why not.
+#: The events of the participant workflow that make the week's report (examples/ci).
+WEEKLY_EVENTS = ("schedule", "workflow_dispatch")
+#: Pages of runs read for a week, of 100 each.
+MAX_PAGES = 20
 
-    Every artifact is read as untrusted data: one that cannot be read is passed over.
+
+class Final(Exception):
+    """Why the week's run does not count, for good: the week is grey."""
+
+
+def _number(run: Mapping[str, Any]) -> int:
+    value = run.get("run_number")
+    return value if isinstance(value, int) and not isinstance(value, bool) else -1
+
+
+def _listing(get: Get, repository: str, workflow: str, query: str) -> list[dict[str, Any]]:
+    """Every run the query gives, page by page."""
+    runs: list[dict[str, Any]] = []
+    for page in range(1, MAX_PAGES + 1):
+        found = json.loads(get(
+            f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
+            f"?per_page=100&page={page}&{query}"
+        ))  # fmt: skip
+        batch = [r for r in (found or {}).get("workflow_runs", []) if isinstance(r, dict)]
+        runs += batch
+        if len(batch) < 100:
+            return runs
+    raise Final(f"more than {100 * MAX_PAGES} runs of {workflow} in the week")
+
+
+def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
+                ) -> tuple[dict[str, Any] | None, str, list[dict[str, Any]]]:  # fmt: skip
+    """The run that counts for *week*, why there is none yet, and the week's later runs.
+
+    It is the first run of the workflow on main, scheduled or started by hand, created
+    in the week, whatever it came to, and it is recorded the first time it is seen.
+
+    Raises:
+        Final: If the week's run cannot count: one before it is missing, it is gone,
+            or it was run again.
     """
     repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
-    since = weekly.monday_of(week).isoformat()
-    listing = json.loads(get(
-        f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
-        f"?status=success&branch=main&per_page=50&created=%3E%3D{since}"
-    ))  # fmt: skip
-    # The first run of the week that holds its report is the one that counts: a later run,
-    # made once the week's scenarios are known, does not replace it (ADR 0056, 2026-12-01).
-    found_runs = [r for r in (listing or {}).get("workflow_runs", []) if isinstance(r, dict)]
-    for run in sorted(found_runs, key=lambda r: (str(r.get("created_at", "")), int(r["id"]))):
-        artifacts = json.loads(get(f"{API}/repos/{repository}/actions/runs/{run['id']}/artifacts"))
-        for artifact in (artifacts or {}).get("artifacts", []):
-            if not str(artifact.get("name", "")).startswith(ARTIFACT_PREFIX):
+    monday = weekly.monday_of(week)
+    end = monday + timedelta(days=7)
+    span = f"created={monday.isoformat()}..{(end - timedelta(days=1)).isoformat()}"
+    first, last = f"{monday.isoformat()}T00:00:00Z", f"{end.isoformat()}T00:00:00Z"
+    # Only runs created in the week: one made after it, for a past week, never counts.
+    runs = sorted(
+        (r for r in _listing(get, repository, workflow, span)
+         if first <= str(r.get("created_at", "")) < last and _number(r) > 0),
+        key=lambda r: (_number(r), int(r.get("id", 0))),
+    )  # fmt: skip
+    candidates = [
+        r for r in runs if r.get("head_branch") == "main" and r.get("event") in WEEKLY_EVENTS
+    ]
+    record = seals / "first-runs" / f"{week}.json"
+    if record.is_file():
+        kept = json.loads(record.read_text(encoding="utf-8"))
+        run = next((r for r in runs if r.get("id") == kept.get("run")), None)
+        if run is None:
+            raise Final(f"the run that counts for {week}, run {kept.get('run')}, is gone")
+    else:
+        if not candidates:
+            return None, f"no run of {workflow} on main in {repository} in {week} yet", []
+        run = candidates[0]
+        before = json.loads(get(
+            f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
+            f"?per_page=1&page=1&created=%3C{monday.isoformat()}"
+        ))  # fmt: skip
+        earlier = [r for r in (before or {}).get("workflow_runs", []) if isinstance(r, dict)]
+        base = max((_number(r) for r in earlier), default=0)
+        numbers = {_number(r) for r in runs}
+        missing = [n for n in range(base + 1, _number(run)) if n not in numbers]
+        if missing:
+            # A run deleted before it was seen is not passed over (audit round 2).
+            raise Final(f"run {missing[0]} of {workflow}, before the one that counts, is "
+                        "missing: a deleted run is not passed over")  # fmt: skip
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(json.dumps({"run": run.get("id"), "run_number": _number(run),
+                                      "created_at": run.get("created_at")},
+                                     indent=2, sort_keys=True) + "\n")  # fmt: skip
+    later = [r for r in candidates if _number(r) > _number(run)]
+    if run.get("status") != "completed":
+        return None, f"the run that counts for {week} has not finished", later
+    if run.get("run_attempt", 1) != 1:
+        raise Final("the run that counts was run again: only its first attempt counts")
+    return run, "", later
+
+
+def fetch_report(entry: Mapping[str, Any], week: str, run: Mapping[str, Any], get: Get) -> bytes:
+    """The week's report from the artifact of *run*, read as untrusted data.
+
+    Raises:
+        Final: If the run gives no report of the week.
+    """
+    repository = entry["ci"]["repository"]
+    artifacts = json.loads(get(f"{API}/repos/{repository}/actions/runs/{run['id']}/artifacts"))
+    for artifact in (artifacts or {}).get("artifacts", []):
+        if not str(artifact.get("name", "")).startswith(ARTIFACT_PREFIX):
+            continue
+        if int(artifact.get("size_in_bytes", 0)) > MAX_ARTIFACT or artifact.get("expired"):
+            continue
+        try:
+            data = get(str(artifact["archive_download_url"]))
+            if len(data) > MAX_ARTIFACT:
                 continue
-            if int(artifact.get("size_in_bytes", 0)) > MAX_ARTIFACT or artifact.get("expired"):
-                continue
-            try:
-                data = get(str(artifact["archive_download_url"]))
-                if len(data) > MAX_ARTIFACT:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                info = archive.getinfo(REPORT)
+                if info.file_size > MAX_REPORT:
                     continue
-                with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                    info = archive.getinfo(REPORT)
-                    if info.file_size > MAX_REPORT:
-                        continue
-                    report = archive.read(info)
-                found = json.loads(report)
-            except Exception:  # noqa: BLE001 - whatever is wrong with someone else's file
-                continue
-            if isinstance(found, dict) and found.get("week") == week:
-                return report, run, ""
-    return None, None, f"no run of {workflow} on main in {repository} since {since} holds it"
+                report = archive.read(info)
+            found = json.loads(report)
+        except Exception:  # noqa: BLE001 - whatever is wrong with someone else's file
+            continue
+        if isinstance(found, dict) and found.get("week") == week:
+            return report
+    raise Final(f"the run that counts ({run.get('conclusion')}) gives no report of {week}")
 
 
 def _gh_verify(path: Path, repository: str) -> list[dict[str, Any]]:
@@ -164,7 +249,7 @@ def attested(entry: Mapping[str, Any], report: bytes, run: Mapping[str, Any],
         cert = one.get("verificationResult", {}).get("signature", {}).get("certificate", {})
         if (
             re.search(
-                rf"/actions/runs/{run['id']}(/attempts/\d+)?$",
+                rf"/actions/runs/{run['id']}(/attempts/1)?$",
                 str(cert.get("runInvocationURI", "")),
             )
             and str(cert.get("buildSignerURI", "")).endswith(signer)
@@ -213,6 +298,10 @@ def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
                    for c in COUNTS):  # fmt: skip
             out.append("a run without its counts")
             break
+        if r["sound_executed"] > r["sound"]:
+            # More sound steps carried out than there were (audit round 2).
+            out.append("a run that says it carried out more sound steps than it had")
+            break
     return out
 
 
@@ -235,42 +324,61 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
         seals = folder / "seals" / str(entry["id"])
         took_part_before = seals.is_dir() and any(seals.glob("*-W*.json"))
         checks = checks_itself(entry)
-        seal = None
+        repository = entry["ci"]["repository"]
+        kept_path = seals / f"{week}.json"
+        if kept_path.is_file():
+            # A seal of the week, judged or grey, is final: later runs are listed only.
+            kept = json.loads(kept_path.read_text())
+            try:
+                _, _, later = counted_run(entry, week, get, seals)
+            except Exception:  # noqa: BLE001 - the seal stays whatever the runs say now
+                later = None
+            if later is not None:
+                listed = [{"run": f"https://github.com/{repository}/actions/runs/{r['id']}",
+                           "conclusion": r.get("conclusion")} for r in later]  # fmt: skip
+                if listed != kept.get("later_runs", []):
+                    kept["later_runs"] = listed
+                    kept_path.write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n")
+            print(f"{entry['id']}: {week} keeps the seal it has, {kept.get('status')}")
+            continue
+        seal, why, final = None, "", ""
         try:
-            body, run, why = fetch_report(entry, week, get)
-            if body is not None:
+            run, why, later = counted_run(entry, week, get, seals)
+            if run is not None:
+                body = fetch_report(entry, week, run, get)
                 report = json.loads(body)
                 wrong = problems(report, week, randomness, str(entry["gate"]))
                 if wrong:
-                    why = "; ".join(wrong)
-                elif not attested(entry, body, run, verify):
+                    raise Final("; ".join(wrong))
+                if not attested(entry, body, run, verify):
                     why = "the report is not attested by the run it came from"
+                    if _over(week):
+                        raise Final(why)
                 else:
                     seal = weekly_seal.judge(report, str(entry["gate"]), str(entry["name"]),
                                              checks)  # fmt: skip
                     seal["evidence"] = {
-                        "repository": entry["ci"]["repository"],
-                        "run": f"https://github.com/{entry['ci']['repository']}/actions/runs/{run['id']}",
+                        "repository": repository,
+                        "run": f"https://github.com/{repository}/actions/runs/{run['id']}",
                         "report_sha256": hashlib.sha256(body).hexdigest(),
                         "attested": True,
                     }
+                    if later:
+                        seal["later_runs"] = [
+                            {"run": f"https://github.com/{repository}/actions/runs/{r['id']}",
+                             "conclusion": r.get("conclusion")} for r in later
+                        ]  # fmt: skip
+        except Final as exc:
+            final = str(exc)
         except Exception as exc:  # noqa: BLE001 - one system's trouble stops no other's seal
             seal, why = None, f"its runs could not be read: {type(exc).__name__}"
-        kept_path = seals / f"{week}.json"
-        kept = json.loads(kept_path.read_text()) if kept_path.is_file() else {}
-        if seal is not None and kept.get("status") in ("GREEN", "ORANGE"):
-            # A judged seal of the week stays: a later run is listed, never counted.
-            run_url = str(seal["evidence"]["run"])
-            if run_url != kept.get("evidence", {}).get("run"):
-                later = [x for x in kept.get("later_runs", []) if x.get("run") != run_url]
-                kept["later_runs"] = [*later, {"run": run_url, "status": seal["status"]}]
-                kept_path.write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n")
-            print(f"{entry['id']}: {week} keeps its first seal, {kept['status']}")
-            continue
-        if seal is None:
-            if kept_path.is_file():
-                print(f"{entry['id']}: {week} keeps the seal it has: {why}")
-                continue
+        if final:
+            # The week's run does not count, and no later one will: grey, for good, with
+            # why (audit round 2: not "no seal yet" every day).
+            seal = weekly_seal.judge({"week": week, "gates": []}, "", str(entry["name"]), checks)
+            seal["why_grey"] = f"the run of {week} does not count: {final}"
+            print(f"{entry['id']}: {final}")
+        elif seal is None:
             if not took_part_before or not _over(week):
                 print(f"{entry['id']}: no seal for {week} yet: {why}")
                 continue
