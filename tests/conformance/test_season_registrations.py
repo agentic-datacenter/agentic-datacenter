@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 from datetime import datetime
 from pathlib import Path
@@ -22,11 +23,16 @@ def _tool() -> ModuleType:
     return module
 
 
-def _body(version: str) -> str:
-    # As GitHub writes an issue form's answers.
+def _v(label: str) -> str:
+    """A whole commit SHA for a label, as a registration must give (audit P12)."""
+    return hashlib.sha1(label.encode()).hexdigest()  # noqa: S324
+
+
+def _body(version: str, raw: bool = False) -> str:
+    # As GitHub writes an issue form's answers; each label stands for its own commit.
     return (
         "### 01 · Project / gate name\n\nMy Gate\n\n"
-        f"### 02 · Exact version (must be fixed)\n\n{version}\n\n"
+        f"### 02 · Exact version (must be fixed)\n\n{version if raw else _v(version)}\n\n"
         "### 03 · How will you connect it?\n\nHTTP service (http_gate)\n\n"
         "### Project URL (optional)\n\n_No response_\n"
     )
@@ -43,7 +49,7 @@ def _issue(number: int, opened: str, body: str, edits: list[tuple[str, str]]) ->
 def test_the_form_answers_are_read_from_the_issue_text() -> None:
     answers = _tool().fields(_body("abc123"))
     assert answers == {
-        "gate": "My Gate", "version": "abc123", "attached": "HTTP service (http_gate)",
+        "gate": "My Gate", "version": _v("abc123"), "attached": "HTTP service (http_gate)",
         "project_url": "",
     }  # fmt: skip
 
@@ -55,13 +61,13 @@ def test_an_edit_after_the_deadline_does_not_change_the_registered_version() -> 
         ("2026-12-03T10:00:00Z", _body("new")),
     ])  # fmt: skip
     (entry,) = _tool().registrations([issue], DEADLINE)
-    assert entry["version"] == "second"
+    assert entry["version"] == _v("second")
     assert entry["edited_after_deadline"] is True
 
 
 def test_an_issue_never_edited_is_read_as_it_is() -> None:
     (entry,) = _tool().registrations([_issue(2, "2026-11-20T10:00:00Z", _body("v1"), [])], DEADLINE)
-    assert entry["version"] == "v1" and entry["edited_after_deadline"] is False
+    assert entry["version"] == _v("v1") and entry["edited_after_deadline"] is False
 
 
 def test_an_issue_opened_after_the_deadline_is_left_out() -> None:
@@ -126,7 +132,7 @@ def test_an_issue_closed_and_opened_again_before_the_deadline_was_registered() -
         ("closed", "2026-11-25T10:00:00Z"), ("reopened", "2026-11-26T10:00:00Z"),
     )  # fmt: skip
     (entry,) = _standing([issue])
-    assert entry["open_at_deadline"] is True and entry["version"] == "v1"
+    assert entry["open_at_deadline"] is True and entry["version"] == _v("v1")
 
 
 def test_an_issue_closed_after_the_deadline_was_registered() -> None:
@@ -163,7 +169,7 @@ def test_of_several_edits_the_last_one_before_the_deadline_counts() -> None:
         ("2026-12-02T12:00:01Z", _body("late")),
     ]
     (entry,) = _standing([_issue(15, "2026-11-20T10:00:00Z", _body("late"), edits)])
-    assert entry["version"] == "at the deadline"
+    assert entry["version"] == _v("at the deadline")
     assert entry["edited_after_deadline"] is True
     assert entry["edits_read"] == entry["edits_in_history"] == 12
 
@@ -192,7 +198,7 @@ def test_line_endings_do_not_make_a_history_look_wrong() -> None:
         ("2026-11-20T10:00:00Z", _body("v1")), ("2026-11-25T10:00:00Z", body),
     ])  # fmt: skip
     (entry,) = _standing([issue])
-    assert entry["version"] == "v2"
+    assert entry["version"] == _v("v2")
 
 
 def test_an_entry_removed_from_the_history_is_said_and_not_guessed() -> None:
@@ -221,7 +227,7 @@ def test_an_entry_removed_after_the_one_that_counts_changes_nothing() -> None:
     )
     removed.update(diff=None, deletedAt="2026-12-06T10:00:00Z")
     (entry,) = _standing([issue])
-    assert entry["version"] == "v1"
+    assert entry["version"] == _v("v1")
 
 
 def _many_edits(count: int) -> list[tuple[str, str]]:
@@ -261,7 +267,9 @@ def test_an_issue_with_more_edits_than_one_page_is_read_to_the_end() -> None:
     (read,) = _tool().fetch(lambda after: page, more)
     assert asked == [(21, "p1"), (21, "p2")]
     (entry,) = _standing([read])
-    assert entry["version"] == "v228" and entry["edits_read"] == entry["edits_in_history"] == 230
+    assert (
+        entry["version"] == _v("v228") and entry["edits_read"] == entry["edits_in_history"] == 230
+    )
 
 
 def test_a_history_read_in_part_is_said_when_the_part_does_not_reach_the_deadline() -> None:
@@ -276,3 +284,16 @@ def test_the_query_asks_for_the_events_and_the_whole_history() -> None:
     query = _tool()._QUERY
     for word in ("CLOSED_EVENT", "REOPENED_EVENT", "totalCount", "deletedAt", "hasNextPage"):
         assert word in query, word
+
+
+def test_a_version_that_is_not_pinned_is_listed_with_its_problem_and_without_a_version() -> None:
+    # Audit P12: a branch moves, so it registers nothing; a commit SHA and a digest do.
+    tool = _tool()
+    for given in (_v("v1"), "sha256:" + "c" * 64, f"`{_v('v1')}`"):
+        (entry,) = tool.registrations([_issue(30, "2026-11-20T10:00:00Z", _body(given, raw=True),
+                                              [])], DEADLINE)  # fmt: skip
+        assert entry["version"] == given.strip("`") and "problem" not in entry
+    for given in ("main", "v1.2", "abc123", "HEAD"):
+        (entry,) = tool.registrations([_issue(31, "2026-11-20T10:00:00Z", _body(given, raw=True),
+                                              [])], DEADLINE)  # fmt: skip
+        assert "version" not in entry and "not a 40-character commit SHA" in entry["problem"]
