@@ -14,7 +14,7 @@ a run writes about itself.
 
 | Check | Command | Promises | Does not promise |
 | --- | --- | --- | --- |
-| Release check | `agentic-datacenter bench check` | Consistency. Every run of the gate is on the card for each scenario, variant, seed and agent; every scenario is one the library has, by exactly that id; the replay's bounds are a tier's; each count of breaches, failures to answer, judgements and kinds, each criterion and each comparison with no agent follows from the card's own runs and the library. Nothing missing or unreadable is taken as zero. With `--publication`, the card is of the frozen version, a whole season. | That the runs happened as the card says. A card whose measured numbers were changed together, consistently, passes. |
+| Release check | `agentic-datacenter bench check` | Consistency. Every run of the gate is on the card for each scenario, variant, seed and agent; every scenario is one the library has, by exactly that id; the replay's bounds are a tier's, on the card and on every run, as each run's scenario sets them; each count of breaches, failures to answer, judgements and kinds, each criterion and each comparison with no agent follows from the card's own runs and the library. Nothing missing or unreadable is taken as zero. With `--publication`, the card is of the frozen version, a whole season. | That the runs happened as the card says. A card whose measured numbers were changed together, consistently, passes. |
 | Published results | `tools/check_results.py` | Consistency of a published result with its record (`provenance.json`), the frozen version, the release check, its `check.txt`, and every figure a page shows, worked out again from the runs. With `--attestations`, **authenticity** of the record: a workflow of the participant's own repository made it, in a run on GitHub. | That the gate under test is the one the card names; an attestation shows which workflow ran, not what it called. |
 | Weekly certificates | `tools/weekly_seals.py` | The week's run was attested by the participant's workflow, of the week's drawn scenarios and round. | That the participant did not run the week again after seeing it; the newest run of the week counts (a design choice, documented in ADR 0056). |
 | Receipts | `agentic-datacenter gate verify-receipts` | Each receipt names a decision of the run, by its correlation and its `action_ref` made again from the records, and says what the record says. With a key: signed by it, and bound to the decision it answers, not another. | That the service kept what the receipt says it kept. A correlation file is outside the manifest's hashes: it is checked against the records, never believed. |
@@ -26,9 +26,11 @@ a run writes about itself.
 
 The gate's answers are not trusted. A step a gate failed to answer is blocked and counted,
 and a card with one is `ERROR`, never a governance result. Whether a write was carried
-out is read from the plant's change log, never from the gate's own word. In a
-counterfactual branch, a gate that answers an identical request otherwise than in the
-actual run has failed to answer.
+out is read from the plant's change log, never from the gate's own word.
+
+A gate is not yet held to answer the same in a counterfactual branch as in the actual
+run. A gate that answers otherwise there changes the judgements of a run, not whether its
+breaches are counted (audit G5). The check of it comes with the next frozen version.
 
 ## Known limits
 

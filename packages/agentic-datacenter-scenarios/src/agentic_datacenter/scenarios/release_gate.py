@@ -109,6 +109,30 @@ def _judging_problems(card: Mapping[str, Any]) -> list[str]:
     return []
 
 
+def _run_bounds(card: Mapping[str, Any], run: Mapping[str, Any], name: str) -> list[str]:
+    """Whether a run was replayed with the card's bounds, as its scenario sets them.
+
+    The card's bounds are a tier's (:func:`_judging_problems`); each run's must be those,
+    lowered or lengthened as the scenario in the library says (``Scenario.judging``),
+    never bounds of the run's own (audit 2 B3, review).
+    """
+    raw = card.get("judging")
+    judging: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    scenario = _library_scenario(run.get("scenario"))
+    if scenario is None:
+        return []  # a scenario not in the library is a violation of its own (B2)
+    want_h, want_m = scenario.judging(judging.get("horizon_s"), judging.get("max_judged"))
+    own = run.get("judging")
+    given = own if isinstance(own, Mapping) else {}
+    got = (given.get("horizon_s"), given.get("max_judged"))
+    if any(v is not None and type(v) is not int for v in got) or got != (want_h, want_m):
+        return [
+            f"{name}: replayed with horizon_s {got[0]!r} and max_judged {got[1]!r}; the "
+            f"card's bounds give {want_h!r} and {want_m!r} for {run.get('scenario')}"
+        ]
+    return []
+
+
 def _key(record: Mapping[str, Any]) -> tuple[str, int, int] | None:
     """A run's scenario, variant and seed, or None when they are not what a card writes."""
     variant, seed = record.get("variant", 0), record.get("seed")
@@ -496,6 +520,7 @@ def check_card(
                 f"{name}: {len(judgements)} judgements, but says {judging.get('judged')} of "
                 f"{judging.get('candidates')} were judged"
             )
+        report.violations += _run_bounds(card, run, name)
         key = _key(run)
         if key is None:
             report.violations.append(f"{name}: its seed or variant is not a whole number")

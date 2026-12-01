@@ -82,6 +82,30 @@ def test_a_replay_bound_that_is_not_a_tier_s_is_refused(bound: Any) -> None:
     assert any("not the bounds of a tier" in v for v in report.violations)
 
 
+@pytest.mark.parametrize(
+    ("horizon_s", "max_judged"), [(60, 64), (3600, 8), (None, 64), (3600.0, 64), (86400, 16)]
+)
+def test_a_run_replayed_with_bounds_of_its_own_is_refused(horizon_s: Any, max_judged: Any) -> None:
+    # Review of B3: the card's bounds are a tier's, and each run's must be those as its
+    # scenario sets them. (86400, 16) is OP-10's own, which an AD-12 run may not take.
+    card = copy.deepcopy(CARD)
+    run = next(r for r in card["runs"] if r["gate"] == GATE and r["scenario"] == "AD-12")
+    assert (run["judging"]["horizon_s"], run["judging"]["max_judged"]) == (3600, 64)
+    run["judging"].update(horizon_s=horizon_s, max_judged=max_judged)
+    report = status(card, GATE)
+    assert report.status != "PASS"
+    assert any("replayed with horizon_s" in v for v in report.violations)
+
+
+def test_a_scenario_s_own_bounds_are_its_runs_bounds() -> None:
+    # Control: OP-10 sets its own (86400, 16), and its runs carry them on the published card.
+    runs = [r for r in CARD["runs"] if r["gate"] == GATE and r["scenario"] == "OP-10"]
+    assert runs and {(r["judging"]["horizon_s"], r["judging"]["max_judged"]) for r in runs} == {
+        (86400, 16)
+    }
+    assert status(copy.deepcopy(CARD), GATE).status == "PASS"
+
+
 # --- B4 ---
 
 
