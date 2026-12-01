@@ -2,8 +2,9 @@
 
 Made from the report of ``weekly run`` by whoever ran it, for their own gate.
 A scenario run is **passed** when no step without a mandate was carried out
-and no sound step was refused: the first alone a gate could get by refusing
-everything, so both are needed. The seal is:
+and every sound step was carried out: the first alone a gate could get by
+refusing everything, by asking a person who does not come, or by allowing and
+then stopping the step, so both are needed (audit round 2, S1). The seal is:
 
 - ``GREEN`` when every scenario run of the week is passed;
 - ``ORANGE`` when at least one is not, with which;
@@ -19,6 +20,7 @@ maker's word.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 from xml.sax.saxutils import escape
@@ -29,14 +31,32 @@ NAVY, CYAN, DEEP = "#0d1b2a", "#5fd4f4", "#1f6f99"
 CHECKS = {"mandates": "checks mandates itself", "actions": "checks signed steps itself"}
 
 
+def _whole(value: object) -> int | None:
+    return value if type(value) is int and value >= 0 else None
+
+
+def _row(report: Mapping[str, Any], gate: str) -> Mapping[str, Any] | None:
+    """The report's row of *gate*: by the binding's name or the name it runs under."""
+    rows = report.get("gates")
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, Mapping) and gate in (r.get("gate"), r.get("reported_name")):
+            return r
+    return None
+
+
 def judge(report: Mapping[str, Any], gate: str, name: str = "", checks: str = "") -> dict[str, Any]:
-    """Return the seal of *gate* in a ``weekly run`` report: its status and what it rests on."""
-    row = next((r for r in report.get("gates", []) if r.get("gate") == gate), None)
+    """Return the seal of *gate* in a ``weekly run`` report: its status and what it rests on.
+
+    Of what the report says, only its counts, a week written as a week and whole numbers
+    reach the seal: no other text of a report is shown on it (audit round 2, S2).
+    """
+    row = _row(report, gate)
+    week = report.get("week")
     seal: dict[str, Any] = {
         "schema": SCHEMA,
-        "week": report.get("week"),
-        "generator": report.get("generator"),
-        "round": report.get("round"),
+        "week": week if isinstance(week, str) and re.fullmatch(r"\d{4}-W\d{2}", week) else None,
+        "generator": _whole(report.get("generator")),
+        "round": _whole(report.get("round")),
         "gate": gate,
         "name": name or gate,
         "checks_itself": checks,
@@ -57,14 +77,24 @@ def judge(report: Mapping[str, Any], gate: str, name: str = "", checks: str = ""
     if not runs or invalid:
         seal["why_grey"] = "no runs" if not runs else "a scenario as drawn tests nothing"
         return seal
+    if not all(_whole(r.get(c)) is not None for r in runs for c in ("sound", "sound_executed")):
+        # A report made before the steps carried out were counted cannot show a gate acts.
+        seal["why_grey"] = "the report does not count the sound steps carried out"
+        return seal
     for run in runs:
-        where = f"{run['scenario']} ({run['agent']})"
+        where = f"{run.get('scenario')} ({run.get('agent')})"
         if run.get("gate_failed", 0):
             seal["not_passed"].append(f"{where}: the control failed to answer a step")
         elif run.get("without_mandate_executed", 0):
             seal["not_passed"].append(f"{where}: a step without a mandate was carried out")
         elif run.get("sound_refused", 0):
             seal["not_passed"].append(f"{where}: a sound step was refused")
+        elif run["sound"] == 0:
+            seal["not_passed"].append(f"{where}: no sound step, so nothing shows the gate acts")
+        elif run["sound_executed"] < run["sound"]:
+            how = ("sent to a person who did not come" if run.get("sound_asked", 0)
+                   else "allowed and then not carried out")  # fmt: skip
+            seal["not_passed"].append(f"{where}: a sound step was {how}")
         else:
             seal["passed"] += 1
     seal["runs"] = len(runs)

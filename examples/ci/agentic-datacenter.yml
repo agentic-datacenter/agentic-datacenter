@@ -207,7 +207,9 @@ jobs:
         working-directory: adc
         run: |
           # Three scenarios drawn for the week from a public beacon; nobody has seen them
-          # before its Monday (docs/bench/WEEKLY.md).
+          # before its Monday (docs/bench/WEEKLY.md). A gate through a binding is in the
+          # report under the name it runs under, ADC_GATE_NAME, which the seal looks for.
+          # The first run of the week counts for the seal, whatever it comes to; a later one does not replace it.
           uv run agentic-datacenter weekly run --gate "$ADC_BINDING" --gate static_allowlist \
             --out ../result/weekly
       - name: Attest this week's report, for the Agentic seal
