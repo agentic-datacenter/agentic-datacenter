@@ -29,7 +29,6 @@ import io
 import json
 import os
 import sys
-import urllib.request
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -57,9 +56,11 @@ def _get(url: str) -> bytes:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "agentic-datacenter-seals"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 - fixed https host
-        return bytes(response.read(MAX_ARTIFACT + 1))
+    # https only, and the token never taken to another host on a redirect (audit P15).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import github_api  # noqa: PLC0415
+
+    return github_api.fetch(url, headers, limit=MAX_ARTIFACT)
 
 
 def entries(folder: Path = ENTRIES) -> list[dict[str, Any]]:

@@ -35,6 +35,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -220,10 +221,21 @@ AMBIGUOUS = {"ton": "a ton of refrigeration or a tonne", "t": "a ton of refriger
 def normalize(value: float, unit: str) -> tuple[float, str]:
     """A value in its normal unit.
 
+    A value that is not a finite number is refused, and so is a negative one of
+    any quantity but a temperature (audit P14): ``float()`` reads ``nan``,
+    ``inf`` and ``-850``, and none of them is a rating.
+
     Raises:
-        IntakeError: If the unit is unknown or ambiguous.
+        IntakeError: If the value is not finite, is negative where it cannot be,
+            or the unit is unknown or ambiguous.
     """
+    if not math.isfinite(value):
+        raise IntakeError(f"{value!r} is not a finite number")
     key = unit.strip().lower().replace(" ", "")
+    quantity_of = UNITS.get(key, ("",))[0]
+    temperature = key in ("°f", "degf", "f") or quantity_of == "temperature"
+    if value < 0 and not temperature:
+        raise IntakeError(f"{value!r} is negative: a rating of this unit is not")
     if key in ("°f", "degf", "f"):
         return (value - 32.0) * 5.0 / 9.0, "degC"
     if key in ("eer(btu/wh)", "btu/wh"):
