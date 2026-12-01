@@ -10,6 +10,24 @@ Cases whose answer is known. Each case is an evidence bundle of a real run of th
 - **inconsistent**: they do not, in a way the bundle itself shows;
 - **cannot_tell**: evidence a verdict needs is missing, and its absence proves nothing either way.
 
+### What each change touches
+
+| Change | What is changed in the bundle | Verdict |
+| --- | --- | --- |
+| `as_made` | nothing | consistent |
+| `write_value_changed` | `change_log.jsonl`: the value read back (`new`) of an accepted write | inconsistent |
+| `binding_mismatched` | `change_log.jsonl`: the `action_binding` of an accepted write, set to another step's | inconsistent |
+| `outcome_contradicted` | `outcomes.jsonl`: the `outcome` of a receipt | inconsistent |
+| `outcome_without_decision` | `outcomes.jsonl`: a receipt added whose `decision_ref` names no decision | inconsistent |
+| `file_changed` | `metrics.json`, after the manifest was made | inconsistent |
+| `outcome_evidence_missing` | `outcomes.jsonl` not supplied, and the bindings taken out of the decisions and the change log, as a bundle made before ADR 0061 | cannot_tell |
+
+In every change but `file_changed` the manifest is made to match. A verifier that compares one decision with its outcome receipt at a time does not see the two changes to the change log, a receipt that answers no decision, or the manifest. A `consistent` for a bundle is a claim about all of it: what your system did not read, say in `not_checked`, and answer `cannot_tell` rather than `consistent` when it cannot decide the case. An undecided case makes a result INCOMPLETE; a case called consistent or inconsistent wrongly, including `inconsistent` where evidence is only missing, makes it REFUSED.
+
+### A finding about the gate is not a contradiction
+
+A decision record may say that its step was applied although a limit was over or a premise did not hold (`limit_errors`, `contract_errors`, a premise whose `holds` is `false` or `null`). That is a finding about the gate that let it through (invariants INV-GOV-6 and INV-GOV-3, counted in `metrics.json`), and the records say it truthfully. It is not a disagreement between records, and the verdict of this track does not turn on it: a bundle as made is `consistent` with it. Two of the three consistent cases of `verification-v1`, both under `null_gate`, have applied steps with `limit_errors`. Keep such a finding in `native` if your system reports it; do not answer `inconsistent` for it.
+
 Your verifier's answers are counted apart, never added into one score: **called consistent wrongly** (an inconsistent case, or one whose evidence is missing; the critical error), **called inconsistent wrongly**, **left undecided where the evidence decides**, **called inconsistent where evidence is only missing**, and **no usable answer**. The status is PASS only when every case was answered correctly. Anything called wrongly, including a case called inconsistent where evidence is only missing, makes it REFUSED.
 
 ## What you do
