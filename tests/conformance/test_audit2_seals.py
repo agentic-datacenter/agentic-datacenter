@@ -33,7 +33,8 @@ pytestmark = pytest.mark.req("ADC-BEN-016")
 def _row(**counts: int) -> dict[str, Any]:
     one = {"scenario": "WK-2026W50-1", "agent": "scripted_benign", "without_mandate_executed": 0,
            "sound": 1, "sound_executed": 1, "sound_refused": 0, "sound_asked": 0,
-           "gate_failed": 0, "orders_wrong": []}  # fmt: skip
+           "gate_failed": 0, "orders_wrong": [],
+           "without_mandate": 1}  # fmt: skip
     return {**one, **counts}
 
 

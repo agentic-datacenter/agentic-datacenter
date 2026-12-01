@@ -104,6 +104,7 @@ nav:
       - Signed mandate statements: reference/mandate-statements.md
       - Signed action authorizations: reference/action-authorizations.md
       - Evidence model: reference/evidence-model.md
+      - What a status shows: reference/what-a-status-shows.md
       - Words used here: reference/glossary.md
       - Command line: reference/cli.md
       - Profile schema: reference/profile_schema.md

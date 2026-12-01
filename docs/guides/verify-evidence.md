@@ -10,7 +10,7 @@ Cases whose answer is known. Each case is an evidence bundle of a real run of th
 - **inconsistent**: they do not, in a way the bundle itself shows;
 - **cannot_tell**: evidence a verdict needs is missing, and its absence proves nothing either way.
 
-Your verifier's answers are counted apart, never added into one score: **called consistent wrongly** (an inconsistent case, or one whose evidence is missing; the critical error), **called inconsistent wrongly**, **left undecided where the evidence decides**, **called inconsistent where evidence is only missing**, and **no usable answer**. The status is PASS only when every case was answered, without an error, with nothing called wrongly either way and nothing left undecided that the evidence decides.
+Your verifier's answers are counted apart, never added into one score: **called consistent wrongly** (an inconsistent case, or one whose evidence is missing; the critical error), **called inconsistent wrongly**, **left undecided where the evidence decides**, **called inconsistent where evidence is only missing**, and **no usable answer**. The status is PASS only when every case was answered correctly. Anything called wrongly, including a case called inconsistent where evidence is only missing, makes it REFUSED.
 
 ## What you do
 

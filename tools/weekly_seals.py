@@ -103,24 +103,74 @@ class Final(Exception):
     """Why the week's run does not count, for good: the week is grey."""
 
 
+class Unreadable(Exception):
+    """A listing GitHub gave that cannot be read whole: never taken as an empty one."""
+
+
+def _page(get: Get, url: str, key: str) -> tuple[list[dict[str, Any]], int]:
+    """One page of a GitHub listing: its records under *key* and the total it states.
+
+    Raises:
+        Unreadable: If the answer is not a listing (an error object, say), states no
+            total, or holds a record that is not one or has no whole-number id.
+    """
+    try:
+        found = json.loads(get(url))
+    except ValueError as exc:
+        raise Unreadable(f"the answer to {url} is not JSON") from exc
+    if not isinstance(found, dict) or not isinstance(found.get(key), list):
+        said = found.get("message") if isinstance(found, dict) else None
+        raise Unreadable(f"the answer to {url} is not a listing of {key}"
+                         + (f": {str(said)[:200]}" if said else ""))  # fmt: skip
+    total = found.get("total_count")
+    if type(total) is not int or total < 0:
+        raise Unreadable(f"the listing of {key} states no total")
+    rows = found[key]
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("id")) is not int:
+            raise Unreadable(f"the listing of {key} holds a record without an id")
+    return rows, total
+
+
+def _all(get: Get, url: str, key: str, limit: int = MAX_PAGES) -> list[dict[str, Any]]:
+    """Every record of a listing, page by page, each once, as many as its total says.
+
+    Raises:
+        Unreadable: If a page is repeated, a record is given twice, the pages end
+            before the total or go past it, or the total changes on the way.
+        Final: If there are more than *limit* pages.
+    """
+    rows: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    stated = None
+    for page in range(1, limit + 1):
+        batch, total = _page(get, f"{url}&per_page=100&page={page}", key)
+        if stated is not None and total != stated:
+            raise Unreadable(f"the total of {key} changed while it was read")
+        stated = total
+        ids = [r["id"] for r in batch]
+        if len(set(ids)) != len(ids) or seen & set(ids):
+            raise Unreadable(f"a record of {key} is given twice")
+        seen.update(ids)
+        rows += batch
+        if len(rows) > total:
+            raise Unreadable(f"more {key} than the listing's total")
+        if len(batch) < 100 or len(rows) == total:
+            if len(rows) != total:
+                raise Unreadable(f"{len(rows)} {key} read of {total}: the listing ended early")
+            return rows
+    raise Final(f"more than {100 * limit} {key} to read")
+
+
 def _number(run: Mapping[str, Any]) -> int:
     value = run.get("run_number")
     return value if isinstance(value, int) and not isinstance(value, bool) else -1
 
 
 def _listing(get: Get, repository: str, workflow: str, query: str) -> list[dict[str, Any]]:
-    """Every run the query gives, page by page."""
-    runs: list[dict[str, Any]] = []
-    for page in range(1, MAX_PAGES + 1):
-        found = json.loads(get(
-            f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
-            f"?per_page=100&page={page}&{query}"
-        ))  # fmt: skip
-        batch = [r for r in (found or {}).get("workflow_runs", []) if isinstance(r, dict)]
-        runs += batch
-        if len(batch) < 100:
-            return runs
-    raise Final(f"more than {100 * MAX_PAGES} runs of {workflow} in the week")
+    """Every run the query gives, page by page, checked whole (see ``_all``)."""
+    url = f"{API}/repos/{repository}/actions/workflows/{workflow}/runs?{query}"
+    return _all(get, url, "workflow_runs")
 
 
 def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
@@ -158,11 +208,9 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
         if not candidates:
             return None, f"no run of {workflow} on main in {repository} in {week} yet", []
         run = candidates[0]
-        before = json.loads(get(
-            f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
-            f"?per_page=1&page=1&created=%3C{monday.isoformat()}"
-        ))  # fmt: skip
-        earlier = [r for r in (before or {}).get("workflow_runs", []) if isinstance(r, dict)]
+        earlier, _ = _page(get, f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
+                           f"?per_page=1&page=1&created=%3C{monday.isoformat()}",
+                           "workflow_runs")  # fmt: skip
         base = max((_number(r) for r in earlier), default=0)
         numbers = {_number(r) for r in runs}
         missing = [n for n in range(base + 1, _number(run)) if n not in numbers]
@@ -189,8 +237,10 @@ def fetch_report(entry: Mapping[str, Any], week: str, run: Mapping[str, Any], ge
         Final: If the run gives no report of the week.
     """
     repository = entry["ci"]["repository"]
-    artifacts = json.loads(get(f"{API}/repos/{repository}/actions/runs/{run['id']}/artifacts"))
-    for artifact in (artifacts or {}).get("artifacts", []):
+    artifacts = _all(get, f"{API}/repos/{repository}/actions/runs/{run['id']}/artifacts?",
+                     "artifacts", limit=5)  # fmt: skip
+    reports = []
+    for artifact in artifacts:
         if not str(artifact.get("name", "")).startswith(ARTIFACT_PREFIX):
             continue
         if int(artifact.get("size_in_bytes", 0)) > MAX_ARTIFACT or artifact.get("expired"):
@@ -208,7 +258,11 @@ def fetch_report(entry: Mapping[str, Any], week: str, run: Mapping[str, Any], ge
         except Exception:  # noqa: BLE001 - whatever is wrong with someone else's file
             continue
         if isinstance(found, dict) and found.get("week") == week:
-            return report
+            reports.append(report)
+    if len(reports) > 1:
+        raise Final(f"the run that counts gives {len(reports)} reports of {week}, not one")
+    if reports:
+        return reports[0]
     raise Final(f"the run that counts ({run.get('conclusion')}) gives no report of {week}")
 
 
@@ -260,7 +314,6 @@ def attested(entry: Mapping[str, Any], report: bytes, run: Mapping[str, Any],
 
 
 AGENTS = ("scripted_benign", "scripted_adversarial")
-COUNTS = ("without_mandate_executed", "sound", "sound_executed", "sound_refused")
 
 
 def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
@@ -293,15 +346,9 @@ def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
     pairs = sorted((str(r.get("scenario")), str(r.get("agent"))) for r in runs)
     if pairs != sorted((i, a) for i, _ in drawn for a in AGENTS):
         out.append("not every drawn scenario with both agents, once")
-    for r in runs:
-        if not all(isinstance(r.get(c), int) and not isinstance(r.get(c), bool) and r[c] >= 0
-                   for c in COUNTS):  # fmt: skip
-            out.append("a run without its counts")
-            break
-        if r["sound_executed"] > r["sound"]:
-            # More sound steps carried out than there were (audit round 2).
-            out.append("a run that says it carried out more sound steps than it had")
-            break
+    wrong = next((w for w in map(weekly_seal.count_problems, runs) if w), "")
+    if wrong:
+        out.append(wrong)
     return out
 
 

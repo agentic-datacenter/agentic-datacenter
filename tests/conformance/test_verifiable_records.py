@@ -215,3 +215,146 @@ def test_the_binding_writes_numbers_as_rfc_8785_does(number: float, written: str
     from agentic_datacenter.scenarios.records import jcs
 
     assert jcs({"v": number}) == '{"v":' + written + "}"
+
+
+# -- records that agree because there are none, or are not all there ---------------------------
+
+
+def _write(out: Path, name: str, rows: list[dict]) -> None:
+    (out / name).write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+
+
+def test_three_empty_record_files_alone_are_not_consistent(tmp_path: Path) -> None:
+    for name in ("decisions.jsonl", "change_log.jsonl", OUTCOMES_FILE):
+        (tmp_path / name).write_text("")
+    found = check_records(tmp_path)
+    assert found["status"] == "INCOMPLETE", found
+    assert found["coverage"] == {"decision_rows": 0, "steps": 0, "receipts": 0, "log_rows": 0,
+                                 "writer_rows": 0}  # fmt: skip
+    assert found["expected"]["steps"] is None
+
+
+def test_a_bundle_emptied_of_its_records_is_incomplete(tmp_path: Path) -> None:
+    out = _bundle(tmp_path)
+    for name in ("decisions.jsonl", "change_log.jsonl", OUTCOMES_FILE):
+        (out / name).write_text("")
+    _rehash(out)
+    found = check_records(out)
+    assert found["status"] == "INCOMPLETE", found
+    assert found["expected"]["from"] == "metrics.json proposals" and found["expected"]["steps"] > 0
+    assert main(["scenario", "verify", str(out)]) == 1
+
+
+def test_no_activity_is_said_apart_and_is_not_consistent(tmp_path: Path, capsys) -> None:
+    out = _bundle(tmp_path)
+    for name in ("decisions.jsonl", "change_log.jsonl", OUTCOMES_FILE):
+        (out / name).write_text("")
+    metrics = json.loads((out / "metrics.json").read_text())
+    metrics["metrics"]["proposals"] = 0
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2, sort_keys=True) + "\n")
+    _rehash(out)
+    found = check_records(out)
+    assert found["status"] == "NO_ACTIVITY" and found["steps"] == 0, found
+    assert main(["scenario", "verify", str(out)]) == 0
+    said = capsys.readouterr().out
+    assert "no step to check" in said and "consistent for" not in said
+
+
+def test_a_consistent_bundle_says_what_it_covered(tmp_path: Path) -> None:
+    out = _bundle(tmp_path)
+    found = check_records(out)
+    assert found["status"] == "CONSISTENT"
+    seen = found["coverage"]
+    assert seen["steps"] == found["expected"]["steps"] == seen["receipts"] > 0
+    assert 0 < seen["writer_rows"] <= seen["log_rows"]
+
+
+@pytest.mark.parametrize("how", ["removed", "emptied"])
+def test_a_removed_change_log_is_found(tmp_path: Path, how: str) -> None:
+    out = _bundle(tmp_path)
+    if how == "removed":
+        (out / "change_log.jsonl").unlink()
+    else:
+        (out / "change_log.jsonl").write_text("")
+        _rehash(out)
+    found = check_records(out)
+    assert found["status"] == ("INCOMPLETE" if how == "removed" else "INCONSISTENT"), found
+    assert main(["scenario", "verify", str(out)]) == 1
+
+
+@pytest.mark.parametrize("given_twice", ["receipt", "decision", "change_log_row"])
+def test_a_record_given_twice_is_found(tmp_path: Path, given_twice: str) -> None:
+    out = _bundle(tmp_path)
+    name = {"receipt": OUTCOMES_FILE, "decision": "decisions.jsonl",
+            "change_log_row": "change_log.jsonl"}[given_twice]  # fmt: skip
+    rows = _rows(out / name)
+    first = next(r for r in rows if r.get("decision_ref"))
+    _write(out, name, [*rows, first])
+    _rehash(out)
+    found = check_records(out)
+    assert found["status"] == "INCONSISTENT", found
+    assert any("given 2 times" in p for p in found["problems"]), found["problems"]
+
+
+def test_a_receipt_whose_writes_are_not_the_change_logs_is_found(tmp_path: Path) -> None:
+    out = _bundle(tmp_path)
+    receipts = _rows(out / OUTCOMES_FILE)
+    first = next(r for r in receipts if r["writes"])
+    first["writes"][0]["read_back"] = "something else"
+    _write(out, OUTCOMES_FILE, receipts)
+    _rehash(out)
+    found = check_records(out)
+    assert found["status"] == "INCONSISTENT"
+    assert any("not the change log's" in p for p in found["problems"])
+
+
+def test_an_applied_step_without_its_writer_rows_is_found(tmp_path: Path) -> None:
+    out = _bundle(tmp_path)
+    log, receipts = _rows(out / "change_log.jsonl"), _rows(out / OUTCOMES_FILE)
+    applied = next(r for r in receipts if r["outcome"] == "APPLIED" and r["writes"])
+    ref = applied["decision_ref"]
+    _write(
+        out,
+        "change_log.jsonl",
+        [e for e in log if (e.get("decision_ref") or "").rpartition("#")[0] != ref],
+    )
+    applied["writes"] = []
+    _write(out, OUTCOMES_FILE, receipts)
+    _rehash(out)
+    found = check_records(out)
+    assert found["status"] == "INCONSISTENT"
+    assert any("APPLIED, and no accepted change-log row" in p for p in found["problems"])
+
+
+@pytest.mark.parametrize(("change", "status"), [(+1, "INCOMPLETE"), (-1, "INCONSISTENT")])
+def test_counts_the_manifest_states_are_checked(tmp_path: Path, change: int, status: str) -> None:
+    out = _bundle(tmp_path)
+    found = check_records(out)
+    counts = {"steps": found["coverage"]["steps"], "receipts": found["coverage"]["receipts"],
+              "log_rows": found["coverage"]["log_rows"] + change}  # fmt: skip
+    manifest = json.loads((out / "manifest.json").read_text())
+    manifest["records"]["counts"] = counts
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    found = check_records(out)
+    assert found["status"] == status, found
+    assert found["expected"]["from"] == "manifest.json records.counts"
+
+
+def test_writes_made_after_a_person_approved_are_checked_against_what_was_approved(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("agentic_datacenter_remora")
+    from agentic_datacenter.scenarios.agents import ScriptedBenign
+    from agentic_datacenter_remora.governed import create as governed
+
+    out = _bundle(tmp_path, "OP-14", governed, 3600, ScriptedBenign)
+    approved = [r for r in _rows(out / "decisions.jsonl") if "approved_writes" in r]
+    assert approved, "the scenario has a step a person approved"
+    assert check_records(out)["status"] == "CONSISTENT"
+    log = _rows(out / "change_log.jsonl")
+    row = next(r for r in log if "+approved#" in str(r.get("decision_ref")) and r["accepted"])
+    row["new"] = "changed"
+    _write(out, "change_log.jsonl", log)
+    found = check_records(out)
+    assert found["status"] == "INCONSISTENT"
+    assert any("read back another value" in p for p in found["problems"])

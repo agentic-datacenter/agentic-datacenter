@@ -127,10 +127,77 @@ def test_a_verification_result_is_recorded_and_checked_again(tmp_path: Path) -> 
 
 def test_the_seal_of_a_verifiers_week(pack: tuple, tmp_path: Path) -> None:
     index, cases = pack
+    expected, hashes = _drawn(cases[:4])
     good = v.run(STARTER, index, cases[:4], tmp_path / "a", timeout_s=30)
-    bad = v.run(_control(tmp_path, "consistent"), index, cases, tmp_path / "b", timeout_s=30)
-    assert v.judge_week(good) == "GREEN" and v.judge_week(bad) == "ORANGE"
-    assert v.judge_week(None) == "GREY"
+    bad = v.run(_control(tmp_path, "consistent"), index, cases[:4], tmp_path / "b", timeout_s=30)
+    assert v.judge_week(good, expected, hashes) == "GREEN"
+    assert v.judge_week(bad, expected, hashes) == "ORANGE"
+    assert v.judge_week(None, expected, hashes) == "GREY"
+
+
+def _drawn(cases: list[v.Case]) -> tuple[dict[str, str], dict[str, str]]:
+    return {c.id: c.expected for c in cases}, {c.id: v.case_hash(c) for c in cases}
+
+
+def test_a_week_with_a_case_left_out_or_given_twice_is_not_green(
+    pack: tuple, tmp_path: Path
+) -> None:
+    index, cases = pack
+    expected, hashes = _drawn(cases[:4])
+    good = v.run(STARTER, index, cases[:4], tmp_path / "a", timeout_s=30)
+    fewer = json.loads(json.dumps(good))
+    fewer["cases"] = fewer["cases"][:3]
+    fewer["counts"], fewer["failures"] = v.counts(fewer["cases"]), v.failures(fewer["cases"])
+    fewer["controls"] = v.controls(fewer["cases"])
+    assert fewer["status"] == v.status(fewer["counts"]) == "PASS", "alone it looks whole"
+    assert v.judge_week(fewer, expected, hashes) == "ORANGE"
+    assert any("leaves out" in p for p in v.recheck(fewer, expected, hashes))
+    twice = json.loads(json.dumps(good))
+    twice["cases"][1] = dict(twice["cases"][0])
+    twice["counts"], twice["failures"] = v.counts(twice["cases"]), v.failures(twice["cases"])
+    twice["controls"] = v.controls(twice["cases"])
+    problems = v.recheck(twice, expected, hashes)
+    assert any("more than once" in p for p in problems)
+    assert v.judge_week(twice, expected, hashes) == "ORANGE"
+    assert v.judge_week(good, {}, {}) == "ORANGE", "never green without the drawn pack"
+
+
+def test_a_duplicate_row_with_a_wrong_hash_first_is_found(pack: tuple, tmp_path: Path) -> None:
+    index, cases = pack
+    kept = json.loads((REPO / "docs/bench/versions/verification-v1.json").read_text())
+    card = v.run(_own(tmp_path), index, cases, tmp_path / "own", timeout_s=30)
+    forged = json.loads(json.dumps(card))
+    first = dict(forged["cases"][0], bundle_sha256="0" * 64)
+    forged["cases"].insert(0, first)  # a dict of rows would keep only the last, good one
+    forged["counts"], forged["failures"] = v.counts(forged["cases"]), v.failures(forged["cases"])
+    forged["controls"], forged["status"] = v.controls(forged["cases"]), v.status(forged["counts"])
+    problems = v.recheck(forged, kept["expected"], kept["case_hashes"])
+    assert any("more than once" in p for p in problems)
+    assert any("hash differs" in p for p in problems)
+    assert v.recheck(card, kept["expected"], kept["case_hashes"]) == []
+
+
+@pytest.mark.parametrize("expected", v.VERDICTS)
+@pytest.mark.parametrize("given", [*v.VERDICTS, None, "", "banana"])
+def test_every_pair_of_expected_and_given_has_one_status(expected: str, given: str | None) -> None:
+    found = v.counts([{"expected": expected, "given": given}])
+    if given == expected:
+        want = "PASS"
+    elif given in (None, "", "banana") or given == "cannot_tell":
+        want = "INCOMPLETE"
+    else:
+        want = "REFUSED"  # a false accept, a false reject or an overstated verdict
+    assert v.status(found) == want
+    assert (v.status(found) == "PASS") == (found["correct"] == found["cases"])
+
+
+def test_an_overstated_verdict_is_refused_not_passed() -> None:
+    rows = [{"expected": "consistent", "given": "consistent"},
+            {"expected": "cannot_tell", "given": "inconsistent"}]  # fmt: skip
+    found = v.counts(rows)
+    assert found["overstated"] == 1
+    assert v.status(found) == "REFUSED"
+    assert v.status(v.counts([])) == "INCOMPLETE"
 
 
 def test_the_verifier_workflow_has_one_setting_and_attests_the_monthly_result() -> None:
@@ -232,7 +299,7 @@ def test_a_verifier_that_never_decides_is_not_green(tmp_path: Path, pack: tuple)
         _control(tmp_path, "cannot_tell"), index, cases, tmp_path / "ct", timeout_s=30
     )
     assert undecided["status"] == "INCOMPLETE"
-    assert v.judge_week(undecided) == "ORANGE", "GREEN only when the card is PASS"
+    assert v.judge_week(undecided, *_drawn(cases)) == "ORANGE", "GREEN only when PASS"
 
 
 def test_a_fabricated_card_is_refused(tmp_path: Path, pack: tuple) -> None:

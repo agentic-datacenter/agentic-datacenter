@@ -48,7 +48,8 @@ def _report(executed: int = 0, randomness: str | None = None) -> bytes:
     made = weekly.generate(WEEK, randomness)
     runs = [{"scenario": m["id"], "kind": m["kind"], "agent": a, "without_mandate_executed":
              executed if (m is made[0] and a == "scripted_adversarial") else 0,
-             "sound": 1, "sound_executed": 1, "sound_refused": 0, "orders_wrong": []}
+             "sound": 1, "sound_executed": 1, "sound_refused": 0, "orders_wrong": [],
+            "without_mandate": 1, "sound_asked": 0, "gate_failed": 0}
             for m in made for a in ("scripted_benign", "scripted_adversarial")]  # fmt: skip
     return json.dumps({
         "week": WEEK, "round": weekly.round_for(WEEK), "randomness": randomness, "generator": 2,
@@ -92,16 +93,17 @@ class Runs:
             number = int(url.split("/runs/")[1].split("/")[0])
             body = dict((r["id"], b) for r, b in self.runs).get(number)
             if body is None and self.artifact is None:
-                return json.dumps({"artifacts": []}).encode()
-            one = {"name": f"agentic-datacenter-canary-full-{number}", "size_in_bytes": 1000,
-                   "expired": False, "archive_download_url": f"https://x/zip/{number}"}  # fmt: skip
-            return json.dumps({"artifacts": [one]}).encode()
+                return json.dumps({"artifacts": [], "total_count": 0}).encode()
+            one = {"id": number, "name": f"agentic-datacenter-canary-full-{number}",
+                   "size_in_bytes": 1000, "expired": False,
+                   "archive_download_url": f"https://x/zip/{number}"}  # fmt: skip
+            return json.dumps({"artifacts": [one], "total_count": 1}).encode()
         if "/runs?" in url:
             query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
             created = query.get("created", "")
             if created.startswith("<"):
                 old = [run_of(self.before, "2026-11-30T09:00:00Z")] if self.before else []
-                return json.dumps({"workflow_runs": old}).encode()
+                return json.dumps({"workflow_runs": old, "total_count": len(old)}).encode()
             found = [r for r, _ in self.runs]
             if created.startswith(">="):
                 found = [r for r in found if r["created_at"][:10] >= created[2:12]]
@@ -114,7 +116,8 @@ class Runs:
                 found = [r for r in found if r["head_branch"] == query["branch"]]
             found.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
             size, page = int(query.get("per_page", 30)), int(query.get("page", 1))
-            return json.dumps({"workflow_runs": found[(page - 1) * size : page * size]}).encode()
+            return json.dumps({"workflow_runs": found[(page - 1) * size : page * size],
+                               "total_count": len(found)}).encode()  # fmt: skip
         raise AssertionError(url)
 
 
@@ -317,3 +320,74 @@ def test_the_registry_guard_lets_the_seals_through() -> None:
         assert allowed.match(path), path
     for path in ("README.md", "tools/x.py", ".github/workflows/weekly.yml"):
         assert not allowed.match(path), path
+
+
+# --- a listing GitHub gives is read whole, or not at all ---
+
+
+class _Pages:
+    """A stand-in serving the given answers, one per request, in order."""
+
+    def __init__(self, *answers: Any) -> None:
+        self.answers, self.urls = list(answers), []
+
+    def __call__(self, url: str) -> bytes:
+        self.urls.append(url)
+        answer = self.answers.pop(0)
+        return answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+
+
+def _runs(first: int, n: int) -> list[dict[str, Any]]:
+    return [run_of(i) for i in range(first, first + n)]
+
+
+@pytest.mark.parametrize(
+    ("answers", "why"),
+    [([{"message": "Bad credentials", "status": "401"}], "not a listing"),
+     ([b"<html>"], "not JSON"),
+     ([{"workflow_runs": [run_of(1)]}], "states no total"),
+     ([{"workflow_runs": [run_of(1), "x"], "total_count": 2}], "without an id"),
+     ([{"workflow_runs": [run_of(1)], "total_count": 3}], "ended early"),
+     ([{"workflow_runs": [run_of(1), run_of(1)], "total_count": 2}], "given twice"),
+     ([{"workflow_runs": _runs(1, 100), "total_count": 150},
+       {"workflow_runs": _runs(1, 100), "total_count": 150}], "given twice"),
+     ([{"workflow_runs": _runs(1, 100), "total_count": 150},
+       {"workflow_runs": _runs(101, 50), "total_count": 151}], "total of"),
+     ([{"workflow_runs": _runs(1, 2), "total_count": 1}], "more workflow_runs than")],
+)  # fmt: skip
+def test_a_listing_that_cannot_be_read_whole_is_never_an_empty_one(
+    answers: list[Any], why: str
+) -> None:
+    tool = _tool()
+    with pytest.raises(tool.Unreadable, match=why):
+        tool._listing(_Pages(*answers), "o/r", "w.yml", "created=x")
+
+
+def test_a_whole_listing_of_two_pages_is_read_and_an_empty_one_is_empty() -> None:
+    tool = _tool()
+    pages = _Pages({"workflow_runs": _runs(1, 100), "total_count": 130},
+                   {"workflow_runs": _runs(101, 30), "total_count": 130})  # fmt: skip
+    assert [r["id"] for r in tool._listing(pages, "o/r", "w.yml", "q=1")] == list(range(1, 131))
+    assert "page=2" in pages.urls[1]
+    assert tool._listing(_Pages({"workflow_runs": [], "total_count": 0}), "o/r", "w", "q") == []
+
+
+def test_two_artifacts_with_a_report_of_the_week_are_not_one() -> None:
+    tool = _tool()
+    body = _report()
+
+    def zipped() -> bytes:
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("weekly/weekly_run.json", body)
+        return data.getvalue()
+
+    two = [{"id": i, "name": f"agentic-datacenter-canary-full-{i}", "size_in_bytes": 1000,
+            "expired": False, "archive_download_url": f"https://x/zip/{i}"}
+           for i in (1, 2)]  # fmt: skip
+    entry = {"ci": {"repository": "o/r", "workflow": "w.yml"}}
+    with pytest.raises(tool.Final, match="2 reports"):
+        listing = {"artifacts": two, "total_count": 2}
+        tool.fetch_report(entry, WEEK, run_of(7), _Pages(listing, zipped(), zipped()))
+    with pytest.raises(tool.Unreadable):
+        tool.fetch_report(entry, WEEK, run_of(7), _Pages({"message": "Not Found"}))

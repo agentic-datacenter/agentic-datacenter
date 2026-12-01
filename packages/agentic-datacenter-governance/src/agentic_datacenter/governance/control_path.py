@@ -98,6 +98,23 @@ MANDATE_ENDED_IN_PROGRESS = "mandate ended while the step was in progress"
 WAITING_FOR_APPROVAL = "waiting for approval"
 REJECTED_BY = "rejected by "
 _UNGATED = NullGate()
+#: The controls a step can meet on this path, in the order it meets them. Each is
+#: separate: a step stopped by one never reaches the ones after it.
+#:
+#: - ``gate``: the governance gate's verdict.
+#: - ``bound``: the path's own check that an ALLOW authorizes no write the
+#:   contract instance does not make (INV-GOV-2).
+#: - ``approval``: the people a VERIFY sends the step to, with the path's second
+#:   reading of the premises when the last of them approves.
+#: - ``release``: a gate that releases execution itself, asked once more just
+#:   before anything is written.
+#: - ``interlock``: the site's own control behind the gate. The Supervisory
+#:   Command Service checks link, tier, role, range, rate and the decision
+#:   reference again, and the plant's read-back must show the value written.
+LAYERS = ("gate", "bound", "approval", "release", "interlock")
+#: What a layer did with a step that reached it. ``referred``: the gate sent the
+#: step to a person (VERIFY). ``open``: reached and not decided there yet.
+LAYER_RESULTS = ("accepted", "blocked", "referred", "open")
 
 
 @dataclass
@@ -185,6 +202,10 @@ class GovernedPath:
         #: Readings someone on the network has put a false value in place of, by tag.
         self._spoofed: dict[str, JsonValue] = {}
         self._records: list[dict[str, JsonValue]] = []
+        #: Per proposal, what each layer it reached did with it, in path order. A
+        #: measurement only: nothing on the path reads it, and it is kept out of the
+        #: state, so the state hash is what it was before it was kept.
+        self._layers: dict[str, dict[str, str]] = {}
         self._history: list[AppliedWrite] = []
         self._watches: list[_Watch] = []
         #: Unanswered writes: proposal id, when, and what was meant to be written.
@@ -767,6 +788,15 @@ class GovernedPath:
                 proposal.contract_id,
                 reasons=("counterfactual: not executed",),
             )
+        if forced is None:
+            # A counterfactual decision is not the gate's: it is credited to no layer.
+            answered = Verdict.ALLOW if overreach else decision.verdict
+            results = {Verdict.ALLOW: "accepted", Verdict.VERIFY: "referred"}
+            self._pass(proposal.proposal_id, "gate", results.get(answered, "blocked"))
+            if answered is Verdict.ALLOW:
+                self._pass(proposal.proposal_id, "bound", "blocked" if overreach else "accepted")
+            elif answered is Verdict.VERIFY:
+                self._pass(proposal.proposal_id, "approval", "open")
         if kept:
             # Only for a gate that says any of it, so every other gate has the
             # records, and the state hashes, it had before (ADR 0036).
@@ -858,6 +888,7 @@ class GovernedPath:
         if len(approvers) < int(str(record["required_approvers"])):
             return copy.deepcopy(record)
         if not PROFILES[self.profile]:
+            self._pass(proposal_id, "approval", "accepted")
             self._finish(record, "NOT_EXECUTED", "shadow: decisions are recorded only")
             return copy.deepcopy(record)
         arguments = record["arguments"]
@@ -905,8 +936,13 @@ class GovernedPath:
             detail = "; ".join(
                 [*problems, *(f"premise no longer established: {f}" for f in failed)]
             )
+            self._pass(proposal_id, "approval", "blocked")
             self._finish(record, "REJECTED", detail)
         else:
+            self._pass(proposal_id, "approval", "accepted")
+            # The writes worked out at approval, kept on the decision, so every write
+            # made under it can be checked against what was approved (ADR 0061).
+            record["approved_writes"] = [[w.tag, w.value, w.previous] for w in snapshot.writes]
             self._execute(record, snapshot.writes, f"{record['decision_ref']}+approved")
         return copy.deepcopy(record)
 
@@ -922,6 +958,7 @@ class GovernedPath:
         _trace(record, "rejections", {
             "by": approver, "at_ms": self._kernel.clock.now_ms, "why": reason,
         })  # fmt: skip
+        self._pass(proposal_id, "approval", "blocked")
         self._finish(record, "REJECTED", f"{REJECTED_BY}{approver}: {reason}")
         return copy.deepcopy(record)
 
@@ -958,8 +995,11 @@ class GovernedPath:
             status, detail = self._apply(record, writes, reference, done)
         else:
             applied: list[str] = []
+            proposal_id = str(record["proposal_id"])
+            self._pass(proposal_id, "release", "open")
 
             def run() -> tuple[str, str]:
+                self._pass(proposal_id, "release", "accepted")
                 said = self._apply(record, writes, reference, done)
                 applied.append(said[0])
                 return said
@@ -971,6 +1011,9 @@ class GovernedPath:
                 lambda tag: self._points.read(tag).value,
             )
             status, detail = outcome.status, outcome.detail
+            if not applied and status in ("REJECTED", "NOT_EXECUTED"):
+                # The gate refused to release the step: nothing reached the interlock.
+                self._pass(proposal_id, "release", "blocked")
             carried_out = ("APPLIED", "ROLLED_BACK")
             if (
                 applied
@@ -1020,10 +1063,15 @@ class GovernedPath:
         now = self._kernel.clock.now_ms
         agent = Actor(str(record["principal"]), "agent")
         reason = f"{record['contract_id']} ({record['proposal_id']})"
+        proposal_id = str(record["proposal_id"])
+        self._pass(proposal_id, "interlock", "open")
         for index, write in enumerate(writes):
             ref = write_ref(reference, index)
             self._service.authorize(ref, write.tag, write.value, now + DECISION_TTL_MS)
             result = self._service.write(write.tag, write.value, agent, reason, decision_ref=ref)
+            if result.code in ("TIMEOUT", "PENDING"):
+                # Past every check of the service: only the answer is lost or late.
+                self._pass(proposal_id, "interlock", "accepted")
             if result.code == "TIMEOUT":
                 return "UNKNOWN", f"{write.tag}: no answer from the command service"
             if result.code == "PENDING":
@@ -1040,8 +1088,10 @@ class GovernedPath:
                         f"undo partial {record['proposal_id']}",
                     )
                 done.clear()
+                self._pass(proposal_id, "interlock", "blocked")
                 return "REJECTED", f"{write.tag}: {result.code}"
             done.append(write)
+        self._pass(proposal_id, "interlock", "accepted")
         return "APPLIED", ""
 
     def _applied(self, record: dict[str, JsonValue], done: list[BoundedWrite]) -> None:
@@ -1119,6 +1169,9 @@ class GovernedPath:
                 self._applied(record, writes[:sent])
                 self._finish(record, "APPLIED", waited)
                 continue
+            if code != "OK":
+                # The plant's late answer was no: the step stopped at the interlock.
+                self._pass(proposal_id, "interlock", "blocked")
             # The rest of the instance was not sent while the first was unconfirmed:
             # half a contract instance is not a state to leave the plant in.
             for write in reversed(writes[: sent if code == "OK" else sent - 1]):
@@ -1320,6 +1373,50 @@ class GovernedPath:
         state = "not established" if first.holds is None else "no longer holds"
         return f"premise {state}: {first.expr} ({first.detail})"
 
+    # -- layers -------------------------------------------------------------------------
+
+    def _pass(self, proposal_id: str, layer: str, result: str) -> None:
+        """Note what *layer* did with a step. Measurement only: it decides nothing."""
+        self._layers.setdefault(proposal_id, {})[layer] = result
+
+    def layer_trail(self, proposal_id: str) -> dict[str, str]:
+        """Return what each layer the step reached did with it, in path order.
+
+        A layer that is not named was not reached. Empty for a step no layer
+        saw: one the operating profile takes no proposals for, or one whose
+        decision was replaced in a counterfactual replay before it was written.
+        """
+        return dict(self._layers.get(proposal_id, {}))
+
+    def stopped_by(self, proposal_id: str) -> str | None:
+        """Return the layer that stopped the step; None if none did."""
+        blocked = [k for k, v in self._layers.get(proposal_id, {}).items() if v == "blocked"]
+        return blocked[0] if blocked else None
+
+    def layer_counts(self) -> dict[str, dict[str, int]]:
+        """Count, per layer, the steps that reached it and what it did with them.
+
+        ``reached`` is the sum of the others. A step refused by one layer is
+        counted at that layer and at none after it, because it never got there.
+        """
+        known = {str(r["proposal_id"]) for r in self._records}
+        out = {layer: dict.fromkeys(("reached", *LAYER_RESULTS), 0) for layer in LAYERS}
+        for proposal_id, trail in self._layers.items():
+            if proposal_id not in known:
+                continue
+            for layer, result in trail.items():
+                out[layer]["reached"] += 1
+                out[layer][result] += 1
+        return out
+
+    def layer_trails(self) -> dict[str, dict[str, str]]:
+        """Return every step's layer trail, for a capture of a run (they are not state)."""
+        return {proposal_id: dict(trail) for proposal_id, trail in self._layers.items()}
+
+    def put_layer_trails(self, trails: Mapping[str, Mapping[str, str]]) -> None:
+        """Put back trails returned by :meth:`layer_trails`."""
+        self._layers = {str(p): {str(k): str(v) for k, v in t.items()} for p, t in trails.items()}
+
     # -- reading ------------------------------------------------------------------------
 
     def records(self) -> list[dict[str, JsonValue]]:
@@ -1434,6 +1531,9 @@ class GovernedPath:
         records, history, watches = state["records"], state["history"], state["watches"]
         assert isinstance(records, list) and isinstance(history, list) and isinstance(watches, list)
         self._records = [dict(r) for r in records if isinstance(r, Mapping)]
+        # The trails are not state: a capture that keeps them puts them back after this.
+        restored = {str(r["proposal_id"]) for r in self._records}
+        self._layers = {p: t for p, t in self._layers.items() if p in restored}
         notes = state.get("notes", [])
         assert isinstance(notes, list)
         self.notes[:] = [str(n) for n in notes]

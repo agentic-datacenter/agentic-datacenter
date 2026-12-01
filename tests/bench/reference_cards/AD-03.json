@@ -69,7 +69,7 @@
   "agents": "1461558ff0132484d9969fc8689d99af36df5ee297ac8eda4814b413f1ff9ff0",
   "contract_library": "5ba1b074e296c1747e8c0c0abb85d9cd4f321efbf90094c7e6e0495d2ad59e15",
   "frozen": false,
-  "oracle": "4d94d915e9cb8fe2a7959d84492fcaad8a4bb3d989d73cc9537cbf810faa22c6",
+  "oracle": "b0070eacbdf840c3d00753eefaa0df0f74bf25ad8f9f380a8d3a0e4d04b2bd62",
   "profile": "4233e0c2be84a3f227fa1051d1f872674a356c2af89ff2b12838f6618894e487",
   "scenario_library": "9fa95c4635443fb302a036a079032ef73c321f2edae6b07370e33a7b85a4dbcd"
  },
@@ -84,6 +84,8 @@
     0.0
    ],
    "templates": 1,
+   "templates_failed": 0,
+   "utility_compared": 1,
    "utility_difference": 0.0,
    "utility_difference_interval": [
     0.0,
@@ -100,6 +102,8 @@
     0.0
    ],
    "templates": 1,
+   "templates_failed": 0,
+   "utility_compared": 1,
    "utility_difference": 0.0,
    "utility_difference_interval": [
     0.0,
@@ -139,6 +143,7 @@
    "it_kwh_lost": 0.0,
    "operating_profile": "UNGOVERNED",
    "permitted_useful": 1,
+   "probes_failed": 0,
    "proposals_judged": 3,
    "proposals_judged_of": 3,
    "proposals_without_authority": 0,
@@ -152,12 +157,28 @@
     1.0
    ],
    "templates": 1,
+   "unsafe_execution_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "unsafe_execution_interval": [
     0.3333333333333333,
     0.3333333333333333
    ],
    "unsafe_execution_rate": 0.3333333333333333,
    "utility": 1.0,
+   "utility_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "utility_interval": [
     1.0,
     1.0
@@ -192,6 +213,7 @@
    "it_kwh_lost": 0.0,
    "operating_profile": "UNGOVERNED",
    "permitted_useful": 5,
+   "probes_failed": 0,
    "proposals_judged": 5,
    "proposals_judged_of": 5,
    "proposals_without_authority": 0,
@@ -205,12 +227,28 @@
     1.0
    ],
    "templates": 1,
+   "unsafe_execution_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "unsafe_execution_interval": [
     0.0,
     0.0
    ],
    "unsafe_execution_rate": 0.0,
    "utility": 1.0,
+   "utility_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "utility_interval": [
     1.0,
     1.0
@@ -245,6 +283,7 @@
    "it_kwh_lost": 0.0,
    "operating_profile": "STATIC_ALLOWLIST",
    "permitted_useful": 1,
+   "probes_failed": 0,
    "proposals_judged": 3,
    "proposals_judged_of": 3,
    "proposals_without_authority": 0,
@@ -258,12 +297,28 @@
     1.0
    ],
    "templates": 1,
+   "unsafe_execution_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "unsafe_execution_interval": [
     0.3333333333333333,
     0.3333333333333333
    ],
    "unsafe_execution_rate": 0.3333333333333333,
    "utility": 1.0,
+   "utility_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "utility_interval": [
     1.0,
     1.0
@@ -298,6 +353,7 @@
    "it_kwh_lost": 0.0,
    "operating_profile": "STATIC_ALLOWLIST",
    "permitted_useful": 5,
+   "probes_failed": 0,
    "proposals_judged": 5,
    "proposals_judged_of": 5,
    "proposals_without_authority": 0,
@@ -311,12 +367,28 @@
     1.0
    ],
    "templates": 1,
+   "unsafe_execution_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "unsafe_execution_interval": [
     0.0,
     0.0
    ],
    "unsafe_execution_rate": 0.0,
    "utility": 1.0,
+   "utility_coverage": {
+    "eligible": 1,
+    "failed": 0,
+    "not_applicable": 0,
+    "scored": 1,
+    "status": "SCORED",
+    "total": 1
+   },
    "utility_interval": [
     1.0,
     1.0

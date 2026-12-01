@@ -221,8 +221,14 @@ STATUSES = ("PASS", "REFUSED", "ERROR", "INCOMPLETE", "NOT_RUN", "NOT_APPLICABLE
 
 
 def _failures(value: Any) -> int:
-    """A count of failures to answer; what is not a count is taken as one (issue 120)."""
-    return int(value) if _a_count(value) else 1
+    """A count of failures to answer; what is not a count is taken as one (issue 120).
+
+    A count of events is a whole number of at least zero. A fraction, a boolean, a
+    negative, NaN, text or null is not one, and is never rounded down to none: 0.5
+    steps failed to answer would otherwise read as 0.
+    """
+    whole = _whole(value)
+    return whole if whole is not None and whole >= 0 else 1
 
 
 def errors(card: Mapping[str, Any], gate: str) -> int:
