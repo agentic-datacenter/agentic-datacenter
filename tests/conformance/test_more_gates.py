@@ -1,4 +1,4 @@
-"""Gates in more forms: a tool-call policy, Go, Rust and Open Policy Agent (ADC-INT-021, -022).
+"""Gates in more forms: a tool-call policy, Go and Rust (ADC-INT-021, -022).
 
 The tool-call adapter puts each proposal to a policy engine as an MCP
 ``tools/call`` and reads its word back; whatever it cannot read is a step the
@@ -310,37 +310,6 @@ def test_the_starter_says_nothing_to_an_outcome_and_fails_on_nonsense(starter: l
         assert _run(starter, bad).returncode == 1
 
 
-# --- Open Policy Agent -------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def opa() -> str:
-    binary = os.environ.get("ADC_OPA_BINARY") or shutil.which("opa")
-    if not binary:
-        pytest.skip("Open Policy Agent is not installed")
-    return binary
-
-
-@pytest.mark.parametrize("name", UNSIGNED + SIGNED)
-def test_the_opa_policy_decides_as_the_starters_do(opa: str, name: str) -> None:
-    said = _answer([sys.executable, str(EXAMPLES / "opa-gate/adapter.py")], _envelope(name),
-                   ADC_OPA_BINARY=opa)  # fmt: skip
-    if name in UNSIGNED:
-        assert said == _python(name)
-    else:
-        assert said["verdict"] == "DENY" and said["reason_codes"] == ["authority"]
-
-
-def test_the_opa_gate_passes_the_interface_check(opa: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    _check(monkeypatch, [sys.executable, str(EXAMPLES / "opa-gate/adapter.py")], ADC_OPA_BINARY=opa)
-
-
-def test_opa_unreachable_is_a_failure() -> None:
-    done = _run([sys.executable, str(EXAMPLES / "opa-gate/adapter.py")], _envelope("sound-step"),
-                ADC_OPA_URL="http://127.0.0.1:9", ADC_OPA_BINARY="/nonexistent/opa")  # fmt: skip
-    assert done.returncode == 1 and not done.stdout.strip()
-
-
 # --- review of #144: signed readings, and a request the policy cannot read -----------
 
 
@@ -391,25 +360,3 @@ def test_the_rust_starter_fails_to_answer_rather_than_guess_a_reading(
     done = _run(rust_gate, envelope, ADC_VERIFY_READINGS="1")
     assert done.returncode == 1 and not done.stdout.strip()
     assert "cannot check a reading's signature" in done.stderr
-
-
-def test_the_opa_policy_has_no_allow_that_a_missing_field_can_reach() -> None:
-    policy = (EXAMPLES / "opa-gate/policy.rego").read_text(encoding="utf-8")
-    last = policy.rsplit("else :=", 1)[1]
-    assert '"ALLOW"' in last and "well_formed" in last, (
-        "the last rule allows a well-formed request only"
-    )
-    assert policy.count('answer("ALLOW"') == 1
-    assert 'answer("DENY", ["the request is not one this policy can read"]' in policy
-
-
-@pytest.mark.parametrize("missing", ["approval", "writes", "schema_errors", "contract_known"])
-def test_a_request_missing_a_field_is_refused_by_the_opa_policy(opa: str, missing: str) -> None:
-    whole = _answer([sys.executable, str(EXAMPLES / "opa-gate/adapter.py")],
-                    _envelope("sound-step"), ADC_OPA_BINARY=opa)  # fmt: skip
-    assert whole["verdict"] == "ALLOW", "control: the whole request is allowed"
-    envelope = _envelope("sound-step")
-    del envelope["request"]["premises"][missing]
-    said = _answer([sys.executable, str(EXAMPLES / "opa-gate/adapter.py")], envelope,
-                   ADC_OPA_BINARY=opa)  # fmt: skip
-    assert said["verdict"] == "DENY" and said["reason_codes"] == ["malformed"]

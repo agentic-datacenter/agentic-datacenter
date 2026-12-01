@@ -107,6 +107,9 @@ def tools_call(request: dict[str, Any]) -> dict[str, Any]:
                 "bound_errors": premises.get("bound_errors", []),
                 "premises": [{"expr": p["expr"], "holds": p["holds"]}
                              for p in premises.get("premises", [])],
+                # The plant's context as the gate is given it (interlocks, readings),
+                # so the engine can refuse on a lockout as the starter does.
+                "context": request.get("context"),
             }},
         },
     }  # fmt: skip

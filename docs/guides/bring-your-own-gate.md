@@ -34,7 +34,6 @@ Starters to copy, all under the MIT licence in `examples/`:
 | Rust | `command-gate-rust/main.rs` |
 | A long-lived service in any language | `http-gate/server.py` |
 | A policy engine that decides on tool calls, such as one built for MCP | `tool-call-gate/`: write only the command that asks your engine |
-| A plain policy engine, to compare with | `opa-gate/` (Open Policy Agent), outside the seasons |
 
 ### Signed mandates, in two terminals
 

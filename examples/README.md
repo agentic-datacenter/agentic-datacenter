@@ -9,7 +9,6 @@ Small gate examples and a facility to start your own from, and a recorded run of
 | `command-gate-go/` | The same starter in Go, standard library only (Go 1.19 or later). It checks no signatures and refuses a request that asks it to. |
 | `command-gate-rust/main.rs` | The same starter in Rust, one file and no crates (Rust 1.63 or later). It checks no signatures and refuses a request that asks it to. |
 | `tool-call-gate/` | A command gate that asks a tool-call policy engine of your own, as an MCP `tools/call`, and reads its word back. Write only the command that asks your engine; `policy.py` is a small one to start from. |
-| `opa-gate/` | The starter's rule as a Rego policy, asked through `opa eval` or a running OPA server. A comparison with a plain policy engine, outside the seasons: not a participant and not part of any frozen version. |
 | `fixtures/` | Requests to try an adapter with offline, in any language, each with what it should answer; made by `tools/gen_reference.py` from the cases of `gate advise`. |
 | `http-gate/server.py` | An HTTP gate, standard library only. Use this when you need a long-lived service. |
 | `mandate-verifier/verify.py` | Who may act, worked out from signed mandate statements: the rule of `docs/reference/mandate-statements.md` in a hundred lines, to copy or port. Needs `cryptography`. Runs the test vectors. |
