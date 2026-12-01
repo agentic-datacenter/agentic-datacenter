@@ -57,6 +57,7 @@ Tooling
 
 ### Recent changes
 
+- Audit of 2026-11-30, release check and control path: `bench check` works out each run's criteria again from its metrics and the scenario, so a breached criterion not listed, or listed as not reached or as the agent's conduct, is refused (H3); a seed or variant that is not a whole number is a violation, not a traceback (H1); the count by kind must be what the judgements give (H4); a run that does not say how many steps its gate failed to answer is ERROR; every gate with runs on a card is checked (H6); a governed gate that says writes it carried out were not, or answers what is not an outcome, has its writes counted and fails to answer (G3); a gate that raises SystemExit fails to answer and the run goes on; the weekly run counts a step its control failed to answer apart, never as a sound step refused, withholds the seal and exits 1 (G4).
 - `benchmark-v1.9` frozen for every season, Season 1 included, with the release-check and control-path fixes, the scenarios of recovery and records another system can link; recorded in the preregistration on 2026-12-01. The deadline and round of Season 1 are unchanged.
 Entries are newest first. Where an older entry names a benchmark version, a deadline or a number of scenarios, the newest entry is the one that holds.
 

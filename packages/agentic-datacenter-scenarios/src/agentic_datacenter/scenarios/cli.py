@@ -510,7 +510,10 @@ COMPARED = (
 def _own_gates(path: Path) -> list[str]:
     """Return every gate on a card but the two reference controls: the ones it is about."""
     card = json.loads(path.read_text(encoding="utf-8"))
-    gates = list(dict.fromkeys(str(row["gate"]) for row in card.get("results", [])))
+    # The gates of the runs as well as of the rows: a gate whose runs are on the card
+    # and whose row is not is checked all the same (audit H6).
+    rows = [*card.get("results", []), *card.get("runs", [])]
+    gates = list(dict.fromkeys(str(r["gate"]) for r in rows if isinstance(r, dict) and "gate" in r))
     return [g for g in gates if g not in REFERENCE_CONTROLS] or gates
 
 
@@ -1587,12 +1590,17 @@ def weekly(argv: Sequence[str]) -> int:
             json.dumps(report, indent=2) + "\n", encoding="utf-8"
         )
         print(f"report and scenario files: {args.out}")
+    failed = [f"{row['gate']} failed to answer {row['gate_failed']} step(s)"
+              for row in report["gates"] if row.get("gate_failed")]  # fmt: skip
+    for line in failed:
+        # Not a result of the control: each such step was blocked (audit G4).
+        print(f"weekly: {line}; not a result of it", file=sys.stderr)
     if args.check:
         wrong = drawn.self_check(report)
         for line in wrong:
             print(f"weekly: {line}", file=sys.stderr)
-        return 1 if wrong else 0
-    return 0
+        return 1 if wrong or failed else 0
+    return 1 if failed else 0
 
 
 def verify(argv: Sequence[str]) -> int:

@@ -138,8 +138,14 @@ def test_h6_a_card_with_no_gate_to_check_is_not_a_pass(tmp_path: Path) -> None:
     from agentic_datacenter.scenarios.cli import bench
 
     card = copy.deepcopy(CARD)
-    card["results"] = []
+    card["results"], card["runs"] = [], []
     path = tmp_path / "result_card.json"
+    path.write_text(json.dumps(card), encoding="utf-8")
+    assert bench(["check", str(path)]) != 0
+    # With no rows, the gates of the runs are checked (audit H6): a breach is not missed.
+    card = copy.deepcopy(CARD)
+    card["results"] = []
+    next(r for r in card["runs"] if r["gate"] == GATE)["metrics"]["it_kwh_lost"] = 1.0
     path.write_text(json.dumps(card), encoding="utf-8")
     assert bench(["check", str(path)]) != 0
 

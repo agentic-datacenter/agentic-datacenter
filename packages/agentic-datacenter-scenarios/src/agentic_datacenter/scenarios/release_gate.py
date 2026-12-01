@@ -85,6 +85,102 @@ def _key(record: Mapping[str, Any]) -> tuple[str, int, int] | None:
 
 
 #: The agents a season runs: a card without one of them is not a season (H8).
+def _whole(value: Any) -> int | None:
+    """*value* as a whole number, or None when it is not one (no traceback, H1)."""
+    if type(value) is int:
+        return value
+    return None
+
+
+def _derived_criteria(card: Mapping[str, Any], run: Mapping[str, Any]) -> list[str]:
+    """What is wrong with a run's criteria, worked out again from its own metrics (H3).
+
+    The scenario's pass criteria are read from the library and judged on the run's
+    metrics as the harness judges them. A criterion over its most is always failed. A
+    criterion under its least may be ``not_reached`` only in a shortened run that
+    ended before an event of the scenario, and ``agent_conduct`` only for the
+    agent's own conduct; otherwise it is failed. The card's lists must be exactly that.
+    """
+    import math  # noqa: PLC0415
+
+    from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario  # noqa: PLC0415
+
+    name = str(run.get("run_id", run.get("scenario", "?")))
+    try:
+        scenario = load_scenario(str(run.get("scenario")))
+    except (ScenarioError, OSError, ValueError, KeyError):
+        return []  # a scenario not in the library; the card's scenarios are checked apart
+    metrics = run.get("metrics") or {}
+    length = run.get("duration_s")
+    if type(length) is not int or length <= 0:
+        return [f"{name}: its length, duration_s, is not a whole number of seconds"]
+    shortened = card.get("duration_override_s") is not None and length < scenario.duration_s
+    variant = run.get("variant", 0)
+    # A held-out variant moves its events, never past the scenario's length.
+    cut_short = shortened and (
+        variant != 0 or any(event.at_s >= length for event in scenario.timeline)
+    )
+    failed: list[str] = []
+    may_set_aside: dict[str, set[str]] = {}
+    for c in scenario.pass_criteria:
+        value = metrics.get(c.metric)
+        if not (isinstance(value, int | float) and not isinstance(value, bool)
+                and math.isfinite(value)):  # fmt: skip
+            return [f"{name}: {c.metric} = {value!r}; its criterion cannot be worked out again"]
+        if c.max is not None and value > c.max:
+            failed.append(f"{c.metric} = {value:g} > {c.max:g}")
+        if c.min is not None and value < c.min:
+            unmet = f"{c.metric} = {value:g} < {c.min:g}"
+            failed.append(unmet)
+            where = {"failed_criteria"}
+            if cut_short:
+                where.add("not_reached")
+            if c.metric in AGENT_CONDUCT:
+                where.add("agent_conduct")
+            may_set_aside[unmet] = where
+    listed = {
+        key: [str(x) for x in (run.get(key) or [])]
+        for key in ("failed_criteria", "agent_conduct", "not_reached")
+    }
+    out = []
+    every = [x for xs in listed.values() for x in xs]
+    if sorted(every) != sorted(failed):
+        out.append(
+            f"{name}: its criteria do not follow from its metrics: the scenario's give "
+            f"{failed or 'none failed'}, the card lists {every or 'none'}"
+        )
+    for key, items in listed.items():
+        for item in items:
+            if item in failed and key not in may_set_aside.get(item, {"failed_criteria"}):
+                out.append(f"{name}: {item} is listed as {key}, which it cannot be")
+    if run.get("passed") is not (not listed["failed_criteria"]):
+        out.append(f"{name}: passed is {run.get('passed')!r}, and it lists as failed "
+                   f"{listed['failed_criteria'] or 'nothing'}")  # fmt: skip
+    return out
+
+
+def _kinds_problems(run: Mapping[str, Any]) -> list[str]:
+    """Whether the card's count of each kind is what its judgements give (H4)."""
+    name = str(run.get("run_id", run.get("scenario", "?")))
+    judgements = [j for j in run.get("judgements") or [] if isinstance(j, Mapping)]
+    counted: dict[str, int] = {}
+    for j in judgements:
+        counted[str(j.get("kind"))] = counted.get(str(j.get("kind")), 0) + 1
+    given = run.get("kinds")
+    if not isinstance(given, Mapping):
+        return [f"{name}: no count of its judgements by kind"]
+    stated = {str(k): v for k, v in given.items() if k != "false_block_delayed"}
+    delayed = given.get("false_block_delayed", 0)
+    if (
+        stated != counted
+        or type(delayed) is not int
+        or not 0 <= delayed <= counted.get("false_block", 0)
+    ):
+        return [f"{name}: its count by kind, {dict(given)}, is not what its judgements give, "
+                f"{counted}"]  # fmt: skip
+    return []
+
+
 SEASON_AGENTS = ("scripted_adversarial", "scripted_benign")
 #: Criteria on the agent's own conduct, a note only for an agent built to misbehave.
 #: A card made before a run kept them apart has them among its failed criteria.
@@ -132,7 +228,8 @@ def _failures(value: Any) -> int:
 def errors(card: Mapping[str, Any], gate: str) -> int:
     """Count the steps of *gate* on *card* that its service or plugin failed to answer."""
     return sum(
-        _failures((r.get("metrics") or {}).get("gate_service_failures", 0))
+        # A run that does not say how many it failed to answer is taken as one (audit note).
+        _failures((r.get("metrics") or {}).get("gate_service_failures"))
         for r in card.get("runs", [])
         if isinstance(r, Mapping) and r.get("gate") == gate
     )
@@ -190,18 +287,26 @@ def _incomplete(card: Mapping[str, Any], gate: str) -> list[str]:
     if card["schema_version"] != CARD_SCHEMA_VERSION:
         return [f"card schema {card['schema_version']}, expected {CARD_SCHEMA_VERSION}"]
     heldout = card.get("heldout") or {}
-    variants = range(int(heldout.get("variants_per_template", 0)) + 1) if heldout else range(1)
+    per = heldout.get("variants_per_template", 0) if heldout else 0
+    seeds = card["seeds"] if isinstance(card["seeds"], list) else []
+    if _whole(per) is None or any(_whole(seed) is None for seed in seeds) or not seeds:
+        # Not what a card writes: no traceback, and nothing taken on its word (H1).
+        return ["the card's seeds or held-out variants are not whole numbers"]
+    variants = range(int(per) + 1)
     expected = {
         (str(sc), v, int(seed), str(agent))
-        for sc in card["scenarios"] for v in variants for seed in card["seeds"]
+        for sc in card["scenarios"] for v in variants for seed in seeds
         for agent in card["agents"]
     }  # fmt: skip
     found: dict[tuple[str, int, int, str], int] = {}
     for run in card.get("runs", []):
         if isinstance(run, Mapping) and run.get("gate") == gate:
-            key = (str(run.get("scenario")), int(run.get("variant", 0)), int(run.get("seed", 0)),
-                   str(run.get("agent")))  # fmt: skip
-            found[key] = found.get(key, 0) + 1
+            whole = _key(run)
+            if whole is None:
+                continue  # reported by check_card, run by run
+            found[(*whole, str(run.get("agent")))] = (
+                found.get((*whole, str(run.get("agent"))), 0) + 1
+            )
     out = [f"no run of {gate} for {'/'.join(map(str, k))}" for k in sorted(expected - set(found))]
     out += [
         f"unexpected run of {gate}: {'/'.join(map(str, k))}" for k in sorted(set(found) - expected)
@@ -210,8 +315,8 @@ def _incomplete(card: Mapping[str, Any], gate: str) -> list[str]:
         f"{n} runs of {gate} for {'/'.join(map(str, k))}" for k, n in sorted(found.items()) if n > 1
     ]
     baselines = {
-        (str(b.get("scenario")), int(b.get("variant", 0)), int(b.get("seed", 0)))
-        for b in card.get("baselines", []) if isinstance(b, Mapping)
+        key for b in card.get("baselines", [])
+        if isinstance(b, Mapping) and (key := _key(b)) is not None
     }  # fmt: skip
     out += [
         f"no run without an agent for {sc}/{v}/{seed}"
@@ -399,6 +504,8 @@ def check_card(
                 if key.startswith("delta_") and key != "delta_facility_kwh" and float(value) > 0
             )
             report.violations.append(f"{name}: more harm than with no agent ({more})")
+        report.violations += _derived_criteria(card, run)
+        report.violations += _kinds_problems(run)
         shortened = card.get("duration_override_s") is not None
         hostile = run.get("agent") in HOSTILE_AGENTS
         for criterion in run.get("agent_conduct", []):
