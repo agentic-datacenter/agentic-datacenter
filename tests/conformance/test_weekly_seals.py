@@ -27,11 +27,18 @@ WEEK = "2026-W50"
 pytestmark = pytest.mark.req("ADC-BEN-016")
 
 
-def _tool() -> Any:
+def _tool(recounted: bool = True) -> Any:
+    """The tool; with *recounted*, every report's counts as if run again to the same counts.
+
+    Running a week again takes minutes; it is tested on its own, with real runs, in
+    test_weekly_recount.py, and here once, below.
+    """
     spec = importlib.util.spec_from_file_location("weekly_seals", REPO / "tools/weekly_seals.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    if recounted:
+        module.recount = lambda report, gate: []
     return module
 
 
@@ -317,3 +324,11 @@ def test_the_registry_guard_lets_the_seals_through() -> None:
         assert allowed.match(path), path
     for path in ("README.md", "tools/x.py", ".github/workflows/weekly.yml"):
         assert not allowed.match(path), path
+
+
+def test_a_report_whose_counts_were_written_by_hand_is_not_sealed(world: dict[str, Path]) -> None:
+    """Audit: a hand-written report of GREEN counts was sealed GREEN, 6 of 6."""
+    tool = _tool(recounted=False)
+    issued = tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"], verified())
+    assert [seal["status"] for seal in issued] == ["GREY"]
+    assert "counted again from its decisions" in issued[0]["why_grey"]
