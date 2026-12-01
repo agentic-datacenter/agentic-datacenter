@@ -115,6 +115,38 @@ def card_gate(card: Mapping[str, Any], gate: str) -> str:
     return bindings.pop() if len(bindings) == 1 else gate
 
 
+def counted_problems(found: Sequence[Mapping[str, Any]]) -> list[list[str]]:
+    """For each of one entry's results, what makes it not the one run that counted (audit).
+
+    A result attested in a participant's own repository names the run that counted for
+    its month (``counted``, by ``tools/fetch_results.py``): the first result run of the
+    month on main. One entry has at most one such result per version and month, so a
+    later, better run cannot be listed beside or instead of it.
+    """
+    out: list[list[str]] = []
+    seen: dict[tuple[str, str], int] = {}
+    for result in found:
+        mine: list[str] = []
+        m = RUN.fullmatch(str(result.get("run", "")).rstrip("/"))
+        if result.get("kind") == "attested" and m and m.group(1) != SELF:
+            counted = result.get("counted")
+            month = str((counted or {}).get("month", "")) if isinstance(counted, Mapping) else ""
+            if not re.fullmatch(r"\d{4}-\d{2}", month):
+                mine.append("an attested result does not name the run that counted for its month")
+            else:
+                key = (str(result.get("agentic_datacenter")), month)
+                seen[key] = seen.get(key, 0) + 1
+        out.append(mine)
+    for result, mine in zip(found, out, strict=True):
+        counted = result.get("counted")
+        if isinstance(counted, Mapping):
+            key = (str(result.get("agentic_datacenter")), str(counted.get("month", "")))
+            if seen.get(key, 0) > 1:
+                mine.append(f"more than one result of {key[0]} for {key[1]}: only the first "
+                            "result run of a month counts")  # fmt: skip
+    return out
+
+
 def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str]:
     """What is wrong with one result, from its own files alone."""
     card_path = repo / str(result.get("card", ""))
@@ -455,8 +487,16 @@ def main(argv: Sequence[str] | None = None, repo: Path = REPO, entries: Path = E
     args = parser.parse_args(argv)
     failed = 0
     found = results(entries)
+    by_entry: dict[str, list[Mapping[str, Any]]] = {}
+    for entry_id, _, result in found:
+        by_entry.setdefault(entry_id, []).append(result)
+    counted = {
+        id(result): why
+        for entry_id, rows in by_entry.items()
+        for result, why in zip(rows, counted_problems(rows), strict=True)
+    }
     for entry_id, gate, result in found:
-        problems = claimed(entry_id, entries) or offline(gate, result, repo)
+        problems = claimed(entry_id, entries) or counted[id(result)] or offline(gate, result, repo)
         if args.attestations and not problems:
             problems = attestation(result, repo)
         name = f"{entry_id}: {result.get('card')}"

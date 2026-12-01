@@ -2,10 +2,13 @@
 
     python tools/fetch_results.py sync [--dry-run]
 
-For each entry that names where its workflow runs (``ci: {repository, workflow}``), the
-newest successful runs of that workflow on its main branch are read through the GitHub
-API. A run whose artifact ``agentic-datacenter-stable-result-<run>`` holds a result to
-report, and that is not in the entry yet, is taken thus:
+For each entry that names where its workflow runs (``ci: {repository, workflow}``), every
+run of that workflow is read through the GitHub API. For the newest month with a result,
+the run that counts is the first scheduled or started run on the main branch, created in
+that month, whose artifact is ``agentic-datacenter-stable-result-<run>``, whatever it came
+to. A later run of the month never replaces it, and a run missing from the numbers before
+it (deleted) makes the month's result refused, so a system cannot pick its best run
+(audit). The run that counts, if not in the entry yet, is taken thus:
 
 1. Only the files a benchmark writes are read from the artifact, by name and with a
    size limit, as data; nothing in it is run.
@@ -121,29 +124,83 @@ def _listed(entry: Mapping[str, Any], run: int) -> bool:
                for r in entry.get("results") or [])  # fmt: skip
 
 
+#: The events of a run that may make a result to report (examples/ci).
+RESULT_EVENTS = ("schedule", "workflow_dispatch")
+#: Pages of 100 runs read at most.
+MAX_PAGES = 10
+
+
+def _number(run: Mapping[str, Any]) -> int:
+    value = run.get("run_number")
+    return value if isinstance(value, int) and not isinstance(value, bool) else -1
+
+
+def _all_runs(repository: str, workflow: str) -> list[dict[str, Any]]:
+    """Every run of the workflow, of every branch and event, newest first."""
+    runs: list[dict[str, Any]] = []
+    for page in range(1, MAX_PAGES + 1):
+        found = github_api.get(
+            f"/repos/{repository}/actions/workflows/{workflow}/runs?per_page=100&page={page}"
+        )
+        batch = [r for r in (found or {}).get("workflow_runs", []) if isinstance(r, dict)]
+        runs += batch
+        if len(batch) < 100:
+            break
+    return runs
+
+
+def _result_artifact(repository: str, run: Mapping[str, Any]) -> dict[str, Any] | None:
+    found = github_api.get(f"/repos/{repository}/actions/runs/{run['id']}/artifacts")
+    for artifact in (found or {}).get("artifacts", []):
+        if str(artifact.get("name", "")).startswith((ARTIFACT, VERIFY_ARTIFACT)):
+            return dict(artifact)
+    return None
+
+
 def candidates(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The entry's runs with a result to report that it does not list yet, newest first."""
+    """The run that counts for the newest month with a result, if the entry does not list it.
+
+    One item, ``{run, artifact, counted}``, or with ``problems`` when the month's result
+    cannot count; none when there is no result, or the month's run is listed already.
+    """
     repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
-    runs = github_api.get(
-        f"/repos/{repository}/actions/workflows/{workflow}/runs"
-        "?status=success&branch=main&per_page=20"
-    )
-    out = []
-    for run in (runs or {}).get("workflow_runs", []):
-        if _listed(entry, int(run["id"])):
+    every = sorted(_all_runs(repository, workflow), key=lambda r: (_number(r), int(r["id"])))
+    eligible = [r for r in every if r.get("head_branch") == "main"
+                and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"]  # fmt: skip
+    months = sorted({str(r.get("created_at", ""))[:7] for r in eligible}, reverse=True)
+    for month in months:
+        in_month = [r for r in eligible if str(r.get("created_at", ""))[:7] == month]
+        results = [(r, a) for r in in_month if (a := _result_artifact(repository, r)) is not None]
+        if not results:
             continue
-        found = github_api.get(f"/repos/{repository}/actions/runs/{run['id']}/artifacts")
-        for artifact in (found or {}).get("artifacts", []):
-            name = str(artifact.get("name", ""))
-            if name.startswith((ARTIFACT, VERIFY_ARTIFACT)) and not artifact.get("expired"):
-                out.append({"run": run, "artifact": artifact})
-    return out
+        run, artifact = results[0]
+        if _listed(entry, int(run["id"])):
+            return []
+        counted = {"month": month, "run_number": _number(run),
+                   "result_runs_in_month": len(results)}  # fmt: skip
+        found: dict[str, Any] = {"run": run, "artifact": artifact, "counted": counted}
+        before = [_number(r) for r in every if str(r.get("created_at", ""))[:7] < month]
+        numbers = {_number(r) for r in every}
+        # From the last run listed before the month; with none, from the oldest listed.
+        base = max(before) if before else min(numbers) - 1
+        missing = [n for n in range(base + 1, _number(run)) if n not in numbers]
+        if missing:
+            found["problems"] = [
+                f"run {missing[0]} of {workflow}, before the run that counts for {month}, "
+                "is missing: a deleted run is not passed over"
+            ]
+        elif artifact.get("expired"):
+            found["problems"] = [f"the artifact of the run that counts for {month} has expired"]
+        return [found]
+    return []
 
 
 def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: Path = REPO,
          dry_run: bool = False) -> tuple[str | None, list[str]]:  # fmt: skip
     """Check one run's result and propose it; return the pull request and any problems."""
     run, artifact = found["run"], found["artifact"]
+    if found.get("problems"):
+        return None, list(found["problems"])
     if int(artifact.get("size_in_bytes", 0)) > github_api.MAX_BYTES:
         return None, ["its artifact is larger than a result can be"]
     data = github_api.request("GET", str(artifact["archive_download_url"]))
@@ -164,6 +221,8 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
         "made": str(run.get("created_at", ""))[:10],
         "version": str(run.get("head_sha", "")),
     }
+    if found.get("counted"):
+        result["counted"] = dict(found["counted"])
     problems = check_results.claimed(
         str(entry["id"]), repo / "docs/bench/participants"
     ) or check_results.offline(str(entry["gate"]), result, repo)
