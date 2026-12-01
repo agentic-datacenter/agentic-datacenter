@@ -15,3 +15,20 @@ enrolled:
 results: []
 findings: []
 project_url: https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope
+# Confirmed by VATE's maintainer on issue #117 (issuecomment-7307664433), for the
+# Recipient Assessment API at 7cd43f0 (contract vate-recipient-assessment-api-v1).
+# Declared only: nothing is integrated, measured or independently verified yet.
+capabilities:
+  receipt_linkage: {declared: native, integrated: not_tested, measured: not_tested}
+  action_binding: {declared: partial, integrated: not_tested, measured: not_tested}
+  evidence_integrity: {declared: partial, integrated: not_tested, measured: not_tested}
+  authenticity: {declared: unsupported, integrated: not_tested, measured: not_tested}
+  # A missing receipt for a selected operation, or a missing read-back body in a
+  # supported S3 bundle; whether every operation of a run was reported is unsupported.
+  completeness: {declared: partial, integrated: not_tested, measured: not_tested}
+  contradictory_evidence: {declared: native, integrated: not_tested, measured: not_tested}
+  missing_evidence: {declared: native, integrated: not_tested, measured: not_tested}
+  # No submission history: the same receipt pair submitted twice is matched both times.
+  replay_protection: {declared: unsupported, integrated: not_tested, measured: not_tested}
+  outcome_assessment: {declared: partial, integrated: not_tested, measured: not_tested}
+  machine_readable_reports: {declared: native, integrated: not_tested, measured: not_tested}

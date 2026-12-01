@@ -164,11 +164,18 @@ def test_no_consent_still_means_no_name() -> None:
     assert any("no consent, no name" in p for p in participants._problems(entry, "checker", REPO))
 
 
-def test_vates_proposed_capabilities_are_not_in_its_entry() -> None:
+def test_vates_confirmed_capabilities_are_in_its_entry_as_declared_only() -> None:
     entry = yaml.safe_load((REPO / "docs/bench/participants/vate.yaml").read_text())
-    assert "capabilities" not in entry
+    caps = entry["capabilities"]
+    assert set(caps) == set(participants.ROLES["verification"])
+    # The two ratings VATE's maintainer changed on #117.
+    assert caps["completeness"]["declared"] == "partial"
+    assert caps["replay_protection"]["declared"] == "unsupported"
+    # Confirmed is declared, not integrated, measured or independently verified.
+    assert all(c["integrated"] == c["measured"] == "not_tested" for c in caps.values())
+    assert not any("independently_verified" in c for c in caps.values())
     proposal = (REPO / "docs/bench/participants/proposals/vate.md").read_text()
-    assert "Proposed, not confirmed" in proposal
+    assert "Confirmed by VATE's maintainer" in proposal
 
 
 def test_a_verification_result_naming_no_frozen_pack_or_no_card_is_refused(tmp_path: Path) -> None:
@@ -203,9 +210,9 @@ def test_a_tick_on_the_form_is_never_dropped_silently() -> None:
             assert key in participants.CAPABILITIES, key
 
 
-def test_vates_unconfirmed_word_is_said_pending_where_it_is_read() -> None:
+def test_vates_confirmed_word_is_read_as_cannot_tell() -> None:
     from agentic_datacenter.scenarios import verification as v
 
     proposal = (REPO / "docs/bench/participants/proposals/vate.md").read_text()
     assert v.NATIVE_OUTCOMES["supported_under_local_assumptions"] == "cannot_tell"
-    assert "cannot_tell, until confirmed" in proposal
+    assert "| `supported_under_local_assumptions` (S3) | cannot_tell | confirmed" in proposal

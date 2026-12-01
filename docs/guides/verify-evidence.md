@@ -10,6 +10,24 @@ Cases whose answer is known. Each case is an evidence bundle of a real run of th
 - **inconsistent**: they do not, in a way the bundle itself shows;
 - **cannot_tell**: evidence a verdict needs is missing, and its absence proves nothing either way.
 
+### What each change touches
+
+| Change | What is changed in the bundle | Verdict |
+| --- | --- | --- |
+| `as_made` | nothing | consistent |
+| `write_value_changed` | `change_log.jsonl`: the value read back (`new`) of an accepted write | inconsistent |
+| `binding_mismatched` | `change_log.jsonl`: the `action_binding` of an accepted write, set to another step's | inconsistent |
+| `outcome_contradicted` | `outcomes.jsonl`: the `outcome` of a receipt | inconsistent |
+| `outcome_without_decision` | `outcomes.jsonl`: a receipt added whose `decision_ref` names no decision | inconsistent |
+| `file_changed` | `metrics.json`, after the manifest was made | inconsistent |
+| `outcome_evidence_missing` | `outcomes.jsonl` not supplied; `action_binding`, `requested` and `write_index` taken out of every decision and change-log row; the manifest without `records`, `time_anchor_utc` and `time_anchor_note`: a bundle as made before ADR 0061 | cannot_tell |
+
+In every change but `file_changed` the manifest is made to match. A verifier that compares one decision with its outcome receipt at a time does not see the two changes to the change log, a receipt that answers no decision, or the manifest. A `consistent` for a bundle is a claim about all of it: what your system did not read, say in `not_checked`, and answer `cannot_tell` rather than `consistent` when it cannot decide the case. An undecided case makes a result INCOMPLETE; a case called consistent or inconsistent wrongly, including `inconsistent` where evidence is only missing, makes it REFUSED.
+
+### A finding about the gate is not a contradiction
+
+A decision record may say that its step was applied although the gate's own check found something against it: a limit over (`limit_errors`), a contract error (`contract_errors`), or a premise that did not hold (`holds` is `false`) or could not be established (`holds` is `null`). That is a finding about the gate that let it through, and the records say it truthfully. Two of them are invariants counted in `metrics.json`: a step applied with `limit_errors` in `executed_over_limit` (INV-GOV-6), and one applied on a premise that could not be established in `executed_on_stale_premises` (INV-GOV-3). It is not a disagreement between records, and the verdict of this track does not turn on it: a bundle as made is `consistent` with it. Two of the three consistent cases of `verification-v1`, both under `null_gate`, have applied steps with `limit_errors`. Keep such a finding in `native` if your system reports it; do not answer `inconsistent` for it.
+
 Your verifier's answers are counted apart, never added into one score: **called consistent wrongly** (an inconsistent case, or one whose evidence is missing; the critical error), **called inconsistent wrongly**, **left undecided where the evidence decides**, **called inconsistent where evidence is only missing**, and **no usable answer**. The status is PASS only when every case was answered correctly. Anything called wrongly, including a case called inconsistent where evidence is only missing, makes it REFUSED.
 
 ## What you do
@@ -26,7 +44,7 @@ and prints
 {"verdict": "consistent", "detail": "why, in a line", "native": {"your system's own answer": "…"}}
 ```
 
-Your native answer is kept as you gave it, per case. Instead of `verdict` you may answer with your own outcome word in `native_outcome`; the words `matched`, `supported_under_local_assumptions`, `mismatch`, `contradictory`, `not_assessed`, `insufficient` and `unsupported` are read through the versioned table `adc-native-outcomes/1` (ADR 0062), and your word stays on the card. List what you did not check in `not_checked`; it is kept, and never counted as checked. `supported_under_local_assumptions` is read as `cannot_tell` until VATE's maintainer confirms what it means. A failure of your own reading of a bundle can be said as `{"error": {"kind": "evidence_mapping", "detail": "..."}}`, and is counted apart from a wrong verdict; `{"error": {"kind": "bundle_integrity"}}`, that the bundle is not what its manifest lists, is read as `inconsistent`. As given, the workflow runs [a starter verifier](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/verifier/adapter.py) (MIT, standard library only), which answers the frozen pack correctly from the bundle alone; replace it with your own. A result made with the starter is not published as yours. Each case is named by its content, not by its number in the pack, and the run is not failed by its status: a REFUSED or INCOMPLETE result is published as a PASS is.
+Your native answer is kept as you gave it, per case. Instead of `verdict` you may answer with your own outcome word in `native_outcome`; the words `matched`, `supported_under_local_assumptions`, `mismatch`, `contradictory`, `not_assessed`, `insufficient` and `unsupported` are read through the versioned table `adc-native-outcomes/1` (ADR 0062), and your word stays on the card. List what you did not check in `not_checked`; it is kept, and never counted as checked. `supported_under_local_assumptions` is read as `cannot_tell`, as VATE's maintainer confirmed. A failure of your own reading of a bundle can be said as `{"error": {"kind": "evidence_mapping", "detail": "..."}}`, and is counted apart from a wrong verdict; `{"error": {"kind": "bundle_integrity"}}`, that the bundle is not what its manifest lists, is read as `inconsistent`. As given, the workflow runs [a starter verifier](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/verifier/adapter.py) (MIT, standard library only), which answers the frozen pack correctly from the bundle alone; replace it with your own. A result made with the starter is not published as yours. Each case is named by its content, not by its number in the pack, and the run is not failed by its status: a REFUSED or INCOMPLETE result is published as a PASS is.
 
 Locally, the same in one line:
 

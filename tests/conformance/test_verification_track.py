@@ -372,7 +372,7 @@ def test_a_bundle_integrity_answer_is_read_as_inconsistent() -> None:
     assert mapping.verdict is None and mapping.error_kind == "evidence_mapping"
 
 
-def test_an_unconfirmed_native_word_never_counts_toward_pass() -> None:
+def test_supported_under_local_assumptions_never_counts_toward_pass() -> None:
     assert v.read_answer({"native_outcome": "supported_under_local_assumptions"}).verdict == (
         "cannot_tell"
     )
@@ -411,3 +411,35 @@ def test_the_site_draws_each_report_from_its_card(tmp_path: Path) -> None:
     assert reports.main(["--site", str(tmp_path)]) == 0
     drawn = tmp_path / "results/remora/benchmark-v1.7/report.html"
     assert drawn.read_text() == reports.drawn_page(card)
+
+
+# --- after VATE's questions on #117 ---------------------------------------------------
+
+
+def test_the_guide_says_what_each_change_touches() -> None:
+    guide = (REPO / "docs/guides/verify-evidence.md").read_text()
+    table = guide.split("### What each change touches", 1)[1].split("###", 1)[0]
+    rows = {line.split("`", 2)[1] for line in table.splitlines() if line.startswith("| `")}
+    assert rows == set(v.CHANGES), "one row per change, and no other"
+    for kind, (verdict, _) in v.CHANGES.items():
+        assert f"| `{kind}` |" in table and table.split(f"| `{kind}` |", 1)[1].split("\n", 1)[
+            0
+        ].rstrip().endswith(f"| {verdict} |"), kind
+
+
+def test_a_finding_about_the_gate_is_consistent_as_made(pack: tuple) -> None:
+    # An applied step over a limit is the gate's finding (INV-GOV-6), not a contradiction:
+    # the guide says the frozen pack's consistent cases hold such steps; they do.
+    _, cases = pack
+    over = [
+        c.id
+        for c in cases
+        if c.expected == "consistent"
+        and any(
+            json.loads(line).get("limit_errors") and json.loads(line).get("outcome") == "APPLIED"
+            for line in c.files["decisions.jsonl"].splitlines()
+            if line.strip()
+        )
+    ]
+    assert len(over) == 2, over
+    assert all(".null_gate." in c.source for c in cases if c.id in over), "both under null_gate"

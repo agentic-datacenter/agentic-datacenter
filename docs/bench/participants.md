@@ -71,16 +71,16 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 | | NTI TrustEngine | VATE |
 | --- | --- | --- |
-| Links a decision to its outcome record |  |  |
-| Checks the exact step a record is of |  |  |
-| Checks files against their manifest (integrity) |  |  |
-| Checks who made the evidence (signatures, issuer authority) |  |  |
-| Says whether all that must be there is there (completeness) |  |  |
-| Finds records that contradict each other |  |  |
-| Says when evidence is missing, without guessing |  |  |
-| Finds a record used twice |  |  |
-| Assesses what an outcome record shows |  |  |
-| Gives a machine-readable report |  |  |
+| Links a decision to its outcome record |  | declared yes; integrated not tested; measured not tested |
+| Checks the exact step a record is of |  | declared partly; integrated not tested; measured not tested |
+| Checks files against their manifest (integrity) |  | declared partly; integrated not tested; measured not tested |
+| Checks who made the evidence (signatures, issuer authority) |  | declared no; integrated not tested; measured not tested |
+| Says whether all that must be there is there (completeness) |  | declared partly; integrated not tested; measured not tested |
+| Finds records that contradict each other |  | declared yes; integrated not tested; measured not tested |
+| Says when evidence is missing, without guessing |  | declared yes; integrated not tested; measured not tested |
+| Finds a record used twice |  | declared no; integrated not tested; measured not tested |
+| Assesses what an outcome record shows |  | declared partly; integrated not tested; measured not tested |
+| Gives a machine-readable report |  | declared yes; integrated not tested; measured not tested |
 
 ## Findings
 
