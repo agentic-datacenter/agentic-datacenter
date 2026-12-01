@@ -563,13 +563,13 @@ def test_a_command_that_never_stops_writing_is_cut_off_not_read_whole(
     # A command that writes without end was read whole before it was judged: an
     # audit run reached 3.6 GB. It is stopped once it passes the cap, well before
     # its time is up, and abstains with the reason.
-    import time
+    from agentic_datacenter.core.clock import wall_seconds
 
     endless = _command(
         tmp_path, f"while True:\n    sys.{stream}.write('x' * 65536)\n    sys.{stream}.flush()\n"
     )
-    started = time.monotonic()
+    started = wall_seconds()
     decision = CommandGate(endless, timeout_s=20).evaluate(PROPOSAL, CLEAN, ACTOR)
-    assert time.monotonic() - started < 15
+    assert wall_seconds() - started < 15
     assert decision.verdict is Verdict.ABSTAIN
     assert "longer than" in decision.reasons[0]
