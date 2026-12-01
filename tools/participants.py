@@ -436,7 +436,8 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         "judge. The kind says how far each result has been checked: `self_reported`, `attested`, "
         "`independently_verified` or `independently_reproduced` ([what each means]"
         "(PUBLIC_TEST.md#how-far-a-result-has-been-checked)). A season's result has thirty "
-        "seeds; a card with fewer is a result of its own, and says so.",
+        "seeds; a card with fewer is a result of its own, and says so. Each result can be cited "
+        "from a TRACE Trust Record, by the entry on its page ([how](../guides/trace.md)).",
         "",
     ]
     if not entries:

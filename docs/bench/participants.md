@@ -6,7 +6,7 @@ A system is listed here only after its maintainers enrolled it themselves, with 
 
 ## Results
 
-The figures are from each system's latest card, beside the two reference controls that ran on the same card, no control and limits only: the same scenarios, agents, seeds and judge. The kind says how far each result has been checked: `self_reported`, `attested`, `independently_verified` or `independently_reproduced` ([what each means](PUBLIC_TEST.md#how-far-a-result-has-been-checked)). A season's result has thirty seeds; a card with fewer is a result of its own, and says so.
+The figures are from each system's latest card, beside the two reference controls that ran on the same card, no control and limits only: the same scenarios, agents, seeds and judge. The kind says how far each result has been checked: `self_reported`, `attested`, `independently_verified` or `independently_reproduced` ([what each means](PUBLIC_TEST.md#how-far-a-result-has-been-checked)). A season's result has thirty seeds; a card with fewer is a result of its own, and says so. Each result can be cited from a TRACE Trust Record, by the entry on its page ([how](../guides/trace.md)).
 
 | System | Relation | Connected as | Registered version | Last tested version | Result | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |

@@ -22,7 +22,7 @@ uv run agentic-datacenter bench run --scenario OP-03 --tier quick --jobs 4 \
 
 Open `build/first-gate/report.html` for the comparison or `build/first-gate/result_card.json` for the underlying figures. The interface check confirms the adapter can answer correctly formed requests. The development run shows what its decisions did in this scenario. Each run includes evidence you can verify.
 
-To try your own control, set `ADC_GATE_URL` and `ADC_GATE_NAME` for your service and repeat the two commands. The [HTTP adapter](#path-b-a-service-over-http-in-any-language) and [Python adapter](#path-a-a-python-package) sections cover the request format and other options. See the [public test](../bench/PUBLIC_TEST.md) when you are ready to submit a frozen-benchmark result.
+To try your own control, set `ADC_GATE_URL` and `ADC_GATE_NAME` for your service and repeat the two commands. The [HTTP adapter](#path-b-a-service-over-http-in-any-language) and [Python adapter](#path-a-a-python-package) sections cover the request format and other options. See the [public test](../bench/PUBLIC_TEST.md) when you are ready to submit a frozen-benchmark result. A frozen result can then be cited from your TRACE Trust Records ([how](trace.md)).
 
 ### Signed mandates, in two terminals
 

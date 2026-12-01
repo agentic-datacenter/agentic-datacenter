@@ -54,7 +54,7 @@ For a facility report, follow the [operator quickstart](docs/guides/bring-your-o
 
 [Your first half hour with a governance system](docs/guides/first-half-hour.md) · [How long a test takes](docs/bench/TIERS.md) · [How the benchmark works](docs/bench/HOW-IT-WORKS.md) · [Enrolled systems](docs/bench/participants.md) · [Public benchmark](docs/bench/PUBLIC_TEST.md) · [New scenarios every week](docs/bench/WEEKLY.md) · [Propose a scenario](docs/guides/propose-a-scenario.md) · [Grid connection requirements](docs/guides/grid-requirements.md) · [Register a gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml) · [Contribute measured data](docs/calibration/contribute-data.md) · [Contributing](CONTRIBUTING.md)
 
-Registration is always open. Public tests use frozen versions, and results on a facility of your own are never ranked as benchmark results. See [fairness](docs/bench/FAIRNESS.md) and [release checks](docs/guides/release-gate.md).
+Registration is always open. Public tests use frozen versions, and results on a facility of your own are never ranked as benchmark results. See [fairness](docs/bench/FAIRNESS.md) and [release checks](docs/guides/release-gate.md). A published result can be cited from a TRACE Trust Record, with one entry that pins its record ([share a result as TRACE evidence](docs/guides/trace.md)).
 
 ## Documentation
 

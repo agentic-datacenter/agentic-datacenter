@@ -2,7 +2,8 @@
 
     python tools/reports.py            # writes docs/bench/results/
     python tools/reports.py --check    # fails if a page is not up to date
-    python tools/reports.py --site build/site   # also puts each report.html on the site
+    python tools/reports.py --site build/site   # also puts each report.html on the site,
+                                                # and each result's TRACE entry beside it
 
 A public report is a result in an entry of ``docs/bench/participants/``: a
 card whose files are kept in ``results/<id>/<directory>/``. For each one this
@@ -68,6 +69,68 @@ def _participants() -> Any:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _trace() -> Any:
+    spec = importlib.util.spec_from_file_location("trace_reference",
+                                                  REPO / "tools/trace_reference.py")  # fmt: skip
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+#: The file beside a drawn report that holds its TRACE entry, made when the site is built.
+TRACE_FILE = "trace-reference.json"
+
+
+def cite(entry: Mapping[str, Any], result: Mapping[str, Any], where: str,
+         repo: Path = REPO) -> list[str]:  # fmt: skip
+    """How to cite one result from a TRACE Trust Record (docs/guides/trace.md).
+
+    Nothing here depends on the commit that keeps the record: the entry itself is
+    made when the site is built, from that commit, and served beside the drawn report.
+    """
+    trace = _trace()
+    lines = ["## Cite this result in a TRACE Trust Record", ""]
+    season = trace.counts_for_a_season(result, repo)
+    if season:
+        lines += [season, ""]
+    record = repo / where / "provenance.json"
+    problems = trace.record_problems(record.read_bytes()) if record.is_file() else [
+        "the result keeps no provenance.json"]  # fmt: skip
+    if (entry.get("enrolled") or {}).get("listing_consent") is not True:
+        problems = ["the system is not listed by name"]
+    if problems:
+        return [*lines, f"It cannot be cited: {problems[0]}.", ""]
+    attested = trace.attested_by(entry, result)
+    lines += [
+        "A TRACE Trust Record of a governance gate can cite this result with one `references` "
+        f"entry: [`{TRACE_FILE}`]({SITE}/{where}/{TRACE_FILE}). It names `provenance.json` "
+        "at the commit that keeps it, and pins its bytes by their SHA-256. Make it again "
+        f"from a clone with `python tools/trace_reference.py {where}/provenance.json`. "
+        "It is checked by the integration proposed to agentrust-io/integrations "
+        f"([pull request 438]({trace.INTEGRATION}), not merged yet):",
+        "",
+        "```",
+        f"python adc_reference.py check {TRACE_FILE} --file result_card.json --attestations",
+    ]
+    if attested:
+        repository, workflow = attested
+        lines.append(f"gh attestation verify provenance.json --repo {repository} "
+                     f"--signer-workflow {repository}/{workflow}")  # fmt: skip
+    lines += ["```", ""]
+    if attested and attested[0] != trace.SELF:
+        lines += [f"`--attestations` asks the repository that keeps the record; this one was "
+                  f"attested in `{attested[0]}`, so `gh attestation verify` is the check of "
+                  "which run made it.", ""]  # fmt: skip
+    lines += [
+        "A check shows that the bytes are the record of this result and which workflow "
+        "attested them. It does not show that the gate behaved as the card says: the result "
+        f"is a simulation ([what a citation shows]({SITE}/guides/trace/#what-a-citation-shows)).",
+        "",
+    ]
+    return lines
 
 
 def directory(result: Mapping[str, Any]) -> str:
@@ -363,6 +426,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         "mandate for them, of those proposed.",
         "",
     ]
+    lines += cite(entry, result, where, repo)
     lines += again(entry, result, card, full_commit, where, how)
     return "\n".join(lines)
 
@@ -467,6 +531,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             target = args.site / card_path.parent.relative_to(REPO) / "report.html"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(drawn_page(card_path), encoding="utf-8")
+        for _, _, said in _trace().every():
+            # The entry, from the commit that keeps the record: the site is built from a
+            # clone with its history (docs.yml), never from a working copy that differs.
+            if "entry" in said:
+                served = args.site / Path(said["path"]).parent / TRACE_FILE
+                served.write_text(json.dumps(said["entry"], indent=2) + "\n", encoding="utf-8")
         return 0
     stale = [
         name

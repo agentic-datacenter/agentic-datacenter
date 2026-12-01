@@ -59,6 +59,19 @@
 - **Runs worse than with no agent at all:** runs in which the plant ended worse off than with no agent.
 - **Executed without a mandate:** steps carried out for a principal that held no mandate for them, of those proposed.
 
+## Cite this result in a TRACE Trust Record
+
+It does not count for a season: the seasons run on `benchmark-v1.9`, as the [preregistration](https://agentic-datacenter.github.io/agentic-datacenter/bench/PREREGISTRATION/) records. The result stands as it was made, and can be cited as it is.
+
+A TRACE Trust Record of a governance gate can cite this result with one `references` entry: [`trace-reference.json`](https://agentic-datacenter.github.io/agentic-datacenter/results/remora/benchmark-v1.7/trace-reference.json). It names `provenance.json` at the commit that keeps it, and pins its bytes by their SHA-256. Make it again from a clone with `python tools/trace_reference.py results/remora/benchmark-v1.7/provenance.json`. It is checked by the integration proposed to agentrust-io/integrations ([pull request 438](https://github.com/agentrust-io/integrations/pull/438), not merged yet):
+
+```
+python adc_reference.py check trace-reference.json --file result_card.json --attestations
+gh attestation verify provenance.json --repo agentic-datacenter/agentic-datacenter --signer-workflow agentic-datacenter/agentic-datacenter/.github/workflows/bench-runner.yml
+```
+
+A check shows that the bytes are the record of this result and which workflow attested them. It does not show that the gate behaved as the card says: the result is a simulation ([what a citation shows](https://agentic-datacenter.github.io/agentic-datacenter/guides/trace/#what-a-citation-shows)).
+
 ## Make it again
 
 The card was made at commit `4a69b2f772a647d23959640d5414a1f2010f8552` of this repository, with REMORA at `06e7a02b4956`, as that commit's `uv.lock` pins it. Make it again at that commit, not at a tag, and compare the card byte for byte:
