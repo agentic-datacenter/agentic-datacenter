@@ -50,6 +50,12 @@ env:
   # Optional. The name on your results. Empty: your repository's name.
   ADC_NAME: ""
 
+# Every step runs in bash with errexit and pipefail, so a command that fails before
+# a pipe (`cmd | tee out`) fails its step instead of passing on tee's status.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     runs-on: ubuntu-latest

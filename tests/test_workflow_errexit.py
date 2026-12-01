@@ -7,6 +7,11 @@ can print PASS and exit 0 after the step that mattered failed. GitHub's default
 ``bash`` and ``sh`` shells run with ``-e``, so errexit is lost only by setting a
 shell of our own, by switching it off in the script, by swallowing a failure
 (``|| true``, ``|| :``, ``|| exit 0``) or by ``continue-on-error``.
+
+``-e`` alone does not see a failure before a pipe: ``cmd | tee out`` has the status
+of ``tee``. GitHub adds ``-o pipefail`` only when a workflow names ``shell: bash``,
+so every workflow does, in its ``defaults``, and no step or job sets a shell
+without it.
 """
 
 import re
@@ -161,3 +166,97 @@ def test_verify_run_publishes_a_status_but_not_a_crash(
     assert (done.returncode == 0) is passes, done.stderr.decode()
     if not passes:
         assert not (tmp_path / "log").exists(), "a failed run was recorded"
+
+
+# --- pipefail: a command that fails before a pipe fails its step -------------------
+
+#: What GitHub runs a step with for ``shell: bash``, and with no shell named.
+NAMED_BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
+UNNAMED = ["bash", "-e"]
+
+
+def shell_of(path: Path, job: str, step: dict) -> list[str]:
+    """The command GitHub would run *step* of *job* in *path* with."""
+    data = yaml.safe_load(path.read_text())
+    named = (
+        step.get("shell")
+        or ((data["jobs"][job].get("defaults") or {}).get("run") or {}).get("shell")
+        or ((data.get("defaults") or {}).get("run") or {}).get("shell")
+    )
+    if named is None:
+        return UNNAMED
+    assert named == "bash", f"{path.name}:{job}: shell {named!r}"
+    return NAMED_BASH
+
+
+@pytest.mark.parametrize("path", FILES, ids=[f.name for f in FILES])
+def test_every_workflow_runs_its_steps_with_pipefail(path: Path) -> None:
+    data = yaml.safe_load(path.read_text())
+    assert ((data.get("defaults") or {}).get("run") or {}).get("shell") == "bash", (
+        f"{path.name}: no defaults.run.shell: bash, so a pipe hides a failure"
+    )
+    for name, job in (data.get("jobs") or {}).items():
+        named = ((job.get("defaults") or {}).get("run") or {}).get("shell")
+        assert named in (None, "bash"), f"{path.name}:{name}: job shell {named!r}"
+        for step in job.get("steps") or []:
+            if "run" not in step:
+                continue
+            shell = str(step.get("shell", "bash"))
+            assert shell == "bash" or "pipefail" in shell, f"{path.name}:{name}: {shell!r}"
+            assert "+o pipefail" not in step["run"], f"{path.name}:{name}: pipefail off"
+
+
+def _step(path: Path, title: str) -> tuple[str, dict]:
+    data = yaml.safe_load(path.read_text())
+    for job, body in data["jobs"].items():
+        for step in body.get("steps") or []:
+            if step.get("name", "").startswith(title):
+                return job, step
+    raise AssertionError(f"no step {title!r} in {path.name}")
+
+
+def _run_step(tmp_path: Path, shell: list[str], script: str, uv_exit: int,
+              uv_out: str = "") -> int:  # fmt: skip
+    """Run a step's script with a stand-in ``uv`` that prints *uv_out* and exits."""
+    import os
+    import subprocess
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    fake = bin_dir / "uv"
+    fake.write_text(f"#!/bin/sh\nprintf '%s' '{uv_out}'\nexit {uv_exit}\n")
+    fake.chmod(0o755)
+    (tmp_path / "step.sh").write_text(script)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "ADC_BINDING": "nonesuch",
+           "ADC_RECEIPTS_FILE": str(tmp_path / "receipts"),
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")}  # fmt: skip
+    return subprocess.run([*shell, str(tmp_path / "step.sh")], cwd=tmp_path, env=env,
+                          capture_output=True, check=False).returncode  # fmt: skip
+
+
+PARTICIPANT = REPO / "examples" / "ci" / "agentic-datacenter.yml"
+
+
+@pytest.mark.parametrize(("uv_exit", "out", "fails"), [
+    (0, "PASSED", False),   # a gate that passes the interface check
+    (2, "", True),          # a gate that does not exist: the command fails, prints no FAILED
+    (1, "FAILED x", True),  # a gate that fails a check
+])  # fmt: skip
+def test_the_interface_check_step_fails_when_the_check_fails(
+    tmp_path: Path, uv_exit: int, out: str, fails: bool
+) -> None:
+    job, step = _step(PARTICIPANT, "Does your gate answer? The interface check")
+    shell = shell_of(PARTICIPANT, job, step)
+    assert (_run_step(tmp_path, shell, step["run"], uv_exit, out) != 0) is fails
+    if uv_exit == 2:
+        # Control: without pipefail, as before, the same step passed.
+        assert _run_step(tmp_path, UNNAMED, step["run"], uv_exit, out) == 0
+
+
+@pytest.mark.parametrize(("uv_exit", "fails"), [(0, False), (4, False), (1, True), (2, True)])
+def test_the_scenario_step_tells_criteria_not_met_from_a_failure(
+    tmp_path: Path, uv_exit: int, fails: bool
+) -> None:
+    job, step = _step(PARTICIPANT, "One run, with its evidence bundle")
+    shell = shell_of(PARTICIPANT, job, step)
+    assert (_run_step(tmp_path, shell, step["run"], uv_exit) != 0) is fails

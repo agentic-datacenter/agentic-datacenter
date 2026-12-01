@@ -70,6 +70,12 @@ env:
   # Only for a Python package gate: its entry-point name, used instead of ADC_GATE.
   ADC_PACKAGE_GATE: ""
 
+# Every step runs in bash with errexit and pipefail, so a command that fails before
+# a pipe (`cmd | tee out`) fails its step instead of passing on tee's status.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   gate:
     runs-on: ubuntu-latest
@@ -162,9 +168,18 @@ jobs:
       - name: One run, with its evidence bundle and receipts
         working-directory: adc
         run: |
+          # 4: the run's own criteria were not met, and its bundle is written; any other
+          # failure (1 an error, 2 a wrong use) stops the job.
+          status=0
           : > "$ADC_RECEIPTS_FILE"  # only this run's receipts, not the interface check's
           uv run agentic-datacenter scenario run OP-03 --gate "$ADC_BINDING" --seconds 1800 \
-            --out ../result/evidence || echo "the scenario's own criteria were not met; see the bundle"
+            --out ../result/evidence || status=$?
+          if [ "$status" -eq 4 ]; then
+            echo "the scenario's own criteria were not met; see the bundle"
+          elif [ "$status" -ne 0 ]; then
+            echo "::error title=The scenario run failed::exit status $status"
+            exit "$status"
+          fi
           if [ -s "$ADC_RECEIPTS_FILE" ]; then
             uv run agentic-datacenter gate verify-receipts ../result/evidence "$ADC_RECEIPTS_FILE"
             : > "$ADC_RECEIPTS_FILE"
