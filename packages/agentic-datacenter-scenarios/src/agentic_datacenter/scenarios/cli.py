@@ -18,11 +18,16 @@ from agentic_datacenter.core.profile import Profile, ProfileError, load_profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import (
+    PREMISE_MODES,
+    RANKED_TIERS,
+    REFERENCE_GATES,
+    TIER_PREMISES,
     TIERS,
     BenchmarkIncomplete,
     BenchVersionError,
     CardMergeError,
     benchmark_version,
+    gate_names,
     load_gates,
     merge_cards,
     run_benchmark,
@@ -193,6 +198,12 @@ def bench(argv: Sequence[str]) -> int:
         "Options given beside it take precedence.",
     )  # fmt: skip
     run.add_argument(
+        "--premises", choices=PREMISE_MODES,
+        help="What every gate is told: given, every premise the site worked out about a step; "
+        "withheld, the signed statements and no answer worked out from the plant. Default: "
+        "the tier's (withheld for a ranked tier), else given (audit K1).",
+    )  # fmt: skip
+    run.add_argument(
         "--horizon", type=int,
         help="Replay each proposal this many seconds after its decision, not to the end.",
     )  # fmt: skip
@@ -323,16 +334,21 @@ def bench(argv: Sequence[str]) -> int:
         args.out.write_text(json.dumps(frozen_file, indent=2, sort_keys=True) + "\n", "utf-8")
         print(f"frozen benchmark version written to {args.out}")
         return 0
-    installed = load_gates()
-    names = args.gate or sorted(installed)
-    unknown = [n for n in names if n not in installed]
+    available = gate_names()
+    names = list(dict.fromkeys(args.gate or available))
+    unknown = [n for n in names if n not in available]
     if unknown:
         print(
             f"agentic-datacenter bench: no such gate: {', '.join(unknown)}; installed: "
-            f"{', '.join(sorted(installed))}",
+            f"{', '.join(available)}",
             file=sys.stderr,
         )
         return 2
+    if args.tier in RANKED_TIERS:
+        # A ranked card carries every reference control, to be read against (audit K1).
+        names += [n for n in REFERENCE_GATES if n not in names and n in available]
+    # Only the gates that run are loaded: loading one runs its package's code here.
+    installed = load_gates(names)
     not_run = [n for n in args.statements_only if n not in names]
     if not_run:
         print(
@@ -418,6 +434,8 @@ def bench(argv: Sequence[str]) -> int:
             jobs=args.jobs, progress=progress, horizon_s=horizon, max_judged=max_judged,
             replay_jobs=args.replay_jobs, decisions=decided, reach_s=reach,
             facility=facility_block, llm=llm, checkpoint=progress_file, cache_dir=args.cache,
+            tier=args.tier,
+            premises=args.premises or TIER_PREMISES.get(args.tier or "", "given"),
         )  # fmt: skip
     except BenchmarkIncomplete as exc:
         print(f"agentic-datacenter bench: INCOMPLETE: {exc}", file=sys.stderr)
@@ -444,6 +462,8 @@ def bench(argv: Sequence[str]) -> int:
     write_decisions(decided, args.out)
     progress_file.unlink(missing_ok=True)  # the card holds every run now
     print(f"{card['label']}: {args.out / 'result_card.json'} and {args.out / 'report.html'}")
+    for component, why in (card.get("tier") or {}).get("mismatch", {}).items():
+        print(f"  not a benchmark result: {component}: {why}")
     models = card.get("language_models")
     if isinstance(models, list):
         print("agent: " + " ".join(agent_note("language_model", m) for m in models))

@@ -85,8 +85,8 @@ def _same(one: tuple[Any, Any], other: tuple[Any, Any]) -> None:
     ("make_gate", "horizon_s", "max_judged", "branches_from"),
     [
         (static_allowlist, 300, 2, "capture"),
-        (_keeps_state, 300, None, "gate snapshot"),
-        (_cannot_be_restored, 300, 2, "start of run"),
+        (_keeps_state, 300, None, "capture of the playback"),
+        (_cannot_be_restored, 300, 2, "capture of the playback"),
     ],
 )
 def test_shares_judged_apart_give_the_judgements_of_the_replay_in_one(

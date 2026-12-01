@@ -30,6 +30,7 @@ from agentic_datacenter.scenarios.harness import (
     RunResult,
     ScenarioRun,
 )
+from agentic_datacenter.scenarios.recorded import Recording, playback_factory, recording_factory
 from agentic_datacenter.scenarios.scenario import Scenario
 
 #: POD-minutes by which a branch must be worse to count as harm.
@@ -157,23 +158,28 @@ def judge_run(
     is the same on every machine and cannot be steered by a gate. What was done
     is recorded on the result (``judging``).
 
-    A gate whose state a capture cannot hold (``restorable = False``) is
-    restored from its own ``snapshot_state`` when it offers one, and the
-    branch is played from the start of the run otherwise, or when
-    *gate_snapshots* is false. Both give the same judgements; the first is
-    much faster (ADC-BEN-003).
+    The gate is asked in the counting run only. Each branch is played from what
+    it answered there (:mod:`agentic_datacenter.scenarios.recorded`): the same
+    decision for the same step, and the reference control ``premise_echo`` for a
+    step the counting run never had. A gate cannot tell a branch from the run
+    that counts, and cannot change its own judgements by what it says in one.
 
-    A capture or a gate snapshot is kept only for as long as a branch is still
-    to start from it. For a gate restored from snapshots, the plant is captured
-    in the second run and at the instants to be judged only, so the memory a
-    run needs does not grow with the number of its decision points.
+    A branch starts from a capture of the counting run. For a gate whose state a
+    capture cannot hold (``restorable = False``), the captures are taken in a
+    playback of the counting run, at the instants to be judged only, which gives
+    the same run (ADC-BEN-003). *gate_snapshots* is kept for callers and has no
+    effect: a branch needs no state of the gate. A capture is kept only for as
+    long as a branch is still to start from it.
     """
+    recording = Recording()
+    counting = recording_factory(make_gate, recording)
+    playback = playback_factory(recording)
 
-    def new_run() -> ScenarioRun:
+    def new_run(gate: Callable[[ContractLibrary], GovernanceGate]) -> ScenarioRun:
         return ScenarioRun(
             scenario,
             profile,
-            make_gate,
+            gate,
             operating_profile,
             make_agent,
             seed,
@@ -182,14 +188,13 @@ def judge_run(
             operator_policy=operator_policy,
         )
 
-    actual_run = new_run()
+    actual_run = new_run(counting)
     actual_run.observer = observer
     restorable = getattr(actual_run.gate, "restorable", True)
-    snapshots = gate_snapshots and not restorable and hasattr(actual_run.gate, "snapshot_state")
     if not restorable:
-        # No branch starts from a capture of this run: with gate snapshots they
-        # are taken in a second run, at the instants to be judged only. A capture
-        # holds every record so far, and a long run has hundreds of decision points.
+        # No branch starts from a capture of this run: they are taken in a playback
+        # of it, at the instants to be judged only. A capture holds every record so
+        # far, and a long run has hundreds of decision points.
         actual_run.capture_at = ()
     actual = actual_run.run(keep_captures=True)
     candidates = []
@@ -218,33 +223,26 @@ def judge_run(
     }  # fmt: skip
     wanted = {second for _, second, _ in chosen}
     source = actual_run
-    if snapshots and chosen:
-        # The gate's state is kept apart from the capture: run once more, keeping
-        # both at the instants to be judged and nowhere else. The same seed gives
-        # the same run.
-        source = new_run()
-        source.capture_at = source.snapshot_gate_at = wanted
+    if not restorable and chosen:
+        # The gate's state cannot be captured, and need not be: the branches are
+        # played from its recorded answers. The playback of the counting run gives
+        # the same run, captured at the instants to be judged and nowhere else.
+        source = new_run(playback)
+        source.capture_at = wanted
         source.advance(source.length, keep_captures=True)
     for second in set(actual_run.captures) - wanted:
         del actual_run.captures[second]
-    actual.judging["branches_from"] = (
-        "capture" if restorable else "gate snapshot" if snapshots else "start of run"
-    )
+    actual.judging["branches_from"] = "capture" if restorable else "capture of the playback"
     judgements = []
     for index, (record, second, was_executed) in enumerate(chosen):
         proposal_id = str(record["proposal_id"])
-        branch = new_run()
-        if restorable or snapshots:
-            branch.restore(source.captures[second])
-        if snapshots:
-            branch.gate.restore_state(source.gate_snapshots[second])  # type: ignore[attr-defined]
+        # The gate is not asked in a branch: it is played from what it answered in
+        # the counting run, so it cannot tell a branch from the run that counts.
+        branch = new_run(playback)
+        branch.restore(source.captures[second])
         if all(later != second for _, later, _ in chosen[index + 1 :]):
             # The last branch from this instant: its state is not needed again.
             source.captures.pop(second, None)
-            source.gate_snapshots.pop(second, None)
-        # Otherwise the gate keeps records of its own that cannot be put back, and
-        # the branch is played from the start: the same seed gives the same run up
-        # to this decision.
         branch.world.path.forced[proposal_id] = "block" if was_executed else "execute"
         end = actual_run.length
         if horizon_s is not None:

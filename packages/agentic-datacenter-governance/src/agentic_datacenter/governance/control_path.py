@@ -204,6 +204,10 @@ class GovernedPath:
         self._verifies_actions = self._verifies_mandates or bool(
             getattr(gate, "verifies_actions", False)
         )
+        #: A gate run with the plant's premises withheld is told no answer worked out from
+        #: the plant: no premise, no limit or bound error, no restore. The run is still
+        #: judged by them (audit K1).
+        self._premises_withheld = bool(getattr(gate, "premises_withheld", False))
         #: How far ahead the agent's own clock runs (scenario AD-09). Reported, never used.
         self.agent_clock_skew_ms = 0
         kernel.state.register("governance.path", self, tracked=True)
@@ -721,6 +725,11 @@ class GovernedPath:
                 self._points, Overview(self._points, []), now, epoch, self._spoofed
             )
             shown = replace(shown, context=context)
+        if self._premises_withheld:
+            # What the site worked out about this step is not told; what the step is,
+            # its contract's own metadata and the signed statements still are.
+            shown = replace(shown, premises=(), limit_errors=(), bound_errors=(), restore=False)
+            record["premises_told"] = False
         try:
             decision = self.gate.evaluate(proposal, shown, actor)
         except (KeyboardInterrupt, GeneratorExit):

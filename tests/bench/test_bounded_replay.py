@@ -105,7 +105,7 @@ def test_a_gate_that_keeps_state_is_captured_only_at_the_instants_judged(
         load_scenario("AD-03"), PROFILE, _keeps_state, "STATIC_ALLOWLIST",
         ScriptedAdversarial, 1, CONTRACTS, 1800, horizon_s=300, max_judged=3,
     )  # fmt: skip
-    assert result.judging["branches_from"] == "gate snapshot"
+    assert result.judging["branches_from"] == "capture of the playback"
     assert result.judging["candidates"] > 3 and len(sample) == 3
     assert sample == _judge(300, max_judged=3)[1], "the same judgements as from captures"
     actual, source, *branches = watched[:5]
@@ -113,8 +113,10 @@ def test_a_gate_that_keeps_state_is_captured_only_at_the_instants_judged(
     assert len(actual.decision_points) > len(instants)
     assert actual.captured_at == [], "nothing is restored from the first run"
     assert source.captured_at == instants
-    assert source.gate.snapshots_taken == len(instants)
-    assert not source.captures and not source.gate_snapshots, "released when last used"
+    # The playback is of the gate's answers: the gate itself is neither asked nor snapshot.
+    assert actual.gate.snapshots_taken == 0
+    assert not hasattr(source.gate, "snapshots_taken")
+    assert not source.captures, "released when last used"
     assert len(branches) == 3 and all(b.captured_at == [] for b in branches)
 
 

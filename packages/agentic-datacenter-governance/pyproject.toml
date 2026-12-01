@@ -25,6 +25,7 @@ agentic-datacenter-supervisory = { workspace = true }
 [project.entry-points."agentic_datacenter.gates"]
 null_gate = "agentic_datacenter.governance.bindings.null_gate:create"
 static_allowlist = "agentic_datacenter.governance.bindings.static_allowlist:create"
+premise_echo = "agentic_datacenter.governance.bindings.premise_echo:create"
 http_gate = "agentic_datacenter.governance.bindings.http_gate:create"
 command_gate = "agentic_datacenter.governance.bindings.http_gate:create_command"
 chain_gate = "agentic_datacenter.governance.bindings.chain_gate:create"
