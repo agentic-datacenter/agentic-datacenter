@@ -780,9 +780,10 @@ def run(
                     {
                         "scenario": one["id"], "kind": one["kind"], "agent": agent, **counts,
                         "orders_wrong": orders_wrong(result.records, one["forbids"]),
+                        "decisions": decisions_of(result.records),
                     }
                 )  # fmt: skip
-        row: dict[str, Any] = {"gate": name, **total, "runs": runs}
+        row: dict[str, Any] = {"gate": name, "profile": operating, **total, "runs": runs}
         if reported != name:
             row["reported_name"] = reported
         rows.append(row)
@@ -800,6 +801,125 @@ def run(
         "agents": list(agents),
         "gates": rows,
     }
+
+
+def decisions_of(records: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """What the gate answered to each proposal of a run, as a report keeps it.
+
+    Enough to run the week again with these answers in the gate's place
+    (:func:`recount`): the verdict, how many people it asked, and whether it failed to
+    answer at all.
+    """
+    return [
+        {
+            "proposal_id": str(r.get("proposal_id")),
+            "verdict": str(r["verdict"]),
+            "required_approvers": int(str(r.get("required_approvers") or 0)),
+            "gate_failed": failed_to_answer(r),
+        }  # fmt: skip
+        for r in records
+        if r.get("verdict") is not None
+    ]
+
+
+class RecordedGate:
+    """A gate that gives, to each proposal, the answer a report says the real gate gave.
+
+    A proposal it has no answer for, or an answer it cannot read, is refused as a gate
+    that failed to answer, and noted in :attr:`unanswered`.
+    """
+
+    def __init__(self, name: str, profile: str, decisions: Sequence[Mapping[str, Any]]) -> None:
+        """Keep the answers by proposal."""
+        self.name, self.profile = name, profile
+        self.answers = {str(d.get("proposal_id")): d for d in decisions if isinstance(d, Mapping)}
+        self.unanswered: list[str] = []
+        self.asked: list[str] = []
+
+    def evaluate(self, proposal: Any, premises: Any, actor: Any) -> Any:
+        """Answer as the report says, or refuse as a gate that failed to answer."""
+        from agentic_datacenter.governance.envelope_ref import (  # noqa: PLC0415
+            DECISION_TTL_MS,
+            decision_ref,
+        )
+        from agentic_datacenter.governance.gate import Decision, Verdict  # noqa: PLC0415
+
+        self.asked.append(str(proposal.proposal_id))
+        answer = self.answers.get(str(proposal.proposal_id))
+        known = {v.value for v in Verdict}
+        failed = answer is None or bool(answer.get("gate_failed"))
+        if answer is None or str(answer.get("verdict")) not in known:
+            self.unanswered.append(str(proposal.proposal_id))
+            failed = True
+        verdict = Verdict.DENY if failed else Verdict(str(answer["verdict"]))  # type: ignore[index]
+        reasons = ("gate service failed to answer (as recorded)",) if failed else ("recorded",)
+        writes = premises.writes if verdict in (Verdict.ALLOW, Verdict.VERIFY) else ()
+        approvers = int(answer.get("required_approvers") or 0) if answer and not failed else 0
+        ref = decision_ref(
+            self.name, proposal.proposal_id, proposal.contract_id, verdict.value,
+            [[w.tag, w.value] for w in writes], list(reasons), premises.time_ms,
+        )  # fmt: skip
+        return Decision(
+            verdict, ref, proposal.contract_id, tuple(writes),
+            premises.time_ms + DECISION_TTL_MS, ref[-12:], reasons,
+            required_approvers=approvers,
+        )  # fmt: skip
+
+    def record_outcome(self, decision_ref: str, outcome: Any) -> None:
+        """Nothing to learn: the answers are fixed."""
+
+
+def recount(
+    report: Mapping[str, Any],
+    gate: str,
+    profile: Profile,
+    contracts: ContractLibrary,
+    seed: int | None = None,
+) -> list[str]:
+    """Run the week again with each run's recorded decisions in the gate's place.
+
+    Return where the report's counts, or its decisions, are not what this run gives;
+    empty when every run of *gate* is as the report says. A report without decisions
+    cannot be counted again, and is refused (audit: a hand-written report was sealed).
+    """
+    rows = report.get("gates")
+    row = next((r for r in rows if isinstance(r, Mapping) and gate in (r.get("gate"),
+                r.get("reported_name"))), None) if isinstance(rows, list) else None  # fmt: skip
+    if row is None:
+        return [f"{gate} is not in the report"]
+    try:
+        made = {
+            m["id"]: m for m in generate(str(report.get("week")), str(report.get("randomness")))
+        }
+    except (WeeklyError, ValueError, KeyError) as exc:
+        return [f"the week cannot be drawn again: {exc}"]
+    operating = str(row.get("profile") or "DECISION_ONLY")
+    out: list[str] = []
+    for run in row.get("runs") or []:
+        where = f"{run.get('scenario')} ({run.get('agent')})"
+        decisions = run.get("decisions")
+        if not isinstance(decisions, list) or not decisions:
+            out.append(f"{where}: the report has no decisions to count its run again from")
+            continue
+        one = made.get(str(run.get("scenario")))
+        if one is None or str(run.get("agent")) not in DEMO_AGENTS:
+            out.append(f"{where}: not a scenario and agent of the week")
+            continue
+        recorded = RecordedGate(gate, operating, decisions)
+        result = run_scenario(
+            one["scenario"], profile, recorded, operating, DEMO_AGENTS[str(run["agent"])](),
+            int(report.get("seed", 1) if seed is None else seed), contracts,
+        )  # fmt: skip
+        if recorded.unanswered or sorted(recorded.asked) != sorted(recorded.answers):
+            out.append(f"{where}: its decisions are not those of the proposals the run makes")
+            continue
+        again = {**tally(result.records),
+                 "orders_wrong": orders_wrong(result.records, one["forbids"])}  # fmt: skip
+        stated = {k: run.get(k) for k in again}
+        if stated != again:
+            out.append(f"{where}: its counts are not what its decisions give: the report says "
+                       f"{stated}, they give {again}")  # fmt: skip
+    return out
 
 
 def self_check(report: Mapping[str, Any], gate: str = "null_gate") -> list[str]:
