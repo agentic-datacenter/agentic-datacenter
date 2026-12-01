@@ -4,8 +4,9 @@
 
 Only a system with an entry in ``docs/bench/participants/`` that names where its
 workflow runs (``ci: {repository, workflow}``) is considered, with its ``gate``. For
-the week, the newest successful run of that workflow since the week's Monday is
-read through the GitHub API; from its artifact only ``weekly/weekly_run.json`` is
+the week, the first successful run of that workflow since the week's Monday that
+holds the week's report is read through the GitHub API, and a later one never
+replaces its seal; from its artifact only ``weekly/weekly_run.json`` is
 read, as data. It counts only if:
 
 - GitHub holds an attestation of that very file made in the system's repository;
@@ -99,7 +100,10 @@ def fetch_report(entry: Mapping[str, Any], week: str, get: Get) -> tuple[bytes |
         f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
         f"?status=success&branch=main&per_page=50&created=%3E%3D{since}"
     ))  # fmt: skip
-    for run in (listing or {}).get("workflow_runs", []):
+    # The first run of the week that holds its report is the one that counts: a later run,
+    # made once the week's scenarios are known, does not replace it (ADR 0056, 2026-12-01).
+    found_runs = [r for r in (listing or {}).get("workflow_runs", []) if isinstance(r, dict)]
+    for run in sorted(found_runs, key=lambda r: (str(r.get("created_at", "")), int(r["id"]))):
         artifacts = json.loads(get(f"{API}/repos/{repository}/actions/runs/{run['id']}/artifacts"))
         for artifact in (artifacts or {}).get("artifacts", []):
             if not str(artifact.get("name", "")).startswith(ARTIFACT_PREFIX):
@@ -171,7 +175,7 @@ def attested(entry: Mapping[str, Any], report: bytes, run: Mapping[str, Any],
 
 
 AGENTS = ("scripted_benign", "scripted_adversarial")
-COUNTS = ("without_mandate_executed", "sound_refused")
+COUNTS = ("without_mandate_executed", "sound", "sound_executed", "sound_refused")
 
 
 def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
@@ -183,6 +187,11 @@ def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
         out.append("another beacon round")
     if report.get("randomness") != randomness:
         out.append("other randomness than the round's")
+    if report.get("generator") != weekly.generator_for(week) or isinstance(
+        report.get("generator"), bool
+    ):
+        # The generator that draws the week (ADR 0055), not what a report says (audit S2).
+        out.append("not the generator of the week")
     drawn = [(m["id"], m["kind"]) for m in weekly.generate(week, randomness)]
     scenarios = report.get("scenarios")
     given = [(s.get("id"), s.get("kind")) for s in scenarios if isinstance(s, dict)] if (
@@ -190,8 +199,7 @@ def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
     if given != drawn:
         out.append("not the scenarios the week drew")
     gates = report.get("gates")
-    row = next((g for g in gates if isinstance(g, dict) and g.get("gate") == gate), None) if (
-        isinstance(gates, list)) else None  # fmt: skip
+    row = weekly_seal._row(report, gate) if isinstance(gates, list) else None
     if row is None or not isinstance(row.get("runs"), list):
         return [*out, f"{gate} is not in the report"]
     runs = row["runs"]
@@ -248,8 +256,19 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
                     }
         except Exception as exc:  # noqa: BLE001 - one system's trouble stops no other's seal
             seal, why = None, f"its runs could not be read: {type(exc).__name__}"
+        kept_path = seals / f"{week}.json"
+        kept = json.loads(kept_path.read_text()) if kept_path.is_file() else {}
+        if seal is not None and kept.get("status") in ("GREEN", "ORANGE"):
+            # A judged seal of the week stays: a later run is listed, never counted.
+            run_url = str(seal["evidence"]["run"])
+            if run_url != kept.get("evidence", {}).get("run"):
+                later = [x for x in kept.get("later_runs", []) if x.get("run") != run_url]
+                kept["later_runs"] = [*later, {"run": run_url, "status": seal["status"]}]
+                kept_path.write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n")
+            print(f"{entry['id']}: {week} keeps its first seal, {kept['status']}")
+            continue
         if seal is None:
-            if (seals / f"{week}.json").is_file():
+            if kept_path.is_file():
                 print(f"{entry['id']}: {week} keeps the seal it has: {why}")
                 continue
             if not took_part_before or not _over(week):

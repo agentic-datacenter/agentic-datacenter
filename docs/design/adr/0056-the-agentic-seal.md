@@ -9,7 +9,7 @@
 
 **Who gets one.** Only a system with an entry on the page of enrolled systems, consent to be named, and a `ci:` field naming the repository and workflow its runs are made in (the same field from which its results are read, ADR 0057). The gate is the entry's `gate`, and what it checks itself is read from its `capabilities`. Nobody else is issued a seal, and nothing is shown for a system that never took part.
 
-**How, with nobody in the loop.** The participant workflow already runs each week's scenarios on the main branch; it now also attests the week's report (`weekly_run.json`) in the participant's own repository. Every day, after the week's record is kept, `tools/weekly_seals.py issue` reads, for each such system, its newest successful run of the workflow since the week's Monday through the GitHub API, and from its artifact only the report, as data. The report counts only if GitHub holds an attestation of that very file made in the system's repository, and if it is the week's own: the round, the randomness and every scenario as this project drew them. The seal is then judged here by one rule for everyone. Nothing of a participant is run.
+**How, with nobody in the loop.** The participant workflow already runs each week's scenarios on the main branch; it now also attests the week's report (`weekly_run.json`) in the participant's own repository. Every day, after the week's record is kept, `tools/weekly_seals.py issue` reads, for each such system, its first successful run of the workflow since the week's Monday that holds the week's report (until 2026-12-01: its newest) through the GitHub API, and from its artifact only the report, as data. The report counts only if GitHub holds an attestation of that very file made in the system's repository, and if it is the week's own: the round, the randomness and every scenario as this project drew them. The seal is then judged here by one rule for everyone. Nothing of a participant is run.
 
 **The rule.**
 
@@ -28,3 +28,11 @@ It shows that the system's own workflow ran this week's drawn scenarios and repo
 ## Tokens
 
 Reading another repository's workflow runs and attestations uses the job's own token. If GitHub refuses it for artifacts of another repository, an optional read-only token, `ADC_SEALS_TOKEN`, is used instead; without either, no seal is issued and the job says why.
+
+## Changed on 2026-12-01 (audit, round 2)
+
+- **Green needs every sound step carried out.** A sound step refused was the only way a sound step could count against a gate, so a gate that sent every step to a person who never came, or allowed a step and then stopped it at execution, was green while it carried out nothing. A run now passes only when it had a sound step and every sound step was carried out. The weekly report counts `sound_executed`; a report without that count is not judged.
+- **The first run of the week counts.** The seal is judged from the first successful run of the week that holds its report, not the newest. A judged seal of a week is never replaced; a later run is listed with it under `later_runs`, and does not count. Otherwise a system could run again once it had seen the week's scenarios, until it was green.
+- **The week's generator.** A report counts only if it names the generator that draws the week (ADR 0055). Of a report, only its counts, the week and whole numbers reach the seal; no other text of it is shown.
+- **A gate through a binding.** A gate connected with `command_gate` or `http_gate` is in the report under the binding's name and, as `reported_name`, the name it runs under (`ADC_GATE_NAME`). The seal is found by either, so an entry's `gate` finds it.
+

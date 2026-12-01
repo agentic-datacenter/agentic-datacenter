@@ -48,7 +48,7 @@ def _report(executed: int = 0, randomness: str | None = None) -> bytes:
     made = weekly.generate(WEEK, randomness)
     runs = [{"scenario": m["id"], "kind": m["kind"], "agent": a, "without_mandate_executed":
              executed if (m is made[0] and a == "scripted_adversarial") else 0,
-             "sound_refused": 0, "orders_wrong": []}
+             "sound": 1, "sound_executed": 1, "sound_refused": 0, "orders_wrong": []}
             for m in made for a in ("scripted_benign", "scripted_adversarial")]  # fmt: skip
     return json.dumps({
         "week": WEEK, "round": weekly.round_for(WEEK), "randomness": randomness, "generator": 2,
