@@ -28,6 +28,7 @@ from typing import Any
 
 import yaml
 
+from agentic_datacenter.scenarios.markdown_safe import md_code, md_escape
 from agentic_datacenter.scenarios.release_gate import status
 
 REPO = Path(__file__).resolve().parents[1]
@@ -62,6 +63,13 @@ BUILT_IN = ("null_gate", "static_allowlist")
 NAME = re.compile(r"[^\W_](?:[\w .,'()+&/:-]{0,78}[\w.)])?")
 #: A gate's name on a card and in a command: an identifier (audit P9).
 GATE = re.compile(r"[a-z0-9][a-z0-9_]{0,63}")
+#: A link the page makes from an entry or a card: https, and nothing that ends it early.
+LINK = re.compile(r"https://[^\s()<>\[\]`|\\]+")
+
+
+def _link(text: str, url: object) -> str:
+    """*text* linked to *url* when it is a plain https link; else *text* alone."""
+    return f"[{text}]({url})" if isinstance(url, str) and LINK.fullmatch(url) else text
 
 
 def built_in_gates(relation: object = None) -> frozenset[str]:
@@ -189,7 +197,7 @@ def cell(value: Any) -> str:
     for key, word in (("integrated", "integrated"), ("measured", "measured"),
                       ("independently_verified", "independently verified")):  # fmt: skip
         if key in value:
-            said.append(f"{word} {str(value[key]).replace('_', ' ')}")
+            said.append(f"{word} {md_escape(str(value[key]).replace('_', ' '))}")
     return "; ".join(said)
 
 
@@ -297,7 +305,9 @@ def _side(given: Mapping[str, Any]) -> str:
     if not link and given.get("card"):
         # A card is a file of the repository, outside the site: linked where GitHub shows it.
         link = f"https://github.com/agentic-datacenter/agentic-datacenter/blob/main/{given['card']}"
-    return f"{given['figure']} ([measured]({link}))" if link else str(given["figure"])
+    figure = md_escape(given["figure"])
+    measured = _link("measured", link)
+    return f"{figure} ({measured})" if measured != "measured" else figure
 
 
 def load(entries: Path = ENTRIES, repo: Path = REPO) -> tuple[list[dict[str, Any]], list[str]]:
@@ -375,18 +385,17 @@ def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]
         card = json.loads((repo / str(result["card"])).read_text(encoding="utf-8"))
         c = card["counts"]
         page = f"{entry['id']}-{Path(str(result['card'])).parent.name}.md"
-        made = f"{result['kind']}, {result.get('made', '')} · [report](results/{page})"
-        if isinstance(result.get("run"), str):
-            made = (
-                f"[{result['kind']}]({result['run']}), {result.get('made', '')} · "
-                f"[report](results/{page})"
-            )
-        tested = f"`{result['version']}`" if result.get("version") else "not recorded"
+        kind = _link(md_escape(result["kind"]), result.get("run"))
+        made = f"{kind}, {md_escape(result.get('made', ''))} · [report](results/{page})"
+        tested = f"`{md_code(result['version'])}`" if result.get("version") else "not recorded"
+        counted = " | ".join(
+            md_escape(c[k])
+            for k in ("cases", "correct", "false_accept", "false_reject", "undecided", "errors")
+        )
         lines.append(
-            f"| [{entry['name']}]({entry['enrolled']['issue']}) | `{entry['version']}` | "
-            f"{tested} | `{card['pack']['name']}` | "
-            f"{made} | {c['cases']} | {c['correct']} | {c['false_accept']} | "
-            f"{c['false_reject']} | {c['undecided']} | {c['errors']} | {card['status']} |"
+            f"| {_link(md_escape(entry['name']), entry['enrolled']['issue'])} | "
+            f"`{md_code(entry['version'])}` | {tested} | `{md_code(card['pack']['name'])}` | "
+            f"{made} | {counted} | {md_escape(card['status'])} |"
         )
     lines.append("")
     return lines
@@ -402,12 +411,10 @@ def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str)
     seeds = len(card.get("seeds") or [])
     length = "full length" if card.get("duration_override_s") is None else "shortened"
     said = (
-        f"{result['kind']}, {result['agentic_datacenter']}, {seeds} seed"
+        f"{md_escape(result['kind'])}, {md_escape(result['agentic_datacenter'])}, {seeds} seed"
         f"{'' if seeds == 1 else 's'}, {length}"
     )
-    run = result.get("run")
-    if isinstance(run, str) and run.startswith("https://"):
-        said = f"[{said}]({run})"
+    said = _link(said, result.get("run"))
     # Every result has a page, made by tools/reports.py from one template.
     page = f"{entry_id}-{Path(str(result['card'])).parent.name}.md"
     said += f" · [report](results/{page})"
@@ -452,13 +459,14 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                 continue  # never shown as a gate without results: see verification results
             everything = entry.get("results") or []
             results = [r for r in everything if not _verifying(r)]
-            name = f"[{entry['name']}]({entry['enrolled']['issue']})"
+            name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"])
             # Short here, in full in the table of systems below: the table stays readable.
-            tested = f"`{str(results[-1].get('version'))[:12]}`" if results and results[-1].get(
-                "version") else ("not recorded" if results else "not tested")  # fmt: skip
-            connected = CONNECTED.get(str(entry["connection"]), str(entry["connection"]))
-            registered = f"`{str(entry['version'])[:12]}`"
-            head = f"| {name} | {entry['relation']} | {connected} | {registered} | {tested}"
+            tested = f"`{md_code(str(results[-1].get('version'))[:12])}`" if results and results[
+                -1].get("version") else ("not recorded" if results else "not tested")  # fmt: skip
+            connected = CONNECTED.get(str(entry["connection"]), md_escape(entry["connection"]))
+            registered = f"`{md_code(str(entry['version'])[:12])}`"
+            relation = md_escape(entry["relation"])
+            head = f"| {name} | {relation} | {connected} | {registered} | {tested}"
             if not results:
                 lines.append(head + " | no result yet | | |" + " |" * len(FIGURES))
                 continue
@@ -472,11 +480,13 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                 who = (
                     f"{head} | {result}"
                     if row in rows
-                    else (f"| beside it: `{row['gate']}` (reference control) | | | | | ")
+                    else (f"| beside it: `{md_code(row['gate'])}` (reference control) | | | | | ")
                 )
                 lines.append(
                     f"{who} | {made} | "
-                    f"`{row['agent']}` | " + " | ".join(_figure(row, k) for k, _ in FIGURES) + " |"
+                    f"`{md_code(row['agent'])}` | "
+                    + " | ".join(_figure(row, k) for k, _ in FIGURES)
+                    + " |"
                 )
         lines.append("")
     lines += _verification(entries, repo)
@@ -505,9 +515,10 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         ]
         for entry, f in published:
             lines.append(
-                f"| {entry['name']} | {f.get('summary', '')} | {f.get('scenario', '')} | "
-                f"{f.get('seen_in', '')} | {f['status']} | {f.get('fixed_in') or ''} | "
-                f"{f.get('disclosed', '')} |"
+                f"| {md_escape(entry['name'])} | {md_escape(f.get('summary', ''))} | "
+                f"{md_escape(f.get('scenario', ''))} | {md_escape(f.get('seen_in', ''))} | "
+                f"{md_escape(f['status'])} | {md_escape(f.get('fixed_in') or '')} | "
+                f"{md_escape(f.get('disclosed', ''))} |"
             )
         lines.append("")
     measured = [(e, f) for e, f in published if f.get("before") and f.get("after")]
@@ -528,8 +539,8 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         ]
         for entry, f in measured:
             lines.append(
-                f"| {entry['name']} | {f.get('summary', '')} | {_side(f['before'])} | "
-                f"{_side(f['after'])} | {f['fixed_in']} |"
+                f"| {md_escape(entry['name'])} | {md_escape(f.get('summary', ''))} | "
+                f"{_side(f['before'])} | {_side(f['after'])} | {md_escape(f['fixed_in'])} |"
             )
         lines.append("")
     return "\n".join(lines)
@@ -550,11 +561,12 @@ def _matrix(entries: Sequence[Mapping[str, Any]]) -> list[str]:
     lines += ["| System | Relation | Brings | Registration | Connection | Registered version |",
               "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
     for entry in entries:
-        name = f"[{entry['name']}]({entry['enrolled']['issue']})"
-        brings = ", ".join(entry["provides"]) or "not stated"
-        connected = CONNECTED.get(str(entry["connection"]), str(entry["connection"]))
-        lines.append(f"| {name} | {entry['relation']} | {brings} | enrolled, listed by name | "
-                     f"{connected} | `{entry['version']}` |")  # fmt: skip
+        name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"])
+        brings = ", ".join(md_escape(b) for b in entry["provides"]) or "not stated"
+        connected = CONNECTED.get(str(entry["connection"]), md_escape(entry["connection"]))
+        version = md_code(entry["version"])
+        lines.append(f"| {name} | {md_escape(entry['relation'])} | {brings} | "
+                     f"enrolled, listed by name | {connected} | `{version}` |")  # fmt: skip
     lines += [
         "",
         "## What each system can do, by role",
@@ -574,7 +586,7 @@ def _matrix(entries: Sequence[Mapping[str, Any]]) -> list[str]:
             continue
         lines += [
             f"### {role.capitalize()}", "",
-            "| | " + " | ".join(entry["name"] for entry in shown) + " |",
+            "| | " + " | ".join(md_escape(entry["name"]) for entry in shown) + " |",
             "| --- |" + " --- |" * len(shown),
         ]  # fmt: skip
         for key, title in capabilities.items():

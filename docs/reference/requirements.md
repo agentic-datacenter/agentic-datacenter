@@ -23,7 +23,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-AUT-006` | 18 | no | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_binding.py`<br>`tests/scenario/test_in_progress_and_provenance.py`<br>`tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-007` | 19 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-008` | 19 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py`<br>`tests/scenario/test_signed_mandates.py` |
-| `ADC-AUT-009` | 20 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py` |
+| `ADC-AUT-009` | 20 | no | `agentic-datacenter-scenarios` | `tests/conformance/test_markdown_safe.py`<br>`tests/scenario/test_in_progress_and_provenance.py` |
 | `ADC-AUT-010` | 20 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py` |
 | `ADC-AUT-011` | 25 | no | none | `tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-012` | 26 | no | none | `tests/scenario/test_declared_model.py` |
@@ -123,7 +123,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-INT-007` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-008` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-009` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
-| `ADC-INT-010` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_participants.py` |
+| `ADC-INT-010` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_markdown_safe.py`<br>`tests/conformance/test_participants.py` |
 | `ADC-INT-011` | 20 | no | `agentic-datacenter-governance` | `tests/scenario/test_in_progress_and_provenance.py` |
 | `ADC-INT-012` | 20 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py`<br>`tests/scenario/test_in_progress_and_provenance.py` |
 | `ADC-INT-013` | 27 | no | none | `tests/conformance/test_nosai_run_record.py` |
