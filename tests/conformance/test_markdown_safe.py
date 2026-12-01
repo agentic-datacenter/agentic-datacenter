@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -36,7 +37,8 @@ def _tool(name: str) -> Any:
 
 def _safe(text: str) -> None:
     assert "<script" not in text
-    assert "](javascript:" not in text
+    # An escaped bracket, as in \\](, makes no link.
+    assert re.search(r"(?<!\\)\]\(javascript:", text) is None
     assert "\n# head" not in text
 
 
@@ -70,7 +72,10 @@ def test_a_trace_escapes_what_the_agent_and_the_gate_said() -> None:
     }]  # fmt: skip
     text = render_trace(entries, load_scenario("AD-20"))
     _safe(text)
-    rows = [line for line in text.splitlines() if line.startswith("| 0:")]
+    rows = [
+        line for line in text.splitlines()
+        if line.startswith("| ") and not line.startswith(("| Time", "| ---"))
+    ]  # fmt: skip
     assert len(rows) == 3
     for row in rows:
         assert row.replace("\\|", "").count("|") == 5, row
