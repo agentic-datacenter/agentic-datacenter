@@ -14,6 +14,14 @@ For each issue labelled ``gate-registration``:
 
 Without the box ticked a system is never named: no entry, no page, no result. The
 issue's text is read as data, through the GitHub API, and never run.
+
+A system is enrolled in the name of a GitHub repository only by someone who may speak
+for it (audit): the repository's owner, a public member of the organization that owns
+it, or a person the repository names in ``.github/agentic-datacenter.claim``, one login
+per line. A registration never takes over the id, gate or repository of an earlier one
+still pending, an author has one pending registration at a time, and a run proposes at
+most ``MAX_PROPOSALS`` entries, so the flow cannot be driven to open branches and runs
+without end.
 """
 
 from __future__ import annotations
@@ -36,6 +44,13 @@ REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
 ISSUES = "https://github.com/agentic-datacenter/agentic-datacenter/issues/"
 MARK = "<!-- agentic-datacenter:enrolled -->"
+#: Entries proposed in one run at most; the rest wait for the next run.
+MAX_PROPOSALS = 5
+#: A file in a repository naming, one login per line, who may enrol a system in its name.
+CLAIM = ".github/agentic-datacenter.claim"
+GITHUB_URL = re.compile(
+    r"https://github\.com/([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})(?:[/#?].*)?"
+)
 VERSION = re.compile(r"[0-9a-f]{40}|sha256:[0-9a-f]{64}")
 REPOSITORY = re.compile(r"(?:https://github\.com/)?([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})/?")
 CONNECTIONS = {
@@ -211,6 +226,50 @@ def _owner_note(entry: Mapping[str, Any], issue: Mapping[str, Any]) -> str:
             " would be read from there.")  # fmt: skip
 
 
+def author_of(issue: Mapping[str, Any]) -> str:
+    """The login of who opened the registration; empty if it is not known."""
+    user = issue.get("user") or issue.get("author") or {}
+    return str(user.get("login", "")) if isinstance(user, Mapping) else ""
+
+
+def _claimed(author: str, repository: str) -> bool:
+    """Whether *author* is a public member of the repository's owner, or named in its claim."""
+    import base64  # noqa: PLC0415
+    import urllib.error  # noqa: PLC0415
+
+    owner = repository.split("/")[0]
+    try:
+        github_api.request("GET", f"/orgs/{owner}/public_members/{author}")
+        return True
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError):
+        pass
+    try:
+        found = github_api.get(f"/repos/{repository}/contents/{CLAIM}")
+        text = base64.b64decode(str((found or {}).get("content", ""))).decode("utf-8", "replace")
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError):
+        return False
+    names = {line.split("#")[0].strip().lstrip("@").lower() for line in text.splitlines()}
+    return author.lower() in names
+
+
+def repositories(entry: Mapping[str, Any]) -> list[str]:
+    """The GitHub repositories an entry is made in the name of: its runs' and its project's."""
+    found = [str((entry.get("ci") or {}).get("repository", ""))]
+    url = GITHUB_URL.fullmatch(str(entry.get("project_url", "")))
+    if url:
+        found.append(url.group(1))
+    return list(dict.fromkeys(r for r in found if r))
+
+
+def not_theirs(entry: Mapping[str, Any], author: str) -> list[str]:
+    """The repositories *author* may not enrol the entry in the name of (audit)."""
+    return [
+        r
+        for r in repositories(entry)
+        if r.split("/")[0].casefold() != author.casefold() and not _claimed(author, r)
+    ]
+
+
 def write(entry: Mapping[str, Any], path: Path) -> None:
     """Write an entry made from a registration."""
     head = (f"# Made from the registration {entry['enrolled']['issue']} by tools/enroll.py.\n"
@@ -262,9 +321,16 @@ def _tell(number: int, entry: Mapping[str, Any], pull: str) -> None:
 
 
 def sync(
-    issues: Sequence[Mapping[str, Any]], repo: Path = REPO, dry_run: bool = False
+    issues: Sequence[Mapping[str, Any]],
+    repo: Path = REPO,
+    dry_run: bool = False,
+    only: int | None = None,
 ) -> list[str]:
-    """Propose what the issues ask for; return what was proposed."""
+    """Propose what the issues ask for; return what was proposed.
+
+    Every registration is read, oldest first, so that an earlier one still pending keeps
+    its id, gate and repository; with *only*, only that issue is acted on.
+    """
     done = []
     have = existing(repo / "docs/bench/participants")
     taken = {entry.get("id") for _, entry in have.values()}
@@ -272,9 +338,17 @@ def sync(
     gates = {str(entry.get("gate")) for _, entry in have.values()}
     runs_in = {str((entry.get("ci") or {}).get("repository", "")).casefold()
                for _, entry in have.values() if isinstance(entry.get("ci"), Mapping)}  # fmt: skip
-    for issue in issues:
-        key = f"{ISSUES}{issue['number']}"
+    #: What a pending registration asks for, by the issue that asked first.
+    pending: dict[str, int] = {}
+    waiting_by: dict[str, int] = {}
+    proposed = 0
+    for issue in sorted(issues, key=lambda i: int(i["number"])):
+        number = int(issue["number"])
+        acting = only is None or number == only
+        key = f"{ISSUES}{number}"
         if key in have and withdrawn(issue):
+            if not acting:
+                continue
             path, entry = have[key]
             path.unlink()
             _page(repo)
@@ -289,21 +363,53 @@ def sync(
         if key in have or not consents(issue):
             continue
         made, why = entry_from(issue)
+
+        def say(text: str, acting: bool = acting, number: int = number) -> None:
+            if acting:
+                print(f"#{number}: {text}")
+
         if made is None:
-            print(f"#{issue['number']}: no entry yet: {why}")
-            continue
-        if made["id"] in taken:
-            print(f"#{issue['number']}: the id {made['id']} is taken; a maintainer picks another")
-            continue
-        if made["gate"] in gates:
-            print(f"#{issue['number']}: the gate {made['gate']} is another system's; "
-                  "a maintainer picks another")  # fmt: skip
+            say(f"no entry yet: {why}")
             continue
         ci = str((made.get("ci") or {}).get("repository", "")).casefold()
-        if ci and ci in runs_in:
-            print(f"#{issue['number']}: the repository {ci} runs another system's results; "
-                  "a maintainer checks it")  # fmt: skip
+        if made["id"] in taken:
+            say(f"the id {made['id']} is taken; a maintainer picks another")
             continue
+        if made["gate"] in gates:
+            say(f"the gate {made['gate']} is another system's; a maintainer picks another")
+            continue
+        if ci and ci in runs_in:
+            say(f"the repository {ci} runs another system's results; a maintainer checks it")
+            continue
+        asks = [f"id:{made['id']}", f"gate:{made['gate']}", *([f"ci:{ci}"] if ci else [])]
+        first = next((pending[a] for a in asks if a in pending), None)
+        if first is not None:
+            say(f"the pending registration #{first} asks for the same id, gate or repository;"
+                " it is not taken over, and a maintainer picks another")  # fmt: skip
+            continue
+        author = author_of(issue)
+        if not author:
+            say("no entry: who registered it is not known")
+            continue
+        if author.casefold() in waiting_by:
+            say(f"{author} already has a registration pending, "
+                f"#{waiting_by[author.casefold()]}; one at a time")  # fmt: skip
+            continue
+        foreign = not_theirs(made, author)
+        if foreign:
+            say(f"no entry: {author} is not the owner of {', '.join(foreign)}, a public member "
+                f"of its organization, or named in its {CLAIM}; add the claim and edit the "
+                "issue to try again")  # fmt: skip
+            continue
+        for a in asks:
+            pending[a] = number
+        waiting_by[author.casefold()] = number
+        if not acting:
+            continue
+        if proposed >= MAX_PROPOSALS:
+            say(f"{MAX_PROPOSALS} entries proposed in this run; the rest wait for the next")
+            continue
+        proposed += 1
         write(made, repo / "docs/bench/participants" / f"{made['id']}.yaml")
         _page(repo)
         pull = github_api.propose(
@@ -318,8 +424,8 @@ def sync(
         done.append(f"enroll {made['id']}: {pull}")
         # Told only of a pull request that exists, never of a link to open one by hand.
         opened = bool(pull) and "/compare/" not in str(pull)
-        if opened and not dry_run and not _told(int(issue["number"])):
-            _tell(int(issue["number"]), made, pull)
+        if opened and not dry_run and not _told(number):
+            _tell(number, made, pull)
     return done
 
 
@@ -333,13 +439,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     base = f"/repos/{github_api.REPOSITORY}/issues"
     if args.issue:
-        issues = [github_api.get(f"{base}/{args.issue}")]
-        if "gate-registration" not in {label["name"] for label in issues[0].get("labels", [])}:
+        one = github_api.get(f"{base}/{args.issue}")
+        if "gate-registration" not in {label["name"] for label in one.get("labels", [])}:
             print(f"#{args.issue} is not a registration")
             return 0
-    else:
-        issues = github_api.get(f"{base}?labels=gate-registration&state=all&per_page=100")
-    for line in sync([i for i in issues if "pull_request" not in i], dry_run=args.dry_run):
+    # Every registration, so that an earlier one still pending keeps what it asked for.
+    issues = []
+    for page in range(1, 11):
+        batch = github_api.get(
+            f"{base}?labels=gate-registration&state=all&per_page=100&page={page}"
+        )
+        issues += batch or []
+        if len(batch or []) < 100:
+            break
+    found = [i for i in issues if "pull_request" not in i]
+    for line in sync(found, dry_run=args.dry_run, only=args.issue):
         print(line)
     # A proposal GitHub refused fails the job, with the link to open it by hand.
     return 1 if github_api.refused else 0
