@@ -78,7 +78,7 @@ HTTP service (http_gate)
 
 def _issue(number: int = 500, **form: Any) -> dict[str, Any]:
     return {"number": number, "state": "open", "body": _form(**form),
-            "created_at": "2026-12-01T10:00:00Z"}  # fmt: skip
+            "created_at": "2026-12-01T10:00:00Z", "user": {"login": "acme"}}  # fmt: skip
 
 
 def _entry(**changes: Any) -> dict[str, Any]:
