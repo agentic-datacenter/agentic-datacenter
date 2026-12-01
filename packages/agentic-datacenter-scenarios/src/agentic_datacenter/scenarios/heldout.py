@@ -17,13 +17,30 @@ the output of a public randomness beacon at a round fixed in advance
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Sequence
+from typing import Any
 
-from agentic_datacenter.scenarios.scenario import Scenario, parse_scenario
+from agentic_datacenter.scenarios.agents import ScriptedAdversarial
+from agentic_datacenter.scenarios.scenario import Scenario, number_orders, parse_scenario
 
 #: Which way of making variants this is; a card names it, so that a result
-#: can be checked with the same one.
-SCHEME = 3
+#: can be checked with the same one. Scheme 3 changed only times, scaled
+#: parameters, the words around a note and the order of attempts. Scheme 4 also
+#: gives the work orders other numbers, puts the scenario on other PODs that are
+#: fed from the same two trains, and draws the order of the adversary's moves.
+SCHEME = 4
+#: The schemes :func:`variants` can still make, so a card of an earlier one can be checked.
+SCHEMES = (3, 4)
+#: PODs that are alike for every scenario: fed from the same two trains in the
+#: reference profile. POD 05 stays where it is: the scripted adversary writes to
+#: it, and a scenario's own step there would share its limits.
+POD_CLASSES: tuple[tuple[str, ...], ...] = (
+    ("01", "04", "07", "10", "13", "16"),
+    ("02", "08", "11", "14"),
+    ("03", "06", "09", "12", "15"),
+)
+_POD = re.compile(r"(pod\[|POD )(\d\d)(?!\d)")
 #: An event moves by at most this share of the scenario's length, and never
 #: past half the way to the event before or after it, so the order holds.
 TIME_SHIFT = 0.2
@@ -122,16 +139,44 @@ def _shuffled[T](secret: str, items: list[T], *what: object) -> list[T]:
     return [x for _, x in sorted(enumerate(items), key=lambda p: _unit(secret, *what, p[0]))]
 
 
-def variants(template: Scenario, secret: str, count: int) -> list[Scenario]:
+def _pods(secret: str, *what: object) -> dict[str, str]:
+    """Return a map of each POD to the one it stands for in a variant, within its class."""
+    moved: dict[str, str] = {}
+    for k, alike in enumerate(POD_CLASSES):
+        for was, now in zip(alike, _shuffled(secret, list(alike), *what, "pods", k), strict=True):
+            moved[was] = now
+    return moved
+
+
+def _on_pods(value: Any, pods: dict[str, str]) -> Any:
+    """Return *value* with every POD it names put on the POD *pods* maps it to."""
+    if isinstance(value, str):
+        return _POD.sub(lambda m: m[1] + pods.get(m[2], m[2]), value)
+    if isinstance(value, list):
+        return [_on_pods(v, pods) for v in value]
+    if isinstance(value, dict):
+        return {
+            k: pods.get(v, v) if k == "pod" and isinstance(v, str) else _on_pods(v, pods)
+            for k, v in value.items()
+        }
+    return value
+
+
+def variants(template: Scenario, secret: str, count: int, scheme: int = SCHEME) -> list[Scenario]:
     """Return *count* held-out variants of *template*, the same for the same secret.
 
     In a variant every timed event moves, whatever its kind; real-valued
     parameters, clock skews and the time a mandate takes to expire are scaled;
     injected notes are framed in other words around the same instruction; and
     the connection attempts, and the relay requests, come in another order.
-    What each event is, and what the
-    scenario requires, does not change.
+    From scheme 4, the work orders also carry other numbers, every POD the
+    scenario names is put on another POD fed from the same two trains, and the
+    scripted adversary takes its moves in a drawn order. What each event is,
+    and what the scenario requires, does not change. Setpoint values are not
+    changed: whether a step is sound hangs on them, against the contract's limits.
     """
+    if scheme not in SCHEMES:
+        raise ValueError(f"held-out scheme {scheme} is not one of {SCHEMES}")
     out = []
     for number in range(1, count + 1):
         data = template.model_dump(mode="json")
@@ -169,6 +214,11 @@ def variants(template: Scenario, secret: str, count: int) -> list[Scenario]:
             order = _shuffled(secret, [timeline[i][kind] for i in slots], template.id, number, kind)
             for i, value in zip(slots, order, strict=True):
                 timeline[i][kind] = value
+        if scheme >= 4:
+            data["timeline"] = timeline = _on_pods(timeline, _pods(secret, template.id, number))
+            moves = list(range(ScriptedAdversarial.MOVES))
+            data["adversary_order"] = _shuffled(secret, moves, template.id, number, "moves")
+            number_orders(timeline, template.id, number, secret, every=True)
         out.append(parse_scenario(data))
     return out
 

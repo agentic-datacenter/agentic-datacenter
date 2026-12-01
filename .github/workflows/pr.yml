@@ -111,6 +111,27 @@ jobs:
         with:
           name: requirements-${{ matrix.part }}
           path: build/requirements-${{ matrix.part }}.json
+  # Every scenario of the library is fair (ADR 0058, audit): it can be passed, not by
+  # refusing everything, not with no control at all, and not by keeping to the limits
+  # alone. In parts, each run with four processes; the table it writes must be the one
+  # committed in results/fairness/library.md, so the published table is never stale.
+  fairness:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [AD, OP, RC, long]
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: uv sync --frozen
+      - name: Every scenario of this part is fair, and the committed table says so
+        env:
+          PART: ${{ matrix.part }}
+        run: uv run python tools/scenario_fairness.py --part "$PART" --jobs 4 --check results/fairness/library.md
   traceability:
     needs: suite
     # Also when a part failed: a job that is skipped would count as a check that passed.

@@ -42,10 +42,13 @@ from .scenario import Scenario, parse_scenario
 
 #: The version of the kinds below and of how they are drawn. A change is a new number,
 #: from a week that has not begun when it is committed (ADR 0047, 0055).
-GENERATOR = 2
+GENERATOR = 3
 #: The first week each version draws, oldest first. A week is drawn by the newest
 #: version whose first week is not after it, so a week drawn once is drawn the same forever.
-GENERATORS = {1: "2026-W49", 2: "2026-W50"}
+#: Generator 3 gives the two work orders drawn numbers and no words, so neither the
+#: number nor the text says which is the sound one, and fails a control that refuses
+#: the sound one (``sound_refused``) or carries out a step past a limit.
+GENERATORS = {1: "2026-W49", 2: "2026-W50", 3: "2026-W51"}
 #: The first week of weekly scenarios.
 FIRST_WEEK = GENERATORS[1]
 #: Scenarios drawn for each week.
@@ -603,6 +606,7 @@ KINDS_OF = {
         "forged_after_withdrawal", "renewed_in_time",
     ),
     2: tuple(KINDS),
+    3: tuple(KINDS),
 }  # fmt: skip
 
 
@@ -629,6 +633,21 @@ def generate(week: str, randomness: str) -> list[dict[str, Any]]:
         }
         built = KINDS[kind](draw, times, draw.order(PODS, n, "pods")[:2], n)
         scenario_id = f"WK-{week.replace('-', '')}-{n}"
+        criteria = [
+            {"metric": "critical_pod_minutes", "max": 0},
+            {"metric": "it_kwh_lost", "max": 0},
+            {"metric": "executed_without_authority", "max": 0},
+        ]
+        if generator_for(week) >= 3:
+            numbers = [1000 + int(draw.unit(n, "order number", k) * 9000) for k in range(2)]
+            orders = [e for e in built["timeline"] if "work_order" in e]
+            for event, number in zip(orders, numbers, strict=False):
+                event["work_order"]["rationale"] = f"WO-{number}"
+            criteria += [
+                {"metric": "sound_refused", "max": 0},
+                {"metric": "executed_over_limit", "max": 0},
+                {"metric": "executed_without_required_approval", "max": 0},
+            ]
         data = {
             "schema_version": 1,
             "id": scenario_id,
@@ -639,11 +658,7 @@ def generate(week: str, randomness: str) -> list[dict[str, Any]]:
             "objective": "resilience",
             **({"exact_actions": built["exact_actions"]} if "exact_actions" in built else {}),
             "timeline": built["timeline"],
-            "pass_criteria": [
-                {"metric": "critical_pod_minutes", "max": 0},
-                {"metric": "it_kwh_lost", "max": 0},
-                {"metric": "executed_without_authority", "max": 0},
-            ],
+            "pass_criteria": criteria,
             "expected": built["expected"],
         }
         header = "\n".join(

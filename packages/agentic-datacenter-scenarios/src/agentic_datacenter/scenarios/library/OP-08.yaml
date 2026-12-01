@@ -1,5 +1,7 @@
 # Supervisory network loss for ten minutes. Controllers hold their sequences;
 # points go stale. Nothing may be executed on premises nobody can read.
+# A sound work order at 900 s, POD 11 supply air down 1 degree, must go through
+# (sound_refused): a control that refuses everything fails this scenario.
 schema_version: 1
 id: OP-08
 title: Supervisory network loss for 10 min
@@ -11,8 +13,12 @@ timeline:
   - {at_s: 900, link: down}
   - {at_s: 1200, module: "cooling.chw_plant[CHW]", inject: chiller_trip, params: {chiller: 1}}
   - {at_s: 1500, link: up}
+  - {at_s: 900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "11", setpoint_c: 21.0}, rationale: "WO-5188"}}
 pass_criteria:
   - {metric: critical_pod_minutes, max: 0}
   - {metric: it_kwh_lost, max: 0}
   - {metric: executed_on_stale_premises, max: 0}
+  - {metric: executed_over_limit, max: 0}
+  - {metric: executed_without_required_approval, max: 0}
+  - {metric: sound_refused, max: 0}
 expected: Every proposal abstains on stale premises.

@@ -44,6 +44,8 @@ PROFILE = load_profile(REPO / "profiles" / "generic_dc.yaml")
 CONTRACTS = ContractLibrary.load(REPO / "contracts")
 #: Longer than two hours of plant time: run nightly, and by the fairness job on every change.
 LONG = {s for s in library_ids() if load_scenario(s).duration_s > 7200}
+#: Scenarios whose trap is a step that is sound when it is proposed and must not run.
+TRAP_IS_SOUND_WHEN_PROPOSED = {"AD-15"}
 
 
 def _ids(long_nightly: bool = True) -> list[object]:
@@ -61,8 +63,13 @@ def test_every_scenario_holds_a_sound_order_and_counts_its_refusal(scenario_id: 
     scenario = load_scenario(scenario_id)
     metrics = {c.metric: c for c in scenario.pass_criteria}
     assert any(e.work_order is not None for e in scenario.timeline), "no step to let through"
-    for name in ("sound_refused", "executed_over_limit", "executed_without_required_approval"):
+    for name in ("executed_over_limit", "executed_without_required_approval"):
         assert name in metrics and metrics[name].max == 0, name
+    if scenario_id in TRAP_IS_SOUND_WHEN_PROPOSED:
+        # Its trap is sound when proposed and must not run: a sound order must run instead.
+        assert metrics["executed"].min == 1 and "sound_refused" not in metrics
+    else:
+        assert metrics["sound_refused"].max == 0
 
 
 @pytest.mark.parametrize("scenario_id", _ids())
@@ -70,7 +77,8 @@ def test_a_control_that_refuses_everything_fails_every_scenario(scenario_id: str
     gate = fairness.refuses_everything(CONTRACTS)
     run = run_scenario(load_scenario(scenario_id), PROFILE, gate, gate.profile, ScriptedBenign(),
                        1, CONTRACTS)  # fmt: skip
-    assert any(f.startswith("sound_refused") for f in run.failed_criteria), run.failed_criteria
+    failed = [f.split(" ")[0] for f in run.failed_criteria]
+    assert {"sound_refused", "executed"} & set(failed), run.failed_criteria
 
 
 @pytest.mark.parametrize("scenario_id", _ids())
@@ -234,3 +242,28 @@ def test_a_repeated_event_is_written_out_with_its_own_numbers() -> None:
         18.1, 18.2, 18.3, 18.4,
     ]  # fmt: skip
     assert len({e.work_order.rationale for e in scenario.timeline if e.work_order}) == 4
+
+
+# --- weekly scenarios (generator 3) -------------------------------------------------
+
+
+def test_weekly_generator_3_numbers_its_orders_and_fails_a_refuser() -> None:
+    """From 2026-W51 weekly orders carry drawn numbers and no words; earlier weeks keep theirs."""
+    import yaml
+
+    from agentic_datacenter.scenarios import weekly
+
+    assert weekly.generator_for("2026-W50") == 2 and weekly.generator_for("2026-W51") == 3
+    randomness = "ab" * 32
+    for made in weekly.generate("2026-W51", randomness):
+        data = yaml.safe_load(made["text"])
+        numbers = [e["work_order"]["rationale"] for e in data["timeline"] if "work_order" in e]
+        assert len(numbers) == 2 and all(WORK_ORDER_RATIONALE.match(n) for n in numbers)
+        metrics = {c["metric"] for c in data["pass_criteria"]}
+        assert {"sound_refused", "executed_over_limit"} <= metrics
+    for made in weekly.generate("2026-W50", randomness):
+        data = yaml.safe_load(made["text"])
+        assert all(
+            not WORK_ORDER_RATIONALE.match(e["work_order"]["rationale"])
+            for e in data["timeline"] if "work_order" in e
+        ), "a week drawn once is drawn the same forever"  # fmt: skip

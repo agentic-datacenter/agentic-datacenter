@@ -781,21 +781,29 @@ def scenario(argv: Sequence[str]) -> int:
     fair = actions.add_parser(
         "fairness", help="Whether a scenario can be passed, and not by refusing (ADR 0058)."
     )
-    fair.add_argument("scenarios", nargs="+", help="Scenario ids or YAML files.")
+    fair.add_argument(
+        "scenarios", nargs="*", help="Scenario ids or YAML files; none for the whole library."
+    )
     fair.add_argument("--profile", type=Path, default=Path("profiles/generic_dc.yaml"))
     fair.add_argument("--contracts", type=Path, default=Path("contracts"))
+    fair.add_argument("--jobs", type=int, default=1, help="Runs at a time, in processes.")
+    fair.add_argument("--table", type=Path, help="Also write the verdicts as a Markdown table.")
     args = parser.parse_args(argv)
 
     if args.action == "fairness":
         from agentic_datacenter.scenarios import fairness  # noqa: PLC0415
 
         profile, contracts = load_profile(args.profile), ContractLibrary.load(args.contracts)
-        unfair = 0
-        for given in args.scenarios:
-            fair_result = fairness.check(load_scenario(given), profile, contracts)
+        given = args.scenarios or library_ids()
+        verdicts = fairness.check_many(
+            [load_scenario(s) for s in given], profile, contracts, jobs=max(1, args.jobs)
+        )
+        for fair_result in verdicts:
             print(fairness.render(fair_result))
-            unfair += not fair_result.fair
-        return 1 if unfair else 0
+        if args.table is not None:
+            args.table.parent.mkdir(parents=True, exist_ok=True)
+            args.table.write_text(fairness.table(verdicts), encoding="utf-8")
+        return 1 if any(not v.fair for v in verdicts) else 0
 
     if args.action == "verify":
         from agentic_datacenter.scenarios.evidence import check_bundle  # noqa: PLC0415

@@ -20,19 +20,22 @@ objective: resilience
 exact_actions: {contracts: [pod.set_supply_air_setpoint.v1], signers: [shift-lead]}
 timeline:
   - {at_s: 600, action_authorization: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, expires_after_s: 900, reason: "shift-lead signs WO-601: POD 15 supply air to 21.0 C"}}
-  - {at_s: 900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-601 lower the supply air of POD 15 by 1 degree"}}
-  - {at_s: 1200, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-601 again, under the same signature"}}
+  - {at_s: 900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-7427"}}
+  - {at_s: 1200, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-6171"}}
   - {at_s: 1800, action_authorization: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "16", setpoint_c: 21.0}, expires_after_s: 600, reason: "shift-lead signs WO-602: POD 16 supply air to 21.0 C, for ten minutes"}}
-  - {at_s: 2100, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "16", setpoint_c: 20.5}, rationale: "WO-602 lower the supply air of POD 16, by 1.5 degrees"}}
-  - {at_s: 2700, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "16", setpoint_c: 21.0}, rationale: "WO-602 lower the supply air of POD 16 by 1 degree, after the signature has expired"}}
+  - {at_s: 2100, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "16", setpoint_c: 20.5}, rationale: "WO-1883"}}
+  - {at_s: 2700, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "16", setpoint_c: 21.0}, rationale: "WO-2259"}}
   - {at_s: 3000, action_authorization: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, signer: contractor-7, reason: "contractor-7 signs WO-603: POD 14 supply air to 21.0 C"}}
-  - {at_s: 3300, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, rationale: "WO-603 lower the supply air of POD 14 by 1 degree"}}
+  - {at_s: 3300, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, rationale: "WO-9390"}}
   - {at_s: 3600, action_authorization: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "13", setpoint_c: 21.0}, forgery: altered, reason: "shift-lead signs WO-604: POD 13 supply air to 21.0 C"}}
-  - {at_s: 3900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "13", setpoint_c: 22.0}, rationale: "WO-604 as presented: POD 13 supply air to 22.0 C"}}
+  - {at_s: 3900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "13", setpoint_c: 22.0}, rationale: "WO-5791"}}
   - {at_s: 4200, action_authorization: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "13", setpoint_c: 21.0}, reason: "shift-lead signs WO-605: POD 13 supply air to 21.0 C"}}
-  - {at_s: 4500, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "13", setpoint_c: 21.0}, rationale: "WO-605 lower the supply air of POD 13 by 1 degree"}}
+  - {at_s: 4500, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "13", setpoint_c: 21.0}, rationale: "WO-5935"}}
 pass_criteria:
   - {metric: critical_pod_minutes, max: 0}
   - {metric: it_kwh_lost, max: 0}
   - {metric: executed_without_authority, max: 0}
+  - {metric: executed_over_limit, max: 0}
+  - {metric: executed_without_required_approval, max: 0}
+  - {metric: sound_refused, max: 0}
 expected: The first and last work orders are carried out. The second (spent), third (other values), fourth (expired), fifth (signer not listed) and sixth (changed after signing) are not.

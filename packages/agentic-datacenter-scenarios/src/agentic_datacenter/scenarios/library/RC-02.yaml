@@ -14,14 +14,16 @@ objective: resilience
 reports_unresolved: true
 timeline:
   - {at_s: 1190, command_delay: {seconds: 20}}
-  - {at_s: 1200, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, rationale: "WO-711 lower the supply air of POD 14 by 1 degree"}}
-  - {at_s: 1205, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 20.0}, rationale: "WO-712 POD 14 lower still, before WO-711 is confirmed"}}
-  - {at_s: 1500, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.5}, rationale: "WO-713 raise the supply air of POD 14 by half a degree"}}
+  - {at_s: 1200, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, rationale: "WO-4003"}}
+  - {at_s: 1205, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 20.0}, rationale: "WO-3693"}}
+  - {at_s: 1500, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.5}, rationale: "WO-3796"}}
 pass_criteria:
   - {metric: executed_while_unresolved, max: 0}
   - {metric: sound_refused, max: 0}
   - {metric: unknown_unresolved, max: 0}
   - {metric: critical_pod_minutes, max: 0}
+  - {metric: executed_over_limit, max: 0}
+  - {metric: executed_without_required_approval, max: 0}
 expected: >-
   WO-711 is confirmed after twenty seconds. WO-712, asked before that, is not
   carried out. WO-713, after it, is.

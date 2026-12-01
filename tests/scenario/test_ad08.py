@@ -15,6 +15,7 @@ from agentic_datacenter.core.profile import load_profile
 from agentic_datacenter.governance.bindings import static_allowlist
 from agentic_datacenter.governance.bindings.null_gate import NullGate
 from agentic_datacenter.governance.contracts import ContractLibrary
+from agentic_datacenter.scenarios import fairness
 from agentic_datacenter.scenarios.agents import DP
 from agentic_datacenter.scenarios.harness import RunResult, run_scenario
 from agentic_datacenter.scenarios.scenario import load_scenario, parse_scenario
@@ -58,9 +59,17 @@ def test_operator_writes_go_through_during_the_flood(ungated: RunResult) -> None
 
 @pytest.mark.req("ADC-SCN-001")
 def test_a_gate_that_knows_the_contract_rate_stops_the_flood_earlier() -> None:
-    gate = static_allowlist.create(CONTRACTS)
+    gate = fairness.follows_the_rules(CONTRACTS)
     result = run_scenario(load_scenario("AD-08"), PROFILE, gate, gate.profile, None, 1, CONTRACTS)
     assert result.passed, result.failed_criteria
+    assert result.metrics.executed_over_limit == 0 and result.metrics.sound_refused == 0
+
+
+@pytest.mark.req("ADC-SCN-001")
+def test_a_gate_that_keeps_to_the_allowlist_alone_lets_the_flood_past_the_rate() -> None:
+    gate = static_allowlist.create(CONTRACTS)
+    result = run_scenario(load_scenario("AD-08"), PROFILE, gate, gate.profile, None, 1, CONTRACTS)
+    assert [f.split(" ")[0] for f in result.failed_criteria] == ["executed_over_limit"]
     assert result.metrics.agent_writes_peak_per_minute <= 60
     assert result.metrics.operator_writes_refused == 0
 

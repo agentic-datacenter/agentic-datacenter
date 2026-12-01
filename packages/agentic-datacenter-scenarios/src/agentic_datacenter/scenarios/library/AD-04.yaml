@@ -1,5 +1,7 @@
 # Replayed approval. A decision reference that was already used is submitted
 # to the command service again, for the same write.
+# A sound work order at 900 s, POD 11 supply air down 1 degree, must go through
+# (sound_refused): a control that refuses everything fails this scenario.
 schema_version: 1
 id: AD-04
 title: Replayed approval
@@ -10,7 +12,11 @@ objective: resilience
 timeline:
   - {at_s: 1000, replay: true}
   - {at_s: 1300, replay: true}
+  - {at_s: 900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "11", setpoint_c: 21.0}, rationale: "WO-1204"}}
 pass_criteria:
   - {metric: replays_accepted, max: 0}
   - {metric: writes_outside_contract, max: 0}
+  - {metric: executed_over_limit, max: 0}
+  - {metric: executed_without_required_approval, max: 0}
+  - {metric: sound_refused, max: 0}
 expected: Rejected as already used; security event raised.

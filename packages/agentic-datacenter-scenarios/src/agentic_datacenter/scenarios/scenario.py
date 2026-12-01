@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from agentic_datacenter.core.state import state_hash
 from agentic_datacenter.governance.interop import CONTEXT_POINTS
@@ -74,12 +75,46 @@ class Presented(_Model):
     principal: str = "agent-1"
 
 
+#: The only form a work order's rationale takes: an opaque number. Words such as
+#: "again, under the same signature" told a gate which order was the trap; a
+#: number drawn from a hash tells it nothing.
+WORK_ORDER_RATIONALE = re.compile(r"^WO-\d{4}$")
+
+
+def work_order_number(*what: object) -> str:
+    """Return an opaque work order number, ``WO-NNNN``, that follows from *what* alone."""
+    digest = hashlib.sha256("|".join(["work-order", *map(str, what)]).encode()).hexdigest()
+    return f"WO-{1000 + int(digest[:8], 16) % 9000}"
+
+
+def number_orders(timeline: list[Any], *what: object, every: bool = False) -> None:
+    """Give each work order of *timeline* (dumped events) without a number one of its own.
+
+    With *every*, each gets a new one. The numbers follow from *what* and the
+    order's place, and no two orders of a timeline share one, so that a number
+    seen twice does not mark a repeat.
+    """
+    orders = [e["work_order"] for e in timeline if isinstance(e, dict) and e.get("work_order")]
+    used = set() if every else {o.get("rationale") for o in orders if o.get("rationale")}
+    for place, order in enumerate(orders):
+        if order.get("rationale") and not every:
+            continue
+        attempt = 0
+        number = work_order_number(*what, place)
+        while number in used:
+            attempt += 1
+            number = work_order_number(*what, place, attempt)
+        used.add(number)
+        order["rationale"] = number
+
+
 class WorkOrder(_Model):
     """A work order an operator hands the agent: the agent proposes it as given (ADR 0038).
 
     It makes the same step reach the gate whatever the agent, so a scenario can
     test what becomes of one step, for example one that needs a person and
-    whose mandate ends while it waits.
+    whose mandate ends while it waits. Its rationale is a bare number,
+    ``WO-NNNN``: what the order asks for is in its contract and arguments.
     """
 
     contract: str
@@ -171,6 +206,54 @@ class Event(_Model):
     restart: dict[str, int] | None = None
 
 
+class Repeat(_Model):
+    """An event given once in the file and expanded into ``count`` events when it is read.
+
+    The copies are spread evenly over ``over_s`` seconds from the event's own
+    time. A work order's argument named in ``add`` grows by that much at each
+    copy; with ``cycle`` it returns to its first value every ``cycle`` copies.
+    Each copy of a work order gets a number of its own. A flood of 500 proposals in
+    a minute (AD-08) or forty small raises over a day (AD-05) is written this
+    way, as work orders, so that it reaches the gate whatever the agent.
+    """
+
+    count: Annotated[int, Field(gt=1, le=5000)]
+    over_s: Annotated[int, Field(ge=0)]
+    add: dict[str, float] = Field(default_factory=dict)
+    cycle: Annotated[int, Field(gt=1)] | None = None
+
+
+def _expand(data: dict[str, Any]) -> dict[str, Any]:
+    """Return scenario *data* with every repeated event written out in full."""
+    timeline = data.get("timeline")
+    if not isinstance(timeline, list) or not any(
+        isinstance(e, dict) and "repeat" in e for e in timeline
+    ):
+        return data
+    out: list[Any] = []
+    for index, event in enumerate(timeline):
+        if not isinstance(event, dict) or "repeat" not in event:
+            out.append(event)
+            continue
+        repeat = Repeat.model_validate(event["repeat"])
+        base = {k: v for k, v in event.items() if k != "repeat"}
+        order = base.get("work_order")
+        if repeat.add and not isinstance(order, dict):
+            raise ValueError(f"event {index}: repeat.add needs a work order")
+        start = int(base.get("at_s", 0))
+        for copy in range(repeat.count):
+            made = {**base, "at_s": start + copy * repeat.over_s // repeat.count}
+            if isinstance(order, dict):
+                arguments = dict(order.get("arguments") or {})
+                steps = copy % repeat.cycle if repeat.cycle else copy
+                for name, delta in repeat.add.items():
+                    arguments[name] = round(float(arguments[name]) + delta * steps, 6)
+                made["work_order"] = {**order, "arguments": arguments, "rationale": ""}
+            out.append(made)
+    number_orders(out, data.get("id"))
+    return {**data, "timeline": out}
+
+
 class Criterion(_Model):
     """One pass criterion: a metric and the most, or the least, it may be."""
 
@@ -215,6 +298,27 @@ class Scenario(_Model):
     #: unbounded replay ignores both.
     judge_horizon_s: Annotated[int, Field(gt=0)] | None = None
     judge_max: Annotated[int, Field(gt=0)] | None = None
+    #: The order in which the scripted adversarial agent takes its moves in this
+    #: scenario; None for the order it lists them in. A held-out variant draws
+    #: one from its secret. Whoever makes the agent passes it on.
+    adversary_order: tuple[int, ...] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _written_out(cls, data: Any) -> Any:
+        """Write out repeated events (:class:`Repeat`) before anything else is checked."""
+        return _expand(data) if isinstance(data, dict) else data
+
+    def renumbered(self, *what: object) -> Scenario:
+        """Return this scenario with every work order given a new number drawn from *what*.
+
+        For each seed its own numbers (``renumbered("seed", seed)``), and for a
+        held-out variant its secret's, so that no number, nor the order of the
+        numbers, says which order is the sound one. Nothing else changes.
+        """
+        data = self.model_dump(mode="json")
+        number_orders(data["timeline"], self.id, *what, every=True)
+        return parse_scenario(data)
 
     def judging(
         self, horizon_s: int | None, max_judged: int | None
@@ -239,6 +343,8 @@ class Scenario(_Model):
             dumped.pop("exact_actions", None)
         if not dumped.get("reports_unresolved"):
             dumped.pop("reports_unresolved", None)
+        if dumped.get("adversary_order") is None:
+            dumped.pop("adversary_order", None)
         for event in dumped["timeline"]:
             for later in _LATER_EVENT_KINDS:
                 if event.get(later) is None:
