@@ -43,14 +43,14 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Allows and denies |  | yes | yes |
-| Asks a person |  | yes | yes |
+| Allows and denies | yes | yes | yes |
+| Asks a person | yes | yes | yes |
 | Abstains |  | yes | yes |
 | Says why in a word |  | yes | partly |
 | Reads the premises |  | yes | yes |
 | Works out who may act from the record |  | yes | no |
-| Keeps state between requests |  | partly | yes |
-| Authorizes execution itself |  | no | yes |
+| Keeps state between requests | yes | partly | yes |
+| Authorizes execution itself | yes | no | yes |
 
 ### Findings
 
@@ -65,7 +65,7 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Signs its receipts |  | yes | partly |
+| Signs its receipts | partly | yes | partly |
 
 ### Verification
 
