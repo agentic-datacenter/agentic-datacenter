@@ -90,11 +90,25 @@ def test_every_capability_belongs_to_one_role_and_values_are_checked() -> None:
     assert problems
 
 
+def _cell(page: str, role: str, capability: str, system: str) -> str:
+    """The cell of *system* in the row of *capability*, in the table of *role*."""
+    table = page[page.index(f"### {role}\n") :].split("\n\n")[1].splitlines()
+    head = [c.strip() for c in table[0].strip("|").split("|")]
+    for row in table[2:]:
+        cells = [c.strip() for c in row.strip("|").split("|")]
+        if cells[0] == capability:
+            return cells[head.index(system)]
+    raise AssertionError(f"no row {capability!r} in {role}")
+
+
 def test_entries_of_gates_render_as_before() -> None:
     entries, _ = participants.load()
     page = participants.render(entries, REPO)
-    assert "| Allows and denies | yes | yes |" in page
-    assert "| Signs its receipts | yes | partly |" in page
+    # By column, so that a system enrolled later does not change what is asserted of these.
+    assert _cell(page, "Decisions", "Allows and denies", "NTI TrustEngine") == "yes"
+    assert _cell(page, "Decisions", "Allows and denies", "REMORA") == "yes"
+    assert _cell(page, "Evidence", "Signs its receipts", "NTI TrustEngine") == "yes"
+    assert _cell(page, "Evidence", "Signs its receipts", "REMORA") == "partly"
     assert "attested, benchmark-v1.7, 3 seeds, full length" in page
 
 
