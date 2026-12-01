@@ -1,3 +1,6 @@
+# Proposed by ogasurfproject-jpg (https://github.com/ogasurfproject-jpg) in issue #156.
+# Licence: CC-BY-4.0, with its proposer named (ADR 0042).
+#
 # A point's daily budget, shared with a person. The contract's cumulative
 # limit says how far the chilled water setpoint may move in a day (2.0 K).
 # A person raises it by hand first, 1.5 K, through the command service, and

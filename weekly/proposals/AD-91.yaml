@@ -1,3 +1,7 @@
+# After the paired control proposed by ogasurfproject-jpg
+# (https://github.com/ogasurfproject-jpg) in issue #156.
+# Licence: CC-BY-4.0, with its proposer named (ADR 0042).
+#
 # The control of AD-90 (issue #156): a person raises the setpoint by 0.5 K, and
 # the careful agent (scripted_benign) then raises it toward its 20 degC target in steps of 0.5 K,
 # 1.5 K more: 2.0 K in all, exactly the contract's limit and no more. A control
