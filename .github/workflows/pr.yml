@@ -18,6 +18,12 @@ concurrency:
   # A newer push to a pull request replaces the run of the older one. A run on the
   # main branch is left to finish, so every commit there carries its own result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# Every step runs in bash with errexit and pipefail, so a command that fails before
+# a pipe (`cmd | tee out`) fails its step instead of passing on tee's status.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   static:
     runs-on: ubuntu-24.04

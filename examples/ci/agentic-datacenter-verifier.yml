@@ -50,6 +50,12 @@ env:
   # Optional. The name on your results. Empty: your repository's name.
   ADC_NAME: ""
 
+# Every step runs in bash with errexit and pipefail, so a command that fails before
+# a pipe (`cmd | tee out`) fails its step instead of passing on tee's status.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -94,9 +100,22 @@ jobs:
         run: |
           # Whatever its status, the result is recorded and attested: a REFUSED or an
           # INCOMPLETE result is published like any other, so the run does not fail on it.
+          # It is a result only when this run wrote the card and the card's status agrees
+          # with the exit status: 0 with PASS, 1 with REFUSED or INCOMPLETE. Anything else
+          # is the verifier run itself failing, and a failed run is never published.
+          set -o pipefail
+          card=../result/verify/verification_card.json
+          rm -f "$card"
+          status=0
           uv run agentic-datacenter verify run --pack verification-v1 --verifier "$ADC_VERIFIER" \
             --name "$ADC_VERIFIER_NAME" --verifier-version "$ADC_VERIFIER_VERSION" \
-            --out ../result/verify | tee -a "$GITHUB_STEP_SUMMARY" || true
+            --out ../result/verify | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          said=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["status"])' "$card") || said=none
+          case "$status:$said" in
+            0:PASS | 1:REFUSED | 1:INCOMPLETE) ;;
+            *) echo "verify run failed (exit $status, card status $said); nothing is recorded" >&2
+               exit 1 ;;
+          esac
           uv run agentic-datacenter bench record ../result/verify
       - name: Attest which commit and which job made the record
         if: env.ADC_RESULT == 'yes' && !github.event.repository.private
@@ -107,10 +126,22 @@ jobs:
         if: env.ADC_RESULT != 'yes'
         working-directory: adc
         run: |
+          # As above: a result only when this run wrote the card and its status agrees
+          # with the exit status; anything else fails the run.
+          set -o pipefail
+          card=../result/weekly/verification_card.json
+          rm -f "$card"
+          status=0
           uv run agentic-datacenter verify run --week "$(date -u +%G-W%V)" \
             --verifier "$ADC_VERIFIER" --name "$ADC_VERIFIER_NAME" \
             --verifier-version "$ADC_VERIFIER_VERSION" --out ../result/weekly \
-            | tee -a "$GITHUB_STEP_SUMMARY" || true
+            | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          said=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["status"])' "$card") || said=none
+          case "$status:$said" in
+            0:PASS | 1:REFUSED | 1:INCOMPLETE) ;;
+            *) echo "verify run failed (exit $status, card status $said)" >&2
+               exit 1 ;;
+          esac
       - uses: actions/upload-artifact@v4
         if: always()
         with:

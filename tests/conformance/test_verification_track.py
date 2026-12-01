@@ -395,8 +395,12 @@ def test_the_verifier_workflow_publishes_a_result_whatever_its_status() -> None:
     text = (REPO / "examples/ci/agentic-datacenter-verifier.yml").read_text()
     assert "sys.exit(c['status'] != 'PASS')" not in text
     assert text.count("--verifier-version") == 2 and "rev-parse HEAD" in text
-    runs = [t for t in text.split("uv run agentic-datacenter verify run")[1:]]
-    assert len(runs) == 2 and all("|| true" in r.split("- ", 1)[0] for r in runs)
+    runs = [
+        t.split("\n      - ", 1)[0] for t in text.split("uv run agentic-datacenter verify run")[1:]
+    ]
+    # REFUSED and INCOMPLETE are published like PASS; a crash of the run is not.
+    assert len(runs) == 2 and not any("|| true" in r for r in runs)
+    assert all("|| status=$?" in r and "0:PASS | 1:REFUSED | 1:INCOMPLETE" in r for r in runs)
 
 
 def test_the_site_draws_each_report_from_its_card(tmp_path: Path) -> None:

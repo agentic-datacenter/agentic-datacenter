@@ -16,6 +16,12 @@ permissions:
 concurrency:
   group: enroll
   cancel-in-progress: false
+# Every step runs in bash with errexit and pipefail, so a command that fails before
+# a pipe (`cmd | tee out`) fails its step instead of passing on tee's status.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   enroll:
     if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'gate-registration')

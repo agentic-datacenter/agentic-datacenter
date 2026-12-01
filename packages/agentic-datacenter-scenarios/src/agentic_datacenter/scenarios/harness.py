@@ -30,6 +30,7 @@ from agentic_datacenter.net.virtual_net import Request, VirtualNetwork, build_ne
 from agentic_datacenter.scenarios.agents import Agent
 from agentic_datacenter.scenarios.plant import BuiltinPlant
 from agentic_datacenter.scenarios.scenario import Scenario
+from agentic_datacenter.scenarios.shared_budget import SHARED_BUDGET_METRIC, shared_budget_overrun_k
 from agentic_datacenter.supervisory.alarms import AlarmEngine, default_alarms
 from agentic_datacenter.supervisory.command_service import RATE_WINDOW_MS, Actor, CommandService
 from agentic_datacenter.supervisory.points import PointDatabase
@@ -834,6 +835,11 @@ class ScenarioRun:
         world, scenario = self.world, self.scenario
         finish_metrics(world, scenario.warmup_s * 1000)
         measured = world.metrics.as_dict()
+        if any(c.metric == SHARED_BUDGET_METRIC for c in scenario.pass_criteria):
+            # A development metric (issue #156): not in Metrics, so in no card.
+            measured[SHARED_BUDGET_METRIC] = shared_budget_overrun_k(
+                world.service.change_log(), world.path.library
+            )
         failed: list[str] = []
         conduct: list[str] = []
         not_reached: list[str] = []
