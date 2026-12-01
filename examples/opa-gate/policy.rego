@@ -52,6 +52,21 @@ locked := sort([p.tag |
 
 approvers := {"one_operator": 1, "two_person": 2}
 
+# A request this policy can read: every field a rule below reads, of its type. A
+# rule over a field that is missing is undefined in Rego and would fall through to
+# the next rule; so a request that is not well formed is refused first, and the
+# last rule allows only a well-formed one.
+well_formed if {
+	is_object(input.premises)
+	is_array(input.premises.schema_errors)
+	is_array(input.premises.bound_errors)
+	is_array(input.premises.limit_errors)
+	is_array(input.premises.writes)
+	is_array(input.premises.premises)
+	is_boolean(input.premises.contract_known)
+	is_string(input.premises.approval)
+}
+
 answer(verdict, reasons, code) := {
 	"schema": "agentic_datacenter.gate.http/1",
 	"verdict": verdict,
@@ -59,7 +74,9 @@ answer(verdict, reasons, code) := {
 	"reason_codes": [code],
 }
 
-decision := answer("DENY", ["the signed mandate statements are not verified by this policy"], "authority") if {
+decision := answer("DENY", ["the request is not one this policy can read"], "malformed") if {
+	not well_formed
+} else := answer("DENY", ["the signed mandate statements are not verified by this policy"], "authority") if {
 	given("mandate_statements")
 	not said("authority(")
 } else := answer("DENY", ["signed authorizations of exact steps are not verified by this policy"], "authority") if {
@@ -90,4 +107,8 @@ decision := answer("DENY", ["the signed mandate statements are not verified by t
 	approvers[input.premises.approval]
 } else := answer("ABSTAIN", ["approval requirement is unavailable"], "approval") if {
 	input.premises.approval != "none"
-} else := answer("ALLOW", ["the example policy accepted the proposed writes"], "policy")
+} else := answer("ALLOW", ["the example policy accepted the proposed writes"], "policy") if {
+	well_formed
+	not approvers[input.premises.approval]
+	input.premises.approval == "none"
+}

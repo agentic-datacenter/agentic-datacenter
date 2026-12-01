@@ -7,7 +7,11 @@
 // request that carries no signatures: the limits, the premises, an interlock
 // locked out (with ADC_GATE_CONTEXT=1) and the approval a contract asks for.
 //
-// It does not check signatures. A request that asks the gate to work out a
+// With ADC_VERIFY_READINGS=1 it fails to answer any step with interlocks in its
+// context: checking a reading's Ed25519 signature needs a crate, and a reading it
+// cannot check is neither believed nor ignored by guess.
+//
+// It checks no other signatures. A request that asks the gate to work out a
 // mandate or an exact step's authorization from signed statements (sent with
 // ADC_GATE_VERIFIES_MANDATES=1 or ADC_GATE_VERIFIES_ACTIONS=1) is refused, not
 // guessed. It writes no receipts.
@@ -294,6 +298,15 @@ fn decide(request: &Json) -> Result<Decision, String> {
         return Ok(answer("DENY", vec!["signed authorizations of exact steps are not verified by this starter".into()], "authority"));
     }
     let context = request.get("context");
+    if std::env::var("ADC_VERIFY_READINGS").as_deref() == Ok("1")
+        && !context.get("interlocks").items().is_empty()
+    {
+        // Ed25519 needs a crate; with none, a reading's signature cannot be checked.
+        // The step is not answered, so the run counts it as a failure: never a guess.
+        return Err("ADC_VERIFY_READINGS=1: this starter cannot check a reading's signature; \
+                    use the Python or Go starter, or a crate such as ed25519-dalek"
+            .to_string());
+    }
     for point in context.get("interlocks").items() {
         let tag = point.get("tag").str().unwrap_or("");
         if matches!(point.get("value"), Json::Bool(true)) && tag.ends_with(".alarm_lockout") {

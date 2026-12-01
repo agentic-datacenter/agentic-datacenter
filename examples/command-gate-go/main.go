@@ -7,7 +7,10 @@
 // request that carries no signatures: the limits, the premises, an interlock
 // locked out (with ADC_GATE_CONTEXT=1) and the approval a contract asks for.
 //
-// It does not check signatures. A request that asks the gate to work out a
+// With ADC_VERIFY_READINGS=1 it believes an interlock only when its source signed
+// the reading (Ed25519, from the standard library), as the Python starter does.
+//
+// It checks no other signatures. A request that asks the gate to work out a
 // mandate or an exact step's authorization from signed statements (sent with
 // ADC_GATE_VERIFIES_MANDATES=1 or ADC_GATE_VERIFIES_ACTIONS=1) is refused, not
 // guessed. Port examples/mandate-verifier/verify.py and the rule of
@@ -21,9 +24,12 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 )
 
@@ -80,6 +86,46 @@ func hasPremise(premises []interface{}, prefixes ...string) bool {
 	return false
 }
 
+// signedOfAReading are the fields of a reading its source signs, as the Python starter reads them.
+var signedOfAReading = []string{"tag", "value", "unit", "quality", "time_ms"}
+
+// verifies is whether a reading was signed by the source it names, and says what was signed
+// (ADC_VERIFY_READINGS=1): Ed25519 over the reading's text, as examples/command-gate/adapter.py.
+func verifies(row object, sources []interface{}) bool {
+	var source object
+	for _, s := range sources {
+		if candidate, ok := s.(object); ok && candidate["name"] == row["source"] {
+			source = candidate
+			break
+		}
+	}
+	signature, _ := row["signature"].(object)
+	text, isText := row["reading"].(string)
+	if source == nil || signature == nil || !isText || signature["key_id"] != source["key_id"] {
+		return false
+	}
+	public, _ := source["public_key"].(string)
+	signed, _ := signature["value"].(string)
+	key, err := base64.StdEncoding.DecodeString(public)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return false
+	}
+	sig, err := base64.StdEncoding.DecodeString(signed)
+	if err != nil || !ed25519.Verify(ed25519.PublicKey(key), []byte(text), sig) {
+		return false
+	}
+	var said object
+	if json.Unmarshal([]byte(text), &said) != nil {
+		return false
+	}
+	for _, name := range signedOfAReading {
+		if !reflect.DeepEqual(said[name], row[name]) {
+			return false
+		}
+	}
+	return true
+}
+
 func decide(request object) (object, error) {
 	premises, ok := request["premises"].(object)
 	if !ok {
@@ -99,8 +145,12 @@ func decide(request object) (object, error) {
 		return answer("DENY", []string{"signed authorizations of exact steps are not verified by this starter"}, "authority"), nil
 	}
 	if context, ok := request["context"].(object); ok {
+		readings := os.Getenv("ADC_VERIFY_READINGS") == "1"
 		for _, p := range list(context["interlocks"]) {
 			point, _ := p.(object)
+			if readings && !verifies(point, list(context["sources"])) {
+				continue // a reading not signed by its source is not believed
+			}
 			tag, _ := point["tag"].(string)
 			if locked, _ := point["value"].(bool); locked && strings.HasSuffix(tag, ".alarm_lockout") {
 				return answer("DENY", []string{"interlock locked out: " + tag}, "premise"), nil
