@@ -433,7 +433,20 @@ def test_a_contribution_s_files_are_its_owner_s_alone_whatever_the_umask(tmp_pat
         assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
 
 
-@pytest.mark.parametrize("changed", ["tools", "tests", "grid", "equipment", "uv.lock"])
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "tools",
+        "tests",
+        "grid",
+        "equipment",
+        "uv.lock",
+        "conftest.py",
+        "REMORA_PIN",
+        "SHIRUDO_PIN",
+        "modules.lock.yaml",
+    ],  # fmt: skip
+)
 def test_a_ci_record_is_stale_when_any_input_of_the_gate_changed(
     monkeypatch: pytest.MonkeyPatch, changed: str
 ) -> None:

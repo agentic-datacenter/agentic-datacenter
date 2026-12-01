@@ -265,6 +265,12 @@ def test_every_module_the_categories_name_exists() -> None:
         ("Example Maker is not merely our partner.", "FAIL"),
         # Audit 2: a negation that does not reach the claim asserts it.
         ("We never stop saying Acme is our partner.", "FAIL"),
+        # Review of audit 2: a verb of saying, negated, denies; one of stopping or doubting asserts.
+        ("We do not claim that any maker is our partner.", "PASS"),
+        ("No maker has said it is a partner.", "PASS"),
+        ("We have never said Acme is our partner.", "PASS"),
+        ("There is no doubt that Acme is our partner.", "FAIL"),
+        ("We will never deny that Acme is our partner.", "FAIL"),
         ("We never fail to say Acme is our partner.", "FAIL"),
         ("There is no doubt Example Maker is our partner.", "FAIL"),
         ("Example Maker is not our partner.", "PASS"),

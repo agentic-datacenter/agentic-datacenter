@@ -129,11 +129,12 @@ def problems(data: object) -> list[str]:
     elif curve is not None:
         ok = isinstance(curve, list) and len(curve) >= 2 and all(
             isinstance(p, list) and len(p) == 2 and _is_whole(p[0]) and _is_number(p[1])
-            and p[0] >= 0 and 0.0 <= p[1] <= 1.0
+            and 0 <= p[0] <= LONGEST_DIP_MS and 0.0 <= p[1] <= 1.0
             for p in curve
         )  # fmt: skip
         if not ok:
-            found.append("ride_through.curve_ms_pu must be points of [whole ms, pu]")
+            found.append(f"ride_through.curve_ms_pu must be points of [whole ms, pu], ms at "
+                         f"most {LONGEST_DIP_MS}")  # fmt: skip
         elif any(a[0] > b[0] for a, b in zip(curve, curve[1:], strict=False)):
             found.append("ride_through.curve_ms_pu must go forward in time")
         elif not dips_of([(int(t), float(v)) for t, v in curve]):
@@ -150,7 +151,8 @@ def problems(data: object) -> list[str]:
                 isinstance(dip, list) and len(dip) == 2 and _is_number(dip[0])
                 and 0.0 <= dip[0] < 1.0 and _dip_length_ok(dip[1])
             ):  # fmt: skip
-                found.append("ride_through.dips_pu_ms must be [pu, ms], ms a multiple of 100")
+                found.append("ride_through.dips_pu_ms must be [pu, ms], ms a multiple of 100 "
+                             f"and at most {LONGEST_DIP_MS}")  # fmt: skip
 
     recovery = data.get("recovery")
     if recovery is not None:
@@ -211,6 +213,13 @@ def problems(data: object) -> list[str]:
         and isinstance(low.get("note"), str)
     ):
         found.append("low_frequency must give threshold_hz, a number or null, and a note")
+    # A file that gives no curve, no dip, no recovery and no continuous range has nothing
+    # for the check to try, and a report against it would still read as one (review of I1).
+    if isinstance(ride, Mapping) and not (
+        curve or ride.get("dips_pu_ms") or data.get("recovery") is not None
+        or data.get("continuous") is not None
+    ):  # fmt: skip
+        found.append("nothing to try: no ride_through curve or dips, no recovery, no continuous")
     # Versions (ADR 0060): a revised document is a new file that names the one it supersedes.
     version = data.get("version")
     if version is not None and not (_is_whole(version) and version >= 1):
@@ -280,8 +289,17 @@ def versions(folder: Path) -> list[str]:
     return found
 
 
+#: The longest dip, or point of a curve, a file may give: half the time the facility is
+#: watched, as for a recovery time. A dip of a billion milliseconds would play for a
+#: month of simulated time (audit 2, review of I1).
+LONGEST_DIP_MS = WATCH_S * 1000 // 2
+
+
 def _dip_length_ok(ms: object) -> bool:
-    return isinstance(ms, int) and not isinstance(ms, bool) and ms > 0 and ms % 100 == 0
+    return (
+        isinstance(ms, int) and not isinstance(ms, bool)
+        and 0 < ms <= LONGEST_DIP_MS and ms % 100 == 0
+    )  # fmt: skip
 
 
 def load_requirements(path: Path) -> Requirements:

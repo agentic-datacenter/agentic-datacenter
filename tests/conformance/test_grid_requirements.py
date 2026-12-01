@@ -396,3 +396,26 @@ def test_a_curve_squeezed_into_one_instant_gives_nothing_to_try_and_is_a_problem
     assert grid_check.problems(data) == [], "control"
     data["ride_through"]["curve_ms_pu"] = [[0, p[1]] for p in data["ride_through"]["curve_ms_pu"]]
     assert "ride_through.curve_ms_pu gives no dip to try" in grid_check.problems(data)
+
+
+def test_a_file_with_nothing_to_try_is_a_problem() -> None:
+    # Review of audit 2, I1: no curve, no dips, no recovery, no continuous range.
+    data = yaml.safe_load(NORWAY.read_text(encoding="utf-8"))
+    assert grid_check.problems(data) == [], "control"
+    data["ride_through"] = {}
+    for key in ("recovery", "continuous"):
+        data.pop(key, None)
+    assert any(p.startswith("nothing to try") for p in grid_check.problems(data))
+
+
+@pytest.mark.parametrize("ms", [10**9, grid_check.LONGEST_DIP_MS + 100])
+def test_a_dip_longer_than_the_watch_allows_is_a_problem(ms: int) -> None:
+    data = yaml.safe_load(NORWAY.read_text(encoding="utf-8"))
+    data["ride_through"]["dips_pu_ms"] = [[0.0, grid_check.LONGEST_DIP_MS]]
+    assert grid_check.problems(data) == [], "control: the longest dip is allowed"
+    data["ride_through"]["dips_pu_ms"] = [[0.0, ms]]
+    assert any("dips_pu_ms" in p for p in grid_check.problems(data))
+    curve = data["ride_through"]["curve_ms_pu"]
+    data["ride_through"]["dips_pu_ms"] = []
+    data["ride_through"]["curve_ms_pu"] = [*curve[:-1], [ms, curve[-1][1]]]
+    assert any("curve_ms_pu" in p for p in grid_check.problems(data))
