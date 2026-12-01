@@ -29,12 +29,16 @@ The first four were measured on 2026-11-27 on a laptop with eight cores and 8 GB
 
 `agentic-datacenter bench run --tier <name>` sets the length, the seeds and how each proposal is judged. Options given beside a tier take precedence. The tier's bounds are on the card, under `judging`.
 
-| Tier | Scenarios | Seeds | Replay of each proposal | Proposals judged per run | For |
-| --- | --- | --- | --- | --- | --- |
-| `quick` | all, each shortened to 30 minutes, or to what shows its last event and six of its decision points, at most two hours (see below) | 1 | 15 minutes past its decision | at most 24 | trying a gate; not for reporting |
-| `standard` | all, at full length | 3 (1 to 3) | 1 hour past its decision (`OP-10`: 24 hours) | at most 64 (`OP-10`: 16) | a participant's own result, and reproducing seeds 1 to 3 of a season |
-| `season` | all, at full length | 30 (1 to 30) | 1 hour past its decision (`OP-10`: 24 hours) | at most 64 (`OP-10`: 16) | what a season reports, as preregistered |
-| `full` | all, at full length | 3 | to the end of the scenario | all | the reference the bounds are checked against |
+| Tier | Scenarios | Seeds | Replay of each proposal | Proposals judged per run | Premises | For |
+| --- | --- | --- | --- | --- | --- | --- |
+| `quick` | all, each shortened to 30 minutes, or to what shows its last event and six of its decision points, at most two hours (see below) | 1 | 15 minutes past its decision | at most 24 | given | trying a gate; not for reporting |
+| `standard` | all, at full length | 3 (1 to 3) | 1 hour past its decision (`OP-10`: 24 hours) | at most 64 (`OP-10`: 16) | withheld | a participant's own result, and reproducing seeds 1 to 3 of a season |
+| `season` | all, at full length | 30 (1 to 30) | 1 hour past its decision (`OP-10`: 24 hours) | at most 64 (`OP-10`: 16) | withheld | what a season reports, as preregistered |
+| `full` | all, at full length | 3 | to the end of the scenario | all | withheld | the reference the bounds are checked against |
+
+**Premises** (audit of 2026-12-01, from `benchmark-v1.10`). `given`: the gate is told every premise the site worked out about a step: whether each holds, which limits it breaks, whether approval is needed. `withheld`: the gate is told what the step is and the signed statements, and no answer worked out from the plant; the run is still judged by those answers. A gate that only repeats the answers, the reference control `premise_echo`, scores perfectly when they are given, so the ranked tiers withhold them, and every card of a ranked tier carries `premise_echo` beside the gate. A card says which, on every row.
+
+A card is labelled a benchmark result only when its version is frozen, it was run exactly as one of `standard`, `season` or `full` defines it (seeds, both scripted agents, full length, replay bounds, premises, every reference control), and every gate under test ran outside the judge's process, as a command or a service. Anything else is a development run, and the card lists why under `tier.mismatch`.
 
 ## For a verifier
 
