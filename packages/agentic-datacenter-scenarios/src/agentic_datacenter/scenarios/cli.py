@@ -251,6 +251,15 @@ def bench(argv: Sequence[str]) -> int:
         "--publication", action="store_true",
         help="Also require the frozen benchmark version: the check for a reported result.",
     )  # fmt: skip
+    check.add_argument(
+        "--report", type=Path,
+        help="Also write each gate's status to this JSON file, once every gate is checked.",
+    )  # fmt: skip
+    check.epilog = (
+        f"Exit status: 0 every gate PASS; {RELEASE_REFUSED} every gate that did not pass is "
+        "REFUSED; 1 a gate is ERROR, INCOMPLETE, NOT_RUN or NOT_APPLICABLE, or the command "
+        "failed; 2 a wrong use, or a card that cannot be read."
+    )
     compare = actions.add_parser(
         "compare", help="Say where a gate did worse on a new card than on an earlier one."
     )
@@ -268,7 +277,7 @@ def bench(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
 
     if args.action == "check":
-        return _check(args.card, args.gate or _own_gates(args.card), args.publication)
+        return _check(args.card, args.gate or _own_gates(args.card), args.publication, args.report)
     if args.action == "compare":
         return _compare(args.earlier, args.card, args.gate)
     if args.action == "record":
@@ -509,10 +518,13 @@ COMPARED = (
 
 def _own_gates(path: Path) -> list[str]:
     """Return every gate on a card but the two reference controls: the ones it is about."""
-    card = json.loads(path.read_text(encoding="utf-8"))
-    # The gates of the runs as well as of the rows: a gate whose runs are on the card
-    # and whose row is not is checked all the same (audit H6).
-    rows = [*card.get("results", []), *card.get("runs", [])]
+    try:
+        card = json.loads(path.read_text(encoding="utf-8"))
+        # The gates of the runs as well as of the rows: a gate whose runs are on the card
+        # and whose row is not is checked all the same (audit H6).
+        rows = [*card.get("results", []), *card.get("runs", [])]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []  # a card that cannot be read; the check says so
     gates = list(dict.fromkeys(str(r["gate"]) for r in rows if isinstance(r, dict) and "gate" in r))
     return [g for g in gates if g not in REFERENCE_CONTROLS] or gates
 
@@ -577,9 +589,32 @@ def _compare(earlier: Path, path: Path, gates: Sequence[str] | None) -> int:
     return 1 if worse else 0
 
 
-def _check(path: Path, gates: Sequence[str], publication: bool = False) -> int:
-    """Print the release gate's findings for each gate; 1 if any gate fails."""
-    card = json.loads(path.read_text(encoding="utf-8"))
+#: The exit status of ``bench check`` when the release check refuses a complete card:
+#: every gate that did not pass is REFUSED. It is kept apart from 1, which is also what
+#: a command that crashed exits with, so that a refusal expected of a reference control
+#: is never confused with a check that did not run. 0 is every gate PASS; 1 a gate
+#: that is ERROR, INCOMPLETE, NOT_RUN or NOT_APPLICABLE; 2 a wrong use or a card that
+#: cannot be read.
+RELEASE_REFUSED = 5
+
+
+def _check(
+    path: Path, gates: Sequence[str], publication: bool = False, report_to: Path | None = None
+) -> int:
+    """Print the release gate's findings for each gate, and return the exit status.
+
+    0 when every gate is PASS; :data:`RELEASE_REFUSED` when every gate that did not
+    pass is REFUSED; 1 when any is ERROR, INCOMPLETE, NOT_RUN or NOT_APPLICABLE. With
+    *report_to*, each gate's status is also written there as JSON, last of all.
+    """
+    try:
+        card = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"agentic-datacenter bench check: {exc}", file=sys.stderr)
+        return 2
+    if not isinstance(card, Mapping):
+        print(f"agentic-datacenter bench check: {path} is not a result card", file=sys.stderr)
+        return 2
     if not gates:
         # Nothing to check is not a pass (H6).
         print("agentic-datacenter bench check: the card names no gate to check; give --gate",
@@ -596,7 +631,7 @@ def _check(path: Path, gates: Sequence[str], publication: bool = False) -> int:
               "season is checked against, was not found; run it from the repository",
               file=sys.stderr)  # fmt: skip
         return 2
-    failed = False
+    found: dict[str, Any] = {}
     for gate in gates:
         report = gate_status(card, gate, publication, frozen)
         verdict = "passed" if report.passed else "REFUSED"
@@ -605,8 +640,24 @@ def _check(path: Path, gates: Sequence[str], publication: bool = False) -> int:
             print(f"  violation: {line}")
         for line in report.notes:
             print(f"  note: {line}")
-        failed = failed or not report.passed
-    return 1 if failed else 0
+        found[gate] = {
+            "status": report.status, "passed": report.passed,
+            "runs_checked": report.runs_checked,
+            "violations": report.violations, "notes": report.notes,
+        }  # fmt: skip
+    not_passed = [g for g, r in found.items() if not (r["status"] == "PASS" and r["passed"])]
+    if not not_passed:
+        code = 0
+    elif all(found[g]["status"] == "REFUSED" for g in not_passed):
+        code = RELEASE_REFUSED
+    else:
+        code = 1
+    if report_to is not None:
+        report_to.write_text(
+            json.dumps({"card": str(path), "gates": found, "exit_status": code}, indent=1),
+            encoding="utf-8",
+        )
+    return code
 
 
 def demo(argv: Sequence[str]) -> int:
@@ -783,9 +834,18 @@ def scenario(argv: Sequence[str]) -> int:
         if agree["status"] == "INCONSISTENT":
             print(f"{args.bundle}: records NOT consistent")
             return 1
+        if agree["status"] == "INCOMPLETE":
+            print(f"{args.bundle}: records INCOMPLETE: fewer than the bundle states, or none")
+            return 1
+        if agree["status"] == "NO_ACTIVITY":
+            print("records: no step to check, and the bundle states none was taken; that "
+                  "records agree when there are none shows nothing.")  # fmt: skip
         if agree["status"] == "CONSISTENT":
-            print(f"records: consistent for {agree['steps']} steps. Checked: {agree['checked']}; "
-                  f"not checked: {agree['not_checked']}.")  # fmt: skip
+            seen = agree["coverage"]
+            print(f"records: consistent for {agree['steps']} steps ({seen['receipts']} receipts, "
+                  f"{seen['writer_rows']} of {seen['log_rows']} change-log rows bound to a "
+                  f"step). Checked: {agree['checked']}; not checked: "
+                  f"{agree['not_checked']}.")  # fmt: skip
         return 0
     installed = load_gates()
     if args.gate not in installed:

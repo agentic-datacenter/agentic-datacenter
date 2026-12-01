@@ -15,7 +15,7 @@ A bundle carries, besides what it carried:
 
 They are made from the run's records when the bundle is written. Nothing in a run changes: its state hashes and result card are as before, and every earlier scenario keeps its hash. A bundle made before them still verifies.
 
-`scenario verify` checks that the records agree. `scenario run` exits 4, not 1, when the criteria were not met, its bundle written; `weekly run --bundles DIR` writes the bundle of every run.
+`scenario verify` checks that the records agree, that each is given once, and that there are as many as the bundle states; agreement among no records at all is reported as `NO_ACTIVITY` or `INCOMPLETE`, not as `CONSISTENT` (the evidence model says how). `scenario run` exits 4, not 1, when the criteria were not met, its bundle written; `weekly run --bundles DIR` writes the bundle of every run.
 
 ## Not done
 

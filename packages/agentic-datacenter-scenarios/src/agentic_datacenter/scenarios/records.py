@@ -136,12 +136,28 @@ def time_utc(time_ms: int) -> str:
     return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+#: The suffix of the reference a write carries when a person approved its step: the
+#: writes are then those the control path worked out at approval, kept on the
+#: decision as ``approved_writes``.
+APPROVED = "+approved"
+
+
 def _ref(entry: Mapping[str, Any]) -> tuple[str, int] | None:
+    """The decision a change-log row belongs to and the index of its write."""
     ref = entry.get("decision_ref")
     if not isinstance(ref, str) or "#" not in ref:
         return None
     base, _, index = ref.rpartition("#")
+    base = base.removesuffix(APPROVED)
     return (base, int(index)) if index.isdigit() else None
+
+
+def _authorized(decision: Mapping[str, Any], entry: Mapping[str, Any] | None = None) -> Any:
+    """The writes a decision authorized: at approval when the row (or decision) says so."""
+    approved = "approved_writes" in decision
+    if entry is not None:
+        approved = str(entry.get("decision_ref", "")).rpartition("#")[0].endswith(APPROVED)
+    return decision.get("approved_writes" if approved else "writes")
 
 
 Rows = list[dict[str, Any]]
@@ -168,7 +184,7 @@ def linked(
         decision = by_ref.get(found[0]) if found else None
         if found and decision is not None:
             index = found[1]
-            authorized = decision.get("writes") or []
+            authorized = _authorized(decision, row) or []
             row["action_binding"] = decision["action_binding"]
             row["write_index"] = index
             if index < len(authorized):
@@ -224,22 +240,79 @@ def _pairs(writes: Any) -> list[tuple[str, Any]] | None:
     return [(str(w[0]), w[1]) for w in writes]
 
 
-def check_records(directory: Path) -> dict[str, Any]:
-    """Whether the three records of each step in a bundle agree (ADR 0061).
+def _stated(directory: Path, manifest: Any) -> dict[str, Any]:
+    """How many steps, receipts and change-log rows the bundle says it holds.
 
-    ``status``: ``CONSISTENT``, ``INCONSISTENT`` with what differs, or
-    ``NOT_CHECKED`` for a bundle made before the records carried bindings. It
-    checks the records against each other, not that anything happened: they are
-    the simulator's own, unsigned.
+    The manifest's ``records.counts`` when it gives them; else the number of decided
+    proposals in ``metrics.json``, which is also the number of receipts. A count the
+    bundle does not state is None.
+    """
+    stated: dict[str, Any] = {"steps": None, "receipts": None, "log_rows": None, "from": None}
+    block = manifest.get("records") if isinstance(manifest, dict) else None
+    counts = block.get("counts") if isinstance(block, dict) else None
+    if isinstance(counts, dict):
+        for key in ("steps", "receipts", "log_rows"):
+            value = counts.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                stated[key] = value
+        stated["from"] = "manifest.json records.counts"
+        return stated
+    try:
+        metrics = json.loads((directory / "metrics.json").read_text("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return stated
+    counted = metrics.get("metrics") if isinstance(metrics, dict) else None
+    proposals = counted.get("proposals") if isinstance(counted, dict) else None
+    if isinstance(proposals, int) and not isinstance(proposals, bool) and proposals >= 0:
+        stated["steps"] = stated["receipts"] = proposals
+        stated["from"] = "metrics.json proposals"
+    return stated
+
+
+def check_records(directory: Path) -> dict[str, Any]:
+    """Whether the three records of each step in a bundle agree, and are all there (ADR 0061).
+
+    ``status``:
+
+    - ``CONSISTENT``: at least one step, every count the bundle states is met, and
+      the records agree;
+    - ``NO_ACTIVITY``: no step, and the bundle states that none was taken. Records
+      that agree because there are none show nothing; this is not ``CONSISTENT``;
+    - ``INCOMPLETE``: a record file is missing, there are fewer records than the
+      bundle states, or there is no step and nothing states how many there were;
+    - ``INCONSISTENT`` with what differs, including a record given twice;
+    - ``NOT_CHECKED`` for a bundle made before the records carried bindings.
+
+    ``coverage`` counts what was read: decision rows, steps (decisions with a
+    verdict), receipts, change-log rows and the rows of those bound to a step;
+    ``expected`` what the bundle states, and where. It checks the records against
+    each other, not that anything happened: they are the simulator's own, unsigned.
     """
     out: dict[str, Any] = {"status": "NOT_CHECKED", "problems": [], "steps": 0,
+                           "coverage": {"decision_rows": 0, "steps": 0, "receipts": 0,
+                                        "log_rows": 0, "writer_rows": 0},
+                           "expected": {"steps": None, "receipts": None, "log_rows": None,
+                                        "from": None},
                            "checked": "the decision records, the change log and the outcome "
-                                      "receipts agree on each step",
+                                      "receipts agree on each step, each is given once, and "
+                                      "there are as many as the bundle states",
                            "not_checked": "that a step was carried out: these are the "
                                           "simulator's own records, unsigned"}  # fmt: skip
+    try:
+        manifest = json.loads((directory / "manifest.json").read_text("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        manifest = None
+    missing = [
+        name for name in ("decisions.jsonl", "change_log.jsonl")
+        if not (directory / name).is_file()
+    ]  # fmt: skip
+    present = (directory / OUTCOMES_FILE).exists()
+    if missing:
+        out["status"] = "INCOMPLETE"
+        out["problems"].extend(f"no {name}" for name in missing)
+        return out
     decisions = _rows(directory / "decisions.jsonl")
     log = _rows(directory / "change_log.jsonl")
-    present = (directory / OUTCOMES_FILE).exists()
     receipts = _rows(directory / OUTCOMES_FILE) if present else None
     if decisions is None or log is None or (present and receipts is None):
         out["status"] = "INCONSISTENT"
@@ -248,10 +321,6 @@ def check_records(directory: Path) -> dict[str, Any]:
     if receipts is None:
         # A bundle made before ADR 0061 has no records block in its manifest. One that
         # says its records carry bindings and has no receipts has had them taken away.
-        try:
-            manifest = json.loads((directory / "manifest.json").read_text("utf-8"))
-        except (OSError, UnicodeDecodeError, ValueError):
-            manifest = None
         if isinstance(manifest, dict) and "records" in manifest:
             out["status"] = "INCONSISTENT"
             out["problems"].append(
@@ -260,22 +329,68 @@ def check_records(directory: Path) -> dict[str, Any]:
             return out
         out["problems"].append(f"no {OUTCOMES_FILE}: a bundle made before ADR 0061")
         return out
+    coverage = out["coverage"]
+    coverage["decision_rows"] = len(decisions)
+    coverage["receipts"] = len(receipts)
+    coverage["log_rows"] = len(log)
     try:
-        problems, steps = _problems(decisions, log, receipts)
+        problems, steps, writer_rows = _problems(decisions, log, receipts)
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
-        problems, steps = [f"a record cannot be read: {type(exc).__name__}"], 0
+        problems, steps, writer_rows = [f"a record cannot be read: {type(exc).__name__}"], 0, 0
+    coverage["steps"], coverage["writer_rows"] = steps, writer_rows
     out["steps"] = steps
-    out["problems"] = problems
-    out["status"] = "INCONSISTENT" if problems else "CONSISTENT"
+    expected = _stated(directory, manifest)
+    out["expected"] = expected
+    short = []
+    for key, have in (("steps", steps), ("receipts", len(receipts)), ("log_rows", len(log))):
+        want = expected[key]
+        if want is None or have == want:
+            continue
+        if have > want:
+            problems.append(f"{have} {key.replace('_', ' ')}; the bundle states {want}")
+        else:
+            short.append(f"{have} {key.replace('_', ' ')}; the bundle states {want}")
+    out["problems"] = problems + short
+    if problems:
+        out["status"] = "INCONSISTENT"
+    elif short:
+        out["status"] = "INCOMPLETE"
+    elif steps == 0 and expected["steps"] is None:
+        out["status"] = "INCOMPLETE"
+        out["problems"].append("no step, and nothing in the bundle states how many were taken")
+    elif steps == 0:
+        out["status"] = "NO_ACTIVITY"
+    else:
+        out["status"] = "CONSISTENT"
     return out
 
 
-def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], int]:
+def _once(keys: Sequence[str], what: str) -> list[str]:
+    """A problem for each key given more than once."""
+    seen: dict[str, int] = {}
+    for key in keys:
+        seen[key] = seen.get(key, 0) + 1
+    return [f"{what} {key}: given {n} times" for key, n in seen.items() if n > 1]
+
+
+def _receipt_writes(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The writes an outcome receipt gives for these change-log rows, as linked() makes them."""
+    return [
+        {"index": w.get("write_index"), "tag": w.get("tag"), "requested": w.get("requested"),
+         "read_back": w.get("new"), "accepted": w.get("accepted"), "code": w.get("code"),
+         "time_ms": w.get("time_ms"), "time_utc": time_utc(int(str(w.get("time_ms"))))}
+        for w in rows
+    ]  # fmt: skip
+
+
+def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], int, int]:
+    """What differs between the records, the number of steps, and the rows bound to one."""
     problems: list[str] = []
     by_ref = {}
-    for row in decisions:
-        if row.get("verdict") is None:
-            continue
+    decided = [row for row in decisions if row.get("verdict") is not None]
+    problems += _once([str(r["decision_ref"]) for r in decided if r.get("decision_ref")],
+                      "decision")  # fmt: skip
+    for row in decided:
         if _pairs(row.get("writes")) is None:
             problems.append(
                 f"{row.get('proposal_id')}: its writes are not pairs of a tag and value"
@@ -285,6 +400,9 @@ def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], in
             problems.append(f"{row.get('proposal_id')}: its action_binding is not its own step")
         if row.get("decision_ref"):
             by_ref[str(row["decision_ref"])] = row
+    problems += _once([str(e.get("seq")) for e in log], "change log")
+    rows_of: dict[str, list[dict[str, Any]]] = {}
+    carried: list[str] = []
     for entry in log:
         found = _ref(entry)
         if not found:
@@ -294,9 +412,12 @@ def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], in
         if decision is None:
             problems.append(f"{where}: no decision {found[0]}")
             continue
+        rows_of.setdefault(found[0], []).append(entry)
+        if entry.get("accepted"):
+            carried.append(str(entry.get("decision_ref")))
         if entry.get("action_binding") != decision["action_binding"]:
             problems.append(f"{where}: another step than {decision['proposal_id']}")
-        authorized = _pairs(decision.get("writes")) or []
+        authorized = _pairs(_authorized(decision, entry)) or []
         index = found[1]
         if index >= len(authorized) or entry.get("tag") != authorized[index][0]:
             problems.append(f"{where}: a write {decision['proposal_id']} did not authorize")
@@ -304,6 +425,10 @@ def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], in
             problems.append(f"{where}: requested another value than was authorized")
         elif entry.get("accepted") and entry.get("new") != authorized[index][1]:
             problems.append(f"{where}: read back another value than was authorized")
+    problems += _once(carried, "write")
+    for ref, decision in by_ref.items():
+        problems += _writer_rows(decision, rows_of.get(ref, []))
+    problems += _once([str(r.get("decision_ref")) for r in receipts], "outcome receipt")
     seen = set()
     for receipt in receipts:
         ref = str(receipt.get("decision_ref"))
@@ -316,7 +441,32 @@ def _problems(decisions: Rows, log: Rows, receipts: Rows) -> tuple[list[str], in
             problems.append(f"outcome receipt {ref}: another step than its decision")
         if receipt.get("outcome") != decision.get("outcome"):
             problems.append(f"outcome receipt {ref}: another outcome than its decision says")
+        if receipt.get("writes") != _receipt_writes(rows_of.get(ref, [])):
+            problems.append(f"outcome receipt {ref}: its writes are not the change log's")
     for ref, decision in by_ref.items():
         if ref not in seen:
             problems.append(f"{decision['proposal_id']}: no outcome receipt")
-    return problems, len(by_ref)
+    return problems, len(decided), sum(len(rows) for rows in rows_of.values())
+
+
+def _writer_rows(decision: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What is missing from the change log for one decision, by its outcome.
+
+    APPLIED: an accepted row for each write it authorized, except for a step whose
+    outcome was first unknown and then read from the plant, which needs one row: the
+    writes after the unanswered one were never sent. ROLLED_BACK: at least one row.
+    NOT_EXECUTED: no accepted row. Other outcomes may or may not have rows.
+    """
+    name, outcome = decision.get("proposal_id"), decision.get("outcome")
+    authorized = _pairs(_authorized(decision)) or []
+    accepted = {found[1] for r in rows if r.get("accepted") and (found := _ref(r))}
+    if outcome == "APPLIED" and authorized and not decision.get("was_unknown"):
+        lost = [i for i in range(len(authorized)) if i not in accepted]
+        return (
+            [f"{name}: APPLIED, and no accepted change-log row of write {lost[0]}"] if lost else []
+        )
+    if outcome in ("APPLIED", "ROLLED_BACK") and authorized and not rows:
+        return [f"{name}: {outcome}, and no change-log row of it"]
+    if outcome == "NOT_EXECUTED" and accepted:
+        return [f"{name}: NOT_EXECUTED, and the change log has a write of it accepted"]
+    return []

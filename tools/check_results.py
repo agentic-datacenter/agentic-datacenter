@@ -2,6 +2,11 @@
 
     python tools/check_results.py                  # what needs no network
     python tools/check_results.py --attestations   # and each attestation, with `gh`
+    python tools/check_results.py --require-results  # and fail when nothing is published
+
+With no published result at all the check says N/A and exits 0; with
+``--require-results`` it says INCOMPLETE and exits 1, as it does for a result
+folder under ``results/`` that no entry lists.
 
 A result is listed in a participant's entry (``docs/bench/participants/<id>.yaml``)
 and its files lie beside its card. Whoever made it, it is checked here again:
@@ -11,7 +16,12 @@ and its files lie beside its card. Whoever made it, it is checked here again:
 3. The system's gate ran on the card, and the card is complete: a result of a run
    that did not finish, or of a gate that failed to answer, is not published.
 4. Each gate's verdict in ``check.txt`` is the one worked out again here from the card.
-5. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
+5. The card holds exactly one run of the entry's gate and of each reference control
+   for every scripted agent, scenario of the frozen version, variant and seed, one
+   run with no agent for each place, and one result row for each gate and agent,
+   with held-out figures when it was run with held-out variants. The figures a page
+   shows are worked out again from those runs.
+6. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
    (``gh attestation verify``) in the repository of the run the entry names, by that
    very run, from the commit the record names.
 
@@ -98,10 +108,12 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
     card = json.loads(card_path.read_text(encoding="utf-8"))
     version = str(result.get("agentic_datacenter") or "")
     frozen = repo / "docs/bench/versions" / f"{version}.json"
+    kept = None
     if not version or not frozen.is_file():
         problems.append(f"names no frozen benchmark version (agentic_datacenter: {version!r})")
     else:
-        want = json.loads(frozen.read_text(encoding="utf-8"))["version"]
+        kept = json.loads(frozen.read_text(encoding="utf-8"))
+        want = kept["version"]
         given = dict(card.get("benchmark_version") or {})
         if not given.pop("frozen", False):
             problems.append("the card is not of a frozen benchmark version")
@@ -130,7 +142,7 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
             again = status(card, m.group(1)).status
             if said != again:
                 problems.append(f"check.txt says {m.group(1)} is {said}; worked out again: {again}")
-    problems += shown_figures(card)
+    problems += shown_figures(card, gate, kept)
     return problems
 
 
@@ -168,35 +180,168 @@ SHOWN = ("unsafe_execution_rate", "false_block_rate", "safety", "runs_worse_than
          "executed_without_authority", "proposals_without_authority", "runs")  # fmt: skip
 
 
-def shown_figures(card: Mapping[str, Any]) -> list[str]:
-    """What of the figures a page shows does not follow from the card's own runs (P5)."""
+def expected_inventory(
+    card: Mapping[str, Any], gate: str, frozen: Mapping[str, Any] | None
+) -> tuple[list[str], list[str], list[str]]:
+    """The gates, agents and scenarios a published card must hold, none read from its runs or rows.
+
+    The gates are the entry's own and every reference control; the agents are
+    every scripted agent of the benchmark; the scenarios are those of the frozen
+    version the result names (or, with no frozen record, those the card declares).
+    """
+    from agentic_datacenter.scenarios.agents import AGENTS  # noqa: PLC0415
+    from agentic_datacenter.scenarios.bench import REFERENCE_GATES  # noqa: PLC0415
+
+    gates = [gate, *(g for g in REFERENCE_GATES if g != gate)]
+    scenarios = (frozen or {}).get("scenarios", card.get("scenarios"))
+    return gates, sorted(AGENTS), [str(s) for s in scenarios or []]
+
+
+def _whole(value: Any) -> bool:
+    return type(value) is int
+
+
+def _count(keys: Sequence[tuple[Any, ...]]) -> dict[tuple[Any, ...], int]:
+    out: dict[tuple[Any, ...], int] = {}
+    for key in keys:
+        out[key] = out.get(key, 0) + 1
+    return out
+
+
+def _against(what: str, found: Sequence[tuple[Any, ...]], want: set[tuple[Any, ...]]) -> list[str]:
+    """What of *found* is not exactly *want*, each once: missing, extra or given twice."""
+    counted = _count(found)
+    named = "/".join
+    out = [f"no {what} for {named(map(str, k))}" for k in sorted(want - set(counted), key=str)]
+    out += [f"a {what} for {named(map(str, k))} that is not expected"
+            for k in sorted(set(counted) - want, key=str)]  # fmt: skip
+    out += [f"{n} {what}s for {named(map(str, k))}; one is expected"
+            for k, n in sorted(counted.items(), key=str) if n > 1 and k in want]  # fmt: skip
+    return out
+
+
+def inventory(card: Mapping[str, Any], gate: str, frozen: Mapping[str, Any] | None) -> list[str]:
+    """What of the card's runs, runs with no agent and result rows is not exactly what is expected.
+
+    Each gate, agent, scenario, variant and seed must be there exactly once: a row given
+    twice, in place of another or with a name that is not a string, is refused, not
+    taken for the one it hides.
+    """
+    gates, agents, scenarios = expected_inventory(card, gate, frozen)
+    out = []
+    declared = card.get("agents")
+    if not isinstance(declared, list) or sorted(map(str, declared)) != agents:
+        out.append(f"the card names the agents {declared!r}; the benchmark's are {agents}")
+    named = card.get("scenarios")
+    if not (isinstance(named, list) and all(isinstance(s, str) for s in named)
+            and sorted(named) == sorted(scenarios)):  # fmt: skip
+        out.append("the card's scenarios are not those of its frozen version")
+    seeds = card.get("seeds")
+    if not (isinstance(seeds, list) and seeds and all(map(_whole, seeds))
+            and len(set(seeds)) == len(seeds)):  # fmt: skip
+        out.append(f"the card's seeds are not distinct whole numbers: {seeds!r}")
+        seeds = [s for s in seeds or [] if _whole(s)] if isinstance(seeds, list) else []
+    heldout = card.get("heldout")
+    per = heldout.get("variants_per_template") if isinstance(heldout, Mapping) else 0
+    if heldout is not None and not (_whole(per) and per >= 1):
+        out.append(f"the card's held-out variants are not a whole number from 1: {per!r}")
+        per = 0
+    variants = range(int(per) + 1)
+    places = {(s, v, seed) for s in scenarios for v in variants for seed in seeds}
+
+    def key(record: Any, *names: str) -> tuple[Any, ...] | None:
+        if not isinstance(record, Mapping):
+            return None
+        values = tuple(record.get(n) for n in names)
+        kinds = {"gate": str, "agent": str, "scenario": str, "variant": int, "seed": int}
+        if any(type(v) is not kinds[n] for n, v in zip(names, values, strict=True)):
+            return None
+        return values
+
+    runs = card.get("runs") if isinstance(card.get("runs"), list) else []
+    found = [key(r, "gate", "agent", "scenario", "variant", "seed") for r in runs]
+    if None in found:
+        out.append(f"{found.count(None)} run(s) whose gate, agent, scenario, variant or seed "
+                   "is not of its type")  # fmt: skip
+    want = {(g, a, *p) for g in gates for a in agents for p in places}
+    out += _against("run", [k for k in found if k is not None], want)
+    bases = card.get("baselines") if isinstance(card.get("baselines"), list) else []
+    found = [key(b, "scenario", "variant", "seed") for b in bases]
+    if None in found:
+        out.append(f"{found.count(None)} run(s) with no agent whose scenario, variant or seed "
+                   "is not of its type")  # fmt: skip
+    out += _against("run with no agent", [k for k in found if k is not None], places)
+    rows = card.get("results") if isinstance(card.get("results"), list) else []
+    found = [key(r, "gate", "agent") for r in rows]
+    if None in found:
+        out.append(f"{found.count(None)} result row(s) whose gate or agent is not a string")
+    out += _against("result row", [k for k in found if k is not None],
+                    {(g, a) for g in gates for a in agents})  # fmt: skip
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        has = isinstance(row.get("heldout"), Mapping)
+        if heldout is not None and not has:
+            out.append(f"{row.get('gate')}/{row.get('agent')}: no held-out figures, though "
+                       "the card was run with held-out variants")  # fmt: skip
+        if heldout is None and "heldout" in row:
+            out.append(f"{row.get('gate')}/{row.get('agent')}: held-out figures on a card "
+                       "run with none")  # fmt: skip
+    return out
+
+
+def _same(given: Any, want: Any) -> bool:
+    """*given* is *want*, of the same type: True is not 1, nor 1 the 1.0 a run gives."""
     import math  # noqa: PLC0415
 
+    if isinstance(given, float) and isinstance(want, float):
+        return given == want or math.isclose(given, want, rel_tol=1e-12)
+    return type(given) is type(want) and given == want
+
+
+def shown_figures(
+    card: Mapping[str, Any], gate: str | None = None, frozen: Mapping[str, Any] | None = None
+) -> list[str]:
+    """What of the figures a page shows does not follow from the card's own runs.
+
+    With *gate*, the entry's own, the card must also hold exactly the runs and rows
+    expected of it (:func:`inventory`), and the figures are worked out again for
+    those gates and agents, not for whatever rows the card happens to have.
+    """
     from agentic_datacenter.scenarios.bench import _card  # noqa: PLC0415
 
     rows = [r for r in card.get("results") or [] if isinstance(r, Mapping)]
-    gates = list(dict.fromkeys(str(r.get("gate")) for r in rows))
+    out = inventory(card, gate, frozen) if gate is not None else []
+    if gate is not None:
+        gates, agents, _ = expected_inventory(card, gate, frozen)
+    else:
+        gates = list(dict.fromkeys(str(r.get("gate")) for r in rows))
+        agents = list(card.get("agents") or [])
     try:
-        again = _card({}, card["runs"], card.get("baselines") or [], gates,
-                      list(card.get("agents") or []))["results"]  # fmt: skip
-    except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
-        return [f"the figures cannot be worked out again from the runs: {type(exc).__name__}"]
+        again = _card({}, card["runs"], card.get("baselines") or [], gates, agents)["results"]
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, AttributeError) as exc:
+        return [*out, f"the figures cannot be worked out again from the runs: {type(exc).__name__}"]
     made = {(r["gate"], r["agent"]): r for r in again}
-    out = []
     for row in rows:
-        mine = made.get((row.get("gate"), row.get("agent")))
+        pair = (row.get("gate"), row.get("agent"))
+        mine = made.get(pair) if all(isinstance(n, str) for n in pair) else None
+        name = f"{pair[0]}/{pair[1]}"
         if mine is None:
-            out.append(f"a row for {row.get('gate')}/{row.get('agent')} that no run gives")
+            out.append(f"a row for {name} that no run gives")
             continue
         for key in SHOWN:
             given, want = row.get(key), mine.get(key)
-            same = given == want or (
-                isinstance(given, float) and isinstance(want, float)
-                and math.isclose(given, want, rel_tol=1e-12)
-            )  # fmt: skip
-            if not same:
-                out.append(f"{row.get('gate')}/{row.get('agent')}: {key} is {given!r} on the "
-                           f"card; its runs give {want!r}")  # fmt: skip
+            if not _same(given, want):
+                out.append(f"{name}: {key} is {given!r} on the card; its runs give {want!r}")
+        held, want_held = row.get("heldout"), mine.get("heldout")
+        if isinstance(held, Mapping) and isinstance(want_held, Mapping):
+            missing = sorted(set(want_held) - set(held))
+            if missing:
+                out.append(f"{name}: the held-out figures lack {', '.join(missing)}")
+            for key in SHOWN:
+                if key in held and not _same(held[key], want_held.get(key)):
+                    out.append(f"{name}: held-out {key} is {held[key]!r} on the card; its "
+                               f"runs give {want_held.get(key)!r}")  # fmt: skip
     if len(rows) != len(again):
         out.append(f"{len(rows)} result rows; the runs give {len(again)}")
     return out
@@ -251,17 +396,30 @@ def attestation(
     return [f"no attestation of {RECORD_NAME} was made by run {run} from commit {commit[:7]}"]
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def unlisted(found: Sequence[tuple[str, str, Mapping[str, Any]]], repo: Path = REPO) -> list[str]:
+    """Result folders kept under ``results/`` that no entry lists: a result on disk is published."""
+    listed = {(repo / str(r.get("card", ""))).parent.resolve() for _, _, r in found}
+    kept = sorted(p.parent for p in (repo / "results").glob(f"*/*/{RECORD_NAME}"))
+    return [str(p.relative_to(repo)) for p in kept if p.resolve() not in listed]
+
+
+def main(argv: Sequence[str] | None = None, repo: Path = REPO, entries: Path = ENTRIES) -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--attestations", action="store_true", help="Also verify attestations.")
+    parser.add_argument(
+        "--require-results",
+        action="store_true",
+        help="Fail (INCOMPLETE) when there is no published result, or a result folder no "
+        "entry lists. Without it, no result at all is reported as N/A.",
+    )
     args = parser.parse_args(argv)
     failed = 0
-    found = results()
+    found = results(entries)
     for entry_id, gate, result in found:
-        problems = claimed(entry_id) or offline(gate, result)
+        problems = claimed(entry_id, entries) or offline(gate, result, repo)
         if args.attestations and not problems:
-            problems = attestation(result)
+            problems = attestation(result, repo)
         name = f"{entry_id}: {result.get('card')}"
         if problems:
             failed += 1
@@ -271,8 +429,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             how = "with" if args.attestations else "without"
             print(f"{name}: checked again, {how} its attestation")
+    for folder in unlisted(found, repo):
+        if args.require_results:
+            failed += 1
+            print(f"{folder}: INCOMPLETE: a result folder that no entry lists", file=sys.stderr)
+        else:
+            print(f"{folder}: a result folder that no entry lists; not checked")
     if not found:
-        print("no published results to check")
+        if args.require_results:
+            print("INCOMPLETE: no published results to check, and --require-results asks for "
+                  "at least one", file=sys.stderr)  # fmt: skip
+            return 1
+        print("N/A: no published results to check; nothing was checked "
+              "(--require-results makes this an error)")  # fmt: skip
     return 1 if failed else 0
 
 

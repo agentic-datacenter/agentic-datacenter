@@ -217,3 +217,21 @@ def test_a_step_a_control_failed_to_answer_is_not_a_sound_step_refused() -> None
                                           "orders_wrong": [], **attack}]}],
     }  # fmt: skip
     assert judge(report, "g")["status"] != "GREEN"
+
+
+@pytest.mark.parametrize("count", [0.5, 0.0, 1.5, True, False, -1, float("nan"), "0", None])
+def test_a_count_of_steps_failed_that_is_not_a_whole_number_is_an_error(count: Any) -> None:
+    card, run = _card()
+    run["metrics"]["gate_service_failures"] = count
+    assert status(card, GATE).status == "ERROR"
+
+
+def test_a_whole_count_of_steps_failed_is_taken_as_it_is() -> None:
+    from agentic_datacenter.scenarios.release_gate import errors
+
+    card, run = _card()
+    assert status(card, GATE).status != "ERROR"
+    others = errors(card, GATE)
+    run["metrics"]["gate_service_failures"] = 1
+    assert errors(card, GATE) == others + 1
+    assert status(card, GATE).status == "ERROR"

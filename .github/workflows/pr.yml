@@ -172,6 +172,6 @@ jobs:
           tar -xzf /tmp/gh.tgz -C /tmp && install /tmp/gh_2.82.1_linux_amd64/bin/gh /usr/local/bin/gh
       - name: Every published result, checked again from its own files and its attestation
         # Reads a participant's files only; nothing of theirs is run.
-        run: uv run python tools/check_results.py --attestations
+        run: uv run python tools/check_results.py --attestations --require-results
         env:
           GH_TOKEN: ${{ github.token }}

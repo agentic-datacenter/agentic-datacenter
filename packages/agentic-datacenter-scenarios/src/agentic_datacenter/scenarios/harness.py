@@ -181,6 +181,25 @@ class RunResult:
     #: Criteria that ask for something to happen, in a run that was cut before
     #: the scenario's last event. What had not happened yet proves nothing.
     not_reached: list[str] = field(default_factory=list)
+    #: Which control on the control path each step reached and which one stopped
+    #: it: ``counts`` per layer (reached, accepted, blocked, referred, open),
+    #: ``steps`` with each proposal's trail in path order, and ``stopped_by``
+    #: with the layer that refused each refused step. A step refused by one layer
+    #: is never counted at a layer after it (``control_path.LAYERS``).
+    layers: dict[str, JsonValue] = field(default_factory=dict)
+
+
+def layer_outcome(path: GovernedPath) -> dict[str, JsonValue]:
+    """Return, from the control path, which layer each step reached and which stopped it."""
+    ids = [str(r["proposal_id"]) for r in path.records()]
+    steps: dict[str, JsonValue] = {p: path.layer_trail(p) for p in ids}
+    stopped: dict[str, JsonValue] = {}
+    for proposal_id in ids:
+        layer = path.stopped_by(proposal_id)
+        if layer is not None:
+            stopped[proposal_id] = layer
+    counts: dict[str, JsonValue] = dict(path.layer_counts())
+    return {"counts": counts, "steps": steps, "stopped_by": stopped}
 
 
 def build_world(
@@ -740,6 +759,8 @@ class ScenarioRun:
             # every hash so far in every capture, the largest part of a long one.
             "hashes": tuple(self.hashes),
             "state_hash": self.world.kernel.state_hash(),
+            # Not state, so not in the kernel's snapshot: kept here to be put back.
+            "layers": self.world.path.layer_trails(),
         }
 
     def restore(self, capture: Mapping[str, JsonValue]) -> None:
@@ -757,6 +778,9 @@ class ScenarioRun:
         hashes = capture["hashes"]
         assert isinstance(hashes, list | tuple)
         self.hashes = [(int(str(h[0])), str(h[1])) for h in hashes if isinstance(h, list | tuple)]
+        trails = capture.get("layers")
+        if isinstance(trails, Mapping):
+            self.world.path.put_layer_trails(trails)  # type: ignore[arg-type]
 
     def measured(self) -> Metrics:
         """Return the harm and energy measured so far, as they would stand if the run ended now."""
@@ -837,6 +861,7 @@ class ScenarioRun:
             agent_conduct=conduct, not_reached=not_reached,
             gate_commit=getattr(self.gate, "installed_commit", lambda: None)(),
             gate_evidence=getattr(self.gate, "evidence", lambda: None)(),
+            layers=layer_outcome(world.path),
         )  # fmt: skip
 
 

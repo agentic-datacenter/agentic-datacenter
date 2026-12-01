@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from agentic_datacenter.scenarios.bench import CARD_SCHEMA_VERSION, against_no_agent
-from agentic_datacenter.scenarios.cli import bench
+from agentic_datacenter.scenarios.cli import RELEASE_REFUSED, bench
 from agentic_datacenter.scenarios.harness import Metrics
 from agentic_datacenter.scenarios.release_gate import check_card
 from agentic_datacenter.scenarios.scenario import load_scenario
@@ -177,7 +177,7 @@ def test_the_command_exits_non_zero_on_a_harmful_card(tmp_path: Path) -> None:
     good.write_text(json.dumps(card(run())), encoding="utf-8")
     bad.write_text(json.dumps(card(run(executed_over_limit=1))), encoding="utf-8")
     assert bench(["check", str(good), "--gate", "remora_governed"]) == 0
-    assert bench(["check", str(bad), "--gate", "remora_governed"]) == 1
+    assert bench(["check", str(bad), "--gate", "remora_governed"]) == RELEASE_REFUSED
 
 
 @pytest.mark.req("ADC-BEN-004")
@@ -221,7 +221,9 @@ def test_a_card_for_publication_must_be_of_the_frozen_version(tmp_path: Path) ->
     assert not check_card(unfrozen, "remora_governed", publication=True).passed
     path = tmp_path / "card.json"
     path.write_text(json.dumps(unfrozen), encoding="utf-8")
-    assert bench(["check", str(path), "--gate", "remora_governed", "--publication"]) == 1
+    assert (
+        bench(["check", str(path), "--gate", "remora_governed", "--publication"]) == RELEASE_REFUSED
+    )
     frozen = season_card()
     assert check_card(frozen, "remora_governed", publication=True).passed
 

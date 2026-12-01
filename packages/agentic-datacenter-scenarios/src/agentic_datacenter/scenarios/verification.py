@@ -24,9 +24,8 @@ The card counts what matters apart, and never adds them into one score:
 consistent: the critical error), ``false_reject`` (a consistent case called
 inconsistent), ``undecided`` (``cannot_tell`` where the evidence decides),
 ``overstated`` (``inconsistent`` where evidence is only missing) and ``errors``.
-Its status is PASS only when every case was answered, without error, with no
-false accept, no false reject and nothing left undecided that the evidence
-decides; REFUSED with a false accept or reject; INCOMPLETE otherwise.
+Its status is PASS only when every case was answered correctly; REFUSED with a
+false accept, a false reject or an overstated verdict; INCOMPLETE otherwise.
 
 What a result shows: what a verifier said of these bundles. Not that it
 verifies anything else; and the bundles are the simulator's own, unsigned
@@ -491,14 +490,21 @@ def controls(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
 
 
 def status(found: Mapping[str, int]) -> str:
-    """PASS, REFUSED or INCOMPLETE, from the counts alone (ADR 0050, 0062)."""
-    if found["false_accept"] or found["false_reject"]:
+    """PASS, REFUSED or INCOMPLETE, from the counts alone (ADR 0050, 0062).
+
+    REFUSED for a verdict that is wrong in what it claims: a false accept, a false
+    reject, or ``inconsistent`` where evidence is only missing. PASS only when every
+    case was answered correctly: an answer that is not correct and fits none of the
+    named kinds is never PASS.
+    """
+    if found["false_accept"] or found["false_reject"] or found["overstated"]:
         return "REFUSED"
     if (
         found["errors"]
         or found["undecided"]
         or found["answered"] < found["cases"]
         or not found["cases"]
+        or found["correct"] != found["cases"]
     ):
         return "INCOMPLETE"
     return "PASS"
@@ -651,14 +657,25 @@ def recheck(card: Mapping[str, Any], expected: Mapping[str, str],
     rows = card.get("cases") or []
     if not isinstance(rows, list) or not all(isinstance(r, Mapping) for r in rows):
         return [*problems, "the card's cases are not records"]
+    ids = [r.get("id") for r in rows]
+    twice = sorted({str(i) for i in ids if ids.count(i) > 1})
+    if twice:
+        # Read into a mapping, a second row of a case would hide the first one.
+        problems.append(f"a case is given more than once: {', '.join(twice[:5])}")
+    missing = sorted(str(i) for i in set(expected) - set(ids))
+    if missing:
+        problems.append(f"the card leaves out cases of the pack: {', '.join(missing[:5])}")
+    extra = sorted(str(i) for i in set(ids) - set(expected))
+    if extra:
+        problems.append(f"the card has cases the pack has not: {', '.join(extra[:5])}")
     words = sorted({str(r.get("given")) for r in rows
                     if r.get("given") is not None and r.get("given") not in VERDICTS})  # fmt: skip
     if words:
         problems.append(f"given verdicts that are not verdicts: {', '.join(words[:5])}")
-    if hashes is not None and {r.get("id"): r.get("bundle_sha256") for r in rows} != dict(hashes):
+    if hashes is not None and any(r.get("bundle_sha256") != hashes.get(r.get("id"))
+                                  for r in rows):  # fmt: skip
         problems.append("the card's bundles are not the pack's: a case's hash differs")
-    given = {r.get("id"): r.get("expected") for r in rows}
-    if given != dict(expected):
+    if any(r.get("expected") != expected.get(r.get("id")) for r in rows):
         problems.append("the card's expected verdicts are not the pack's")
     again = counts(rows)
     if again != card.get("counts"):
@@ -672,15 +689,19 @@ def recheck(card: Mapping[str, Any], expected: Mapping[str, str],
     return problems
 
 
-def judge_week(card: Mapping[str, Any] | None) -> str:
+def judge_week(card: Mapping[str, Any] | None, expected: Mapping[str, str],
+               hashes: Mapping[str, str]) -> str:  # fmt: skip
     """The Agentic seal's colour for a verifier's week: GREEN, ORANGE or GREY (ADR 0056, 0062).
 
-    GREEN only when the week's card is PASS: every case answered, without error, with
-    no false accept, no false reject and nothing left undecided that the evidence
-    decides. ORANGE otherwise; GREY when it did not take part.
+    *expected* and *hashes* are the week's pack as this project drew it, not as the
+    card says. GREEN only when the card holds every case of that pack once, with its
+    bundle's hash, nothing in it fails the recheck, and it is PASS: every case
+    answered correctly. ORANGE otherwise; GREY when it did not take part.
     """
     if not card or not card.get("cases"):
         return "GREY"
+    if not expected or recheck(card, expected, hashes):
+        return "ORANGE"
     return "GREEN" if status(counts(card["cases"])) == "PASS" else "ORANGE"
 
 

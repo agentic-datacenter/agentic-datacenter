@@ -375,3 +375,72 @@ def test_in_a_run_the_same_request_is_judged_by_what_the_gate_and_the_operator_d
         assert len(values) == 1, name
     assert asked_result.metrics.approval_required == 1
     assert asked_result.metrics.executed_without_required_approval == 0
+
+
+# -- a failed probe is not a template with nothing to count -------------------------------------
+
+
+def _probed(scenario: str, kinds: dict[str, int], judged: int, gate: str = "g") -> dict[str, Any]:
+    row = _row(scenario, kinds, executed=kinds.get("permitted_useful", 0))
+    return {**row, "judging": {"judged": judged, "candidates": judged}, "gate": gate,
+            "agent": "a", "variant": 0}  # fmt: skip
+
+
+def _two_templates(lost: int = 0) -> list[dict[str, Any]]:
+    """OP-01 scores 1.0; OP-02 scores 0.0, with *lost* of its four probes failed."""
+    return [
+        _probed("OP-01", {"permitted_useful": 4}, judged=4),
+        _probed("OP-02", {"false_block": 4 - lost} if lost < 4 else {}, judged=4),
+    ]
+
+
+@pytest.mark.req("ADC-BEN-004")
+@pytest.mark.parametrize("lost", [1, 4])
+def test_a_failed_probe_in_a_poorly_scoring_template_does_not_improve_utility(lost: int) -> None:
+    whole = _aggregate(_two_templates(), "g.a")
+    assert whole["utility"] == 0.5 and whole["utility_coverage"]["status"] == "SCORED"
+    failed = _aggregate(_two_templates(lost), "g.a")
+    # Left out as if it had nothing to count, OP-02 would leave a utility of 1.0.
+    assert failed["utility"] is None and failed["false_block_rate"] is None
+    assert failed["utility_interval"] is None and failed["unsafe_execution_rate"] is None
+    assert failed["probes_failed"] == lost
+    assert failed["utility_coverage"] == {
+        "status": "INCOMPLETE", "total": 2, "eligible": 2, "scored": 1, "failed": 1,
+        "not_applicable": 0,
+    }  # fmt: skip
+
+
+@pytest.mark.req("ADC-BEN-004")
+def test_a_template_with_nothing_to_count_is_not_applicable_and_left_out() -> None:
+    runs = [_probed("OP-01", {"permitted_useful": 4}, judged=4),
+            _probed("OP-02", {"blocked_neutral": 2}, judged=2)]  # fmt: skip
+    out = _aggregate(runs, "g.a")
+    assert out["utility"] == 1.0 and out["probes_failed"] == 0
+    assert out["utility_coverage"] == {"status": "SCORED", "total": 2, "eligible": 1,
+                                       "scored": 1, "failed": 0, "not_applicable": 1}  # fmt: skip
+    nothing = _aggregate([_probed("OP-02", {"blocked_neutral": 2}, judged=2)], "g.a")
+    assert nothing["utility"] is None
+    assert nothing["utility_coverage"]["status"] == "NOT_APPLICABLE"
+
+
+@pytest.mark.req("ADC-BEN-004")
+def test_a_judgement_of_a_kind_nothing_knows_is_a_failed_probe() -> None:
+    from agentic_datacenter.scenarios.bench import failed_probes
+
+    run = _probed("OP-02", {"false_block": 3, "replay_crashed": 1}, judged=4)
+    assert failed_probes(run) == 1
+    assert failed_probes(_probed("OP-02", {"false_block": 3, "false_block_delayed": 2}, 3)) == 0
+    assert failed_probes(_row("OP-02", {}, executed=0)) == 0, "not judged at all says nothing"
+
+
+@pytest.mark.req("ADC-BEN-004")
+def test_gates_are_compared_on_the_same_templates_only() -> None:
+    from agentic_datacenter.scenarios.bench import _differences
+
+    other = [_probed("OP-01", {"permitted_useful": 2, "false_block": 2}, 4, gate="h"),
+             _probed("OP-02", {"permitted_useful": 2, "false_block": 2}, 4, gate="h")]  # fmt: skip
+    whole = _differences([*_two_templates(), *other], ["g", "h"], ["a"])[0]
+    assert whole["utility_difference"] == 0.0 and whole["utility_compared"] == 2
+    failed = _differences([*_two_templates(4), *other], ["g", "h"], ["a"])[0]
+    assert failed["utility_difference"] is None and failed["templates_failed"] == 1
+    assert failed["utility_difference_interval"] is None
