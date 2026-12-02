@@ -1,6 +1,6 @@
 # ADR 0049: A site can require each exact step to be signed for
 
-- **Status:** Accepted on 2026-11-29. The rule, its vectors, the reference verifier and the Node starter are on `main` at once. `AD-23` and `OP-21` are in the library, and go into the frozen benchmark with `benchmark-v1.8`, which Season 2 runs. Season 1 stays on `benchmark-v1.7`.
+- **Status:** Accepted on 2026-11-29. The rule, its vectors, the reference verifier and the Node starter are on `main` at once. `AD-23` and `OP-21` are in the library, and go into the frozen benchmark with `benchmark-v1.8`, which Season 2 runs. Season 1 stays on `benchmark-v1.7`. Since 2026-12-01 every season, Season 1 included, runs on `benchmark-v1.9`, which keeps both ([preregistration](../../bench/PREREGISTRATION.md), 2026-12-01).
 - **Date:** 2026-11-29
 - **SDD:** 9.4; ADR 0036, 0038, 0039, 0048
 - **Prompted by:** a system registered to take part that authorizes exact actions, not roles
