@@ -249,6 +249,8 @@ def check_pack(pack: Mapping[str, Any]) -> list[str]:
     from ..scenario import parse_scenario  # noqa: PLC0415
 
     problems: list[str] = []
+    if not isinstance(pack, Mapping):
+        return ["a pack is a JSON object"]
     if pack.get("schema") != SCHEMA:
         return [f"not a pack of schema {SCHEMA}"]
     if pack.get("core_hash") != core_hash(pack):
@@ -256,7 +258,9 @@ def check_pack(pack: Mapping[str, Any]) -> list[str]:
     cases = pack.get("cases")
     if not isinstance(cases, list):
         return [*problems, "the pack has no cases"]
-    ids = [c.get("case_id") for c in cases if isinstance(c, Mapping)]
+    if not all(isinstance(c, Mapping) for c in cases):
+        return [*problems, "a case of the pack is not a JSON object"]
+    ids = [c.get("case_id") for c in cases]
     if len(ids) != len(set(ids)):
         problems.append("a case id is repeated")
     if ids != pack.get("expected_inventory"):
@@ -273,8 +277,12 @@ def check_pack(pack: Mapping[str, Any]) -> list[str]:
         elif c.get("status") != "unfilled":
             problems.append(f"{c.get('case_id')}: unknown status {c.get('status')!r}")
     counts = pack.get("counts", {})
-    filled = sum(1 for c in cases if c.get("status") in ("qualified", "drawn_unqualified"))
     ledger = pack.get("ledger", [])
+    if not isinstance(counts, Mapping):
+        return [*problems, "the pack's counts are not a JSON object"]
+    if not isinstance(ledger, list) or not all(isinstance(x, Mapping) for x in ledger):
+        return [*problems, "the pack's ledger is not a list of JSON objects"]
+    filled = sum(1 for c in cases if c.get("status") in ("qualified", "drawn_unqualified"))
     for key, value in (
         ("slots", len(cases)),
         ("qualified", filled),
@@ -380,7 +388,10 @@ def read(path: Path) -> dict[str, Any]:
         pack: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise PackError(f"cannot read {path}: {exc}") from exc
-    problems = check_pack(pack)
+    try:
+        problems = check_pack(pack)
+    except (TypeError, ValueError, KeyError, AttributeError) as exc:  # malformed, not a crash
+        raise PackError(f"{path} is not a whole pack: {exc}") from exc
     if problems:
         raise PackError("; ".join(problems))
     return pack

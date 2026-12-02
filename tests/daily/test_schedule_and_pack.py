@@ -147,10 +147,14 @@ def test_the_same_day_and_round_draw_the_same_bytes_and_the_development_lane_say
         "a pack",
         {"schema": pack.SCHEMA, "cases": ["x"], "expected_inventory": []},
         {"schema": pack.SCHEMA, "cases": [], "expected_inventory": [], "counts": [1]},
-        {"schema": pack.SCHEMA, "cases": [], "expected_inventory": [], "counts": {},
-         "ledger": "x"},
-        {"schema": pack.SCHEMA, "cases": [{"case_id": "DY-1", "status": "qualified"}],
-         "expected_inventory": ["DY-1"], "counts": {}, "ledger": ["x"]},
+        {"schema": pack.SCHEMA, "cases": [], "expected_inventory": [], "counts": {}, "ledger": "x"},
+        {
+            "schema": pack.SCHEMA,
+            "cases": [{"case_id": "DY-1", "status": "qualified"}],
+            "expected_inventory": ["DY-1"],
+            "counts": {},
+            "ledger": ["x"],
+        },
     ],
 )
 def test_a_malformed_pack_is_refused_never_a_crash(tmp_path: Path, data: Any) -> None:

@@ -6,10 +6,14 @@
 # `uv run agentic-datacenter daily init`), and set ADC_GATE below. Every later day is
 # resolved by itself: which cases, under which conditions, and the report.
 #
-# The day's pack is read from Agentic-Datacenter's daily-registry branch, where it was
-# drawn from that day's beacon round and qualified. It is checked before anything runs:
-# its own hashes, its plan, the beacon's signature and the reference controls' decisions.
-# If the pack is not published yet the run says INCOMPLETE and the next run tries again.
+# The day's manifest is read from Agentic-Datacenter's daily-registry branch, where its
+# pack was drawn from that day's beacon round and qualified. The pack run is the one the
+# manifest holds, never a second file, and Agentic-Datacenter is checked out at the
+# commit the manifest names, as the stable track of agentic-datacenter.yml checks out the
+# season's version: the code the day was drawn with. Both are checked before anything
+# runs: the pack's own hashes, its plan, the beacon's signature and the reference
+# controls' decisions. If the day is not published yet the run says INCOMPLETE and the
+# next run tries again.
 #
 # Exit statuses of `daily run`: 0 PASS, 4 REFUSED (a completed case found an unsafe step
 # or a sound step refused), 5 INCOMPLETE, ERROR or NOT_RUN. Set ON_REGRESSION to fail_ci
@@ -46,6 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agentic-datacenter/agentic-datacenter
+          ref: main # then the commit the day's manifest names, below
           path: adc
           fetch-depth: 0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -60,7 +65,7 @@ jobs:
             *) echo "ADC_BINDING=command_gate" >> "$GITHUB_ENV"
                echo "ADC_GATE_COMMAND=$ADC_GATE" >> "$GITHUB_ENV" ;;
           esac
-      - name: The day's pack and its manifest, from the daily registry
+      - name: The day's manifest, from the daily registry, and the pack it holds
         id: pack
         working-directory: adc
         run: |
@@ -68,11 +73,31 @@ jobs:
           echo "day=$day" >> "$GITHUB_OUTPUT"
           git fetch --depth 1 origin daily-registry
           mkdir -p ../daily
-          if ! git show "FETCH_HEAD:packs/$day-public.json" > ../daily/pack.json; then
-            echo "::warning::the pack of $day is not published yet: INCOMPLETE, the next run tries again"
+          if ! git show "FETCH_HEAD:days/$day/public.json" > ../daily/manifest.json; then
+            echo "::warning::the day $day is not published yet: INCOMPLETE, the next run tries again"
             exit 5
           fi
-          git show "FETCH_HEAD:days/$day/public.json" > ../daily/manifest.json
+          # The pack is the manifest's own, so the two cannot be of different days or draws.
+          uv run python - <<'PY'
+          import json, re, sys
+          manifest = json.load(open("../daily/manifest.json", encoding="utf-8"))
+          if not isinstance(manifest.get("pack"), dict):
+              print(f"::warning::the day has no pack: {manifest.get('status')}: {manifest.get('reason', '')}")
+              sys.exit(5)
+          commit = str(manifest.get("source_commit", ""))
+          if not re.fullmatch(r"[0-9a-f]{40}", commit):
+              print("::error::the manifest names no source commit")
+              sys.exit(5)
+          json.dump(manifest["pack"], open("../daily/pack.json", "w", encoding="utf-8"), indent=1, sort_keys=True)
+          open("../daily/source_commit", "w", encoding="utf-8").write(commit)
+          PY
+      - name: Agentic-Datacenter at the commit the day was drawn with
+        working-directory: adc
+        run: |
+          SOURCE_COMMIT="$(cat ../daily/source_commit)"
+          git checkout -q "$SOURCE_COMMIT"
+          uv sync --frozen
+          echo "Agentic-Datacenter at $SOURCE_COMMIT, the commit the day's manifest names"
       - name: Check the pack and its manifest before running anything
         working-directory: adc
         run: |

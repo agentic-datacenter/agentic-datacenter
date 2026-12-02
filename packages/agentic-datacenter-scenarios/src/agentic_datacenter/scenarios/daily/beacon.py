@@ -136,7 +136,10 @@ def bls_verifies(round_number: int, signature_hex: str, public_key_hex: str = PU
         return False
     message = hashlib.sha256(round_number.to_bytes(8, "big")).digest()
     point = hash_to_G1(message, DST, hashlib.sha256)
-    product = miller_loop(G2, neg(sig)) * miller_loop(pk, point)
+    # One final exponentiation of the product, as the pairing check is defined.
+    product = miller_loop(G2, neg(sig), final_exponentiate=False) * miller_loop(
+        pk, point, final_exponentiate=False
+    )
     return bool(final_exponentiate(product) == FQ12.one())
 
 

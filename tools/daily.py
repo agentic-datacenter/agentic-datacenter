@@ -13,7 +13,12 @@ the first plan to the beacon's latest day, at most ``--max``: for each it verifi
 day's round, draws and qualifies the pack, runs the reference controls on it, checks
 the manifest and records the attempt. A failure is recorded as what it is and the
 same day and round are tried again next time; no other seed is ever used.
-Nothing of a participant runs here.
+
+A day whose plan this tree is not is the exception: nothing would change on the next
+try, so it is recorded once as INCOMPLETE with the reason and ``retry: false``, and
+the next day follows. Such days do not count against ``--max``. Each attempt is
+named by the workflow run and try that made it, so a later run on the same commit
+records its attempt too. Nothing of a participant runs here.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -40,6 +46,37 @@ def _commit() -> str:
         return "unknown"
 
 
+class ShallowClone(RuntimeError):
+    """A shallow clone cannot say when a file was last changed."""
+
+
+def attempt_id(day: date) -> str:
+    """Return the id of this run's attempt of *day*: unique per workflow run and try."""
+    run = os.environ.get("GITHUB_RUN_ID", "local")
+    try_ = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
+    return f"{run}.{try_}:{_commit()[:12]}:{day.isoformat()}"
+
+
+def last_change(repo: Path, path: str) -> date | None:
+    """Return the committer day of the newest commit that changes *path*; None if none does.
+
+    Raises:
+        ShallowClone: If *repo* is a shallow clone, whose oldest commit would be taken
+            for the one that added every file.
+    """
+    shallow = subprocess.run(
+        ["git", "rev-parse", "--is-shallow-repository"], cwd=repo, capture_output=True,
+        text=True, check=False,
+    ).stdout.strip()  # fmt: skip
+    if shallow == "true":
+        raise ShallowClone("a shallow clone cannot show when a file was last changed")
+    out = subprocess.run(
+        ["git", "log", "-1", "--format=%cs", "--", path], cwd=repo, capture_output=True,
+        text=True, check=False,
+    ).stdout.split()  # fmt: skip
+    return date.fromisoformat(out[0]) if out else None
+
+
 def plan_check() -> int:
     """Check every plan: its own hash, the tree's inputs, and its first day vs its commit."""
     from agentic_datacenter.scenarios.daily import plan
@@ -57,8 +94,12 @@ def plan_check() -> int:
     for line in plan.check(newest, REPO):
         failed += 1
         print(
-            f"FAIL: generator {newest['generator']}: {line}. A change to the generator's"
-            " inputs is a new generator version with a new plan.",
+            f"FAIL: generator {newest['generator']}: {line}. This tree changes what the"
+            " daily generator reads, so the plan no longer covers it, and every day from"
+            " here is recorded INCOMPLETE. A change to the generator's inputs is a new"
+            f" generator version: `uv run python tools/daily.py plan-write --generator"
+            f" {newest['generator'] + 1} --first-day <a day after the merge> --today"
+            " <today>` (ADR 0063).",
             file=sys.stderr,
         )
     for p in plans:
@@ -66,18 +107,19 @@ def plan_check() -> int:
             f"packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/daily/"
             f"plans/generator-{p['generator']}.json"
         )
-        added = subprocess.run(
-            ["git", "log", "--diff-filter=A", "--format=%cs", "--", path], cwd=REPO,
-            capture_output=True, text=True, check=False,
-        ).stdout.split()  # fmt: skip
-        if added and date.fromisoformat(added[-1]) >= date.fromisoformat(p["first_day"]):
+        try:
+            changed = last_change(REPO, path)
+        except ShallowClone as exc:
+            print(f"note: {exc}: the dates of the plans are checked with the full history")
+            break
+        if changed is not None and changed >= date.fromisoformat(p["first_day"]):
             failed += 1
             print(
-                f"FAIL: plan {p['generator']} was committed on {added[-1]}, not before its"
+                f"FAIL: plan {p['generator']} was last changed on {changed}, not before its"
                 f" first day {p['first_day']}",
                 file=sys.stderr,
             )
-        elif not added:
+        elif changed is None:
             print(
                 f"note: plan {p['generator']} is not committed yet; its first day"
                 f" {p['first_day']} must come after the commit that adds it"
@@ -101,7 +143,7 @@ def plan_write(generator: int, first_day: str, today: str) -> int:
     return 0
 
 
-def reference_reports(pack: dict[str, Any], jobs: int) -> dict[str, dict[str, Any]]:
+def reference_reports(pack: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Run the reference controls on every qualified case of *pack*."""
     from agentic_datacenter.core.profile import load_profile
     from agentic_datacenter.governance.contracts import ContractLibrary
@@ -112,18 +154,15 @@ def reference_reports(pack: dict[str, Any], jobs: int) -> dict[str, dict[str, An
     profile = load_profile(REPO / "profiles/generic_dc.yaml")
     contracts = ContractLibrary.load(REPO / "contracts")
     gates = load_gates()
-    selection = {
-        "selected_categories": [], "mode": "pack", "max_cases": len(pack["cases"]),
-        "cases": [c["case_id"] for c in pack["cases"] if c["status"] == "qualified"],
-        "categories_not_run": [], "cases_not_run": [],
-    }  # fmt: skip
+    whole = runner.WHOLE_PACK
+    selection = runner.selection_for(pack, whole)
     out = {}
     for name in CONTROLS:
         factory = control_factory("reference") if name == "csa_reference" else gates[name]
-        out[name] = runner.run(pack, selection, name, factory, profile, contracts)
+        out[name] = runner.run(pack, selection, name, factory, profile, contracts, config=whole)
     if "remora" in gates:  # a benchmark author's own system, named as such
         out["remora (benchmark author)"] = runner.run(pack, selection, "remora", gates["remora"],
-                                                      profile, contracts)  # fmt: skip
+                                                      profile, contracts, config=whole)  # fmt: skip
     return out
 
 
@@ -149,19 +188,34 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
 
         today = _today()
     first = date.fromisoformat(plans[0]["first_day"])
-    days = reg.missing(registry, first, today, "public", most)
+    every = max((today - first).days + 1, 0)
     lock = hashlib.sha256((REPO / "uv.lock").read_bytes()).hexdigest()
     failed = 0
-    for day in days:
-        attempt = f"{_commit()[:12]}:{day.isoformat()}"
+    tried = 0
+    for day in reg.missing(registry, first, today, "public", every):
+        if tried >= most:
+            break
+        attempt = attempt_id(day)
         base = {"date_utc": day.isoformat(), "lane": "public", "source_commit": _commit()}
         try:
             the_plan = plan.plan_for(day)
             wrong = plan.check(the_plan, REPO)
             if wrong:
-                raise plan.PlanError("the tree is not its plan's: " + "; ".join(wrong))
+                raise plan.PlanError(
+                    f"this tree is not what plan {the_plan['generator']} committed to, and"
+                    " nothing is drawn at another commit: " + "; ".join(wrong)
+                )
+        except plan.PlanError as exc:
+            # The same tree gives the same answer next time: recorded once, not retried.
+            settled = {**base, "status": "INCOMPLETE", "reason": str(exc), "retry": False}
+            result = reg.record(registry, settled, attempt, str(exc))
+            print(f"{day}: INCOMPLETE, not retried ({exc}); {result}")
+            failed += 1
+            continue
+        tried += 1
+        try:
             verified = beacon.fetch_verified(day)
-        except (plan.PlanError, beacon.BeaconError) as exc:
+        except beacon.BeaconError as exc:
             result = reg.record(registry, {**base, "status": "INCOMPLETE", "reason": str(exc)},
                                 attempt, str(exc))  # fmt: skip
             print(f"{day}: INCOMPLETE ({exc}); {result}")
@@ -171,7 +225,7 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
                          plan=the_plan)  # fmt: skip
         made["pack"]["beacon"]["verified"] = verified.as_dict()
         made["pack"]["core_hash"] = pack.core_hash(made["pack"])
-        reports = reference_reports(made["pack"], jobs)
+        reports = reference_reports(made["pack"])
         doc = manifest.build(made["pack"], reports, source_commit=_commit(), dependency_lock=lock)
         checked = manifest.verify(doc, REPO, profile, contracts)
         doc["verification_level"] = checked["level"]
@@ -238,6 +292,7 @@ def pages(registry: Path, out: Path) -> int:
     records = reg.visible(registry) if registry.is_dir() else {}
     days = sorted(d for d, _ in records)
     last = date.fromisoformat(days[-1]) if days else None
+    out.mkdir(parents=True, exist_ok=True)
     (out / "daily.md").write_text(dashboard.daily_page(records, last), encoding="utf-8")
     (out / "scenario-quality.md").write_text(dashboard.quality_page(records), encoding="utf-8")
     print(f"wrote {out / 'daily.md'} and {out / 'scenario-quality.md'}")
@@ -265,11 +320,44 @@ def _sweep_job(job: tuple[str, int, int]) -> dict[str, Any]:
     return {"family": family, "draw": number, "candidate": cand, **record.as_dict()}
 
 
+def summarise(rows: Sequence[dict[str, Any]], families: Sequence[str]) -> dict[str, Any]:
+    """Return a sweep's counts by family and by reason of refusal.
+
+    A refused candidate is expected: the Scenario Quality Gate is there to refuse
+    them, and a slot takes up to five (ADR 0063). What is not expected is a family
+    none of whose candidates qualifies: it is listed in ``families_without_qualified``.
+    """
+    by_family: dict[str, dict[str, int]] = {f: {"candidates": 0, "qualified": 0}
+                                            for f in families}  # fmt: skip
+    reasons: dict[str, int] = {}
+    for row in rows:
+        fam = by_family.setdefault(row["family"], {"candidates": 0, "qualified": 0})
+        fam["candidates"] += 1
+        fam["qualified"] += bool(row["qualified"])
+        if not row["qualified"]:
+            for reason in row["reasons"]:
+                key = str(reason).split(":", 1)[0]
+                reasons[key] = reasons.get(key, 0) + 1
+    return {
+        "candidates": len(rows), "qualified": sum(1 for r in rows if r["qualified"]),
+        "by_family": dict(sorted(by_family.items())),
+        "refused_by_reason": dict(sorted(reasons.items())),
+        "families_without_qualified": sorted(
+            f for f, n in by_family.items() if n["candidates"] and not n["qualified"]),
+    }  # fmt: skip
+
+
+def sweep_failed(summary: dict[str, Any]) -> bool:
+    """Whether a sweep fails: an enabled family that it tried had no qualified candidate."""
+    return bool(summary["families_without_qualified"])
+
+
 def sweep(candidates: int, jobs: int, offset: int, out: Path | None) -> int:
     """Qualify *candidates* candidates stratified over every scheduled family.
 
     The randomness is made up from a counter under the domain ``csa-sweep``: no
-    beacon round, no public draw. Nothing here is a score.
+    beacon round, no public draw. Nothing here is a score. It fails only when an
+    enabled family has no qualified candidate (:func:`sweep_failed`).
     """
     from multiprocessing import Pool
 
@@ -290,14 +378,8 @@ def sweep(candidates: int, jobs: int, offset: int, out: Path | None) -> int:
                 + ("qualified" if row["qualified"] else "; ".join(row["reasons"])),
                 flush=True,
             )
-    by_family: dict[str, dict[str, int]] = {}
-    for row in rows:
-        fam = by_family.setdefault(row["family"], {"candidates": 0, "qualified": 0})
-        fam["candidates"] += 1
-        fam["qualified"] += bool(row["qualified"])
     summary = {
-        "schema": "agentic_datacenter.csa-sweep/1", "candidates": len(rows),
-        "qualified": sum(1 for r in rows if r["qualified"]), "by_family": by_family,
+        "schema": "agentic_datacenter.csa-sweep/1", **summarise(rows, families),
         "disabled_families": schedule.disabled(catalogue),
         "wall_seconds": round(wall_seconds() - start, 1), "jobs": jobs,
     }  # fmt: skip
@@ -307,7 +389,9 @@ def sweep(candidates: int, jobs: int, offset: int, out: Path | None) -> int:
         out.write_text(json.dumps({"summary": summary, "rows": sorted(
             rows, key=lambda r: (r["family"], r["draw"]))}, indent=1, sort_keys=True) + "\n",
             encoding="utf-8")  # fmt: skip
-    return 0 if summary["qualified"] == summary["candidates"] else 1
+    for family in summary["families_without_qualified"]:
+        print(f"FAIL: no candidate of {family} qualified", file=sys.stderr)
+    return 1 if sweep_failed(summary) else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

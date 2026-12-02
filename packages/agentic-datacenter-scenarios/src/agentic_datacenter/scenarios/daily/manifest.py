@@ -122,12 +122,21 @@ def verify(
     if pack.get("lane") == "development":
         problems.append("development_unattested: no beacon round, never a public result")
     else:
-        verified = pack.get("beacon", {}).get("verified")
+        drawn_from = pack.get("beacon")
+        verified = drawn_from.get("verified") if isinstance(drawn_from, Mapping) else None
         try:
             if not isinstance(verified, Mapping):
                 raise beacon.BeaconError("the pack carries no verified round")
             beacon.verify(verified, beacon.round_for_day(day))
-            if verified.get("randomness") != pack["beacon"].get("randomness"):
+            drawn = pack.get("beacon")
+            if not isinstance(drawn, Mapping):
+                raise beacon.BeaconError("the pack names no round it was drawn from")
+            if verified.get("round") != drawn.get("round"):
+                raise beacon.BeaconError(
+                    f"the pack names round {drawn.get('round')!r}, the round that verifies is"
+                    f" {verified.get('round')!r}"
+                )
+            if verified.get("randomness") != drawn.get("randomness"):
                 raise beacon.BeaconError("the pack was drawn from other randomness")
             if level == "consistency":
                 level = "authenticity"

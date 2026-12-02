@@ -99,7 +99,7 @@ def main(argv: Sequence[str]) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 -
         p.add_argument(
             "--skip-plan-check",
             action="store_true",
-            help="Development only: draw although the tree is not its plan's.",
+            help="With --dev-seed only: draw although the tree is not its plan's.",
         )
     p = acts.add_parser("validate", help="Check a pack file.")
     p.add_argument("--pack", type=Path, required=True)
@@ -179,13 +179,20 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912,
         if asked and any(c not in taxonomy.CATEGORIES for c in asked):
             print(f"daily: unknown category in {sorted(asked)}", file=sys.stderr)
             return USAGE
+        if args.skip_plan_check and args.dev_seed is None:
+            print(
+                "daily: --skip-plan-check is for a development seed only (--dev-seed): a"
+                " draw from the beacon is always its plan's",
+                file=sys.stderr,
+            )
+            return USAGE
         try:
             randomness, rnd, lane, verified = _round(args, day)
             plan = None
-            if lane != "development" or not args.skip_plan_check:
+            if not args.skip_plan_check:
                 plan = plans.plan_for(day)
                 wrong = plans.check(plan, repo)
-                if wrong and not args.skip_plan_check:
+                if wrong:
                     raise plans.PlanError(
                         "this tree is not what the plan of the day committed to: "
                         + "; ".join(wrong)
@@ -292,19 +299,16 @@ def _run(args: argparse.Namespace, repo: Path) -> int:
 
     try:
         pack = packs.read(args.pack)
+        budget: float | None = None
         if args.config:
             config = cfg.load(args.config, repo)
-            cats, max_cases, mode = list(config.categories), config.max_cases, config.selection
-            agents: list[str] | None = list(config.agents)
-            raw: dict[str, Any] | None = dict(config.raw)
             budget = config.wall_time_budget_minutes * 60.0
         else:
             cats = (args.categories or "").split(",") if args.categories else []
             config = cfg.parse({"schema_version": 1, "daily": {
                 "categories": cats or list(cfg.DEFAULT_CATEGORIES), "max_cases": args.max_cases,
             }}, repo)  # fmt: skip
-            cats, max_cases, mode = list(config.categories), config.max_cases, config.selection
-            agents, raw, budget = None, dict(config.raw), None
+        raw = dict(config.raw)
         gates = load_gates()
         if args.gate in ("csa_reference",):
             factory = control_factory("reference")
@@ -316,7 +320,8 @@ def _run(args: argparse.Namespace, repo: Path) -> int:
     except (packs.PackError, cfg.ConfigError, OSError, ValueError) as exc:
         print(f"daily: {exc}", file=sys.stderr)
         return USAGE
-    selection = packs.select(pack, cats, max_cases, mode, agents)
+    # The same selection a recount works out again from the configuration the report names.
+    selection = runner.selection_for(pack, raw)
     report = runner.run(pack, selection, args.gate, factory, profile, contracts,
                         gate_version=args.gate_version, budget_s=budget, config=raw)  # fmt: skip
     args.out.mkdir(parents=True, exist_ok=True)

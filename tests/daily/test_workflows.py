@@ -186,6 +186,8 @@ def test_the_participant_example_takes_the_pack_from_its_manifest_at_its_commit(
     assert "source_commit" in text and 'git checkout -q "$SOURCE_COMMIT"' in text
     assert "[0-9a-f]{40}" in text, "the commit is checked before it is checked out"
     wf = _load(EXAMPLE)
-    adc = next(s for s in wf["jobs"]["daily"]["steps"]
-               if s.get("with", {}).get("repository") == "agentic-datacenter/agentic-datacenter")  # fmt: skip
+    repo = "agentic-datacenter/agentic-datacenter"
+    adc = next(
+        s for s in wf["jobs"]["daily"]["steps"] if s.get("with", {}).get("repository") == repo
+    )
     assert adc["with"]["ref"] == "main"

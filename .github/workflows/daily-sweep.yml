@@ -2,7 +2,7 @@
 # Nightly: 120 candidates, stratified over every scheduled family, from synthetic seeds
 # under the domain csa-sweep, never from the beacon. By hand, the deep validation of a
 # generator release: 1,000 candidates or more, sharded. Nothing here is a score and
-# nothing is published; a family whose candidates are refused shows here first.
+# nothing is published; a family none of whose candidates qualifies fails the run.
 name: daily-sweep
 on:
   schedule:
@@ -28,12 +28,14 @@ jobs:
       fail-fast: false
       matrix:
         # Nightly runs shard 0 only; a release's deep validation dispatches all of them.
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        # No job is started for a shard that would not run.
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[0, 1, 2, 3, 4, 5, 6, 7, 8]' || '[0]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen
       - name: Qualify the shard's candidates
-        if: github.event_name == 'workflow_dispatch' || matrix.shard == 0
+        # Refused candidates are expected (the quality gate refuses them by design); the
+        # step fails only when an enabled family has no qualified candidate at all.
         run: |
           offset=$(( SHARD * 1000 ))
           uv run python tools/daily.py sweep --candidates "$CANDIDATES" --jobs 4 \

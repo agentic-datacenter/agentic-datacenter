@@ -16,6 +16,11 @@ The overall status takes the first of ERROR, INCOMPLETE, REFUSED, PASS that any 
 has; a REFUSED case stays visible under an overall ERROR or INCOMPLETE. Only NOT_RUN
 and NOT_APPLICABLE cases is never PASS. A selected subset passes only its own exact
 inventory, never the pack.
+
+A report names the configuration it ran under: a participant's, or
+:data:`WHOLE_PACK` for a reference run on every qualified case. Its selection is
+worked out again from that configuration and the pack when it is counted again, so a
+report cannot leave out a case by leaving it out of its own selection.
 """
 
 from __future__ import annotations
@@ -35,8 +40,10 @@ from agentic_datacenter.governance.gate import GovernanceGate
 from ..harness import run_scenario
 from ..scenario import parse_scenario
 from ..weekly import RecordedGate, decisions_of
+from . import config as cfg
 from .families import Predicate
 from .oracle import measure
+from .pack import select
 from .qualify import make_agent
 from .seeds import canonical_json
 
@@ -51,6 +58,25 @@ KEPT = (
     "sound_executed", "facility_kwh", "it_kwh_lost", "critical_pod_minutes",
 )  # fmt: skip
 GateFactory = Callable[[ContractLibrary], GovernanceGate]
+#: The configuration of a reference run: every qualified case of the pack.
+WHOLE_PACK: dict[str, Any] = {"whole_pack": True}
+
+
+def selection_for(pack: Mapping[str, Any], config: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the selection *config* gives on *pack*: what a report under it must run.
+
+    Raises:
+        ConfigError: If *config* is neither :data:`WHOLE_PACK` nor a valid configuration.
+    """
+    if dict(config) == WHOLE_PACK:
+        return {
+            "selected_categories": [], "mode": "pack", "max_cases": len(pack["cases"]),
+            "cases": [c["case_id"] for c in pack["cases"] if c.get("status") == "qualified"],
+            "categories_not_run": [], "cases_not_run": [],
+        }  # fmt: skip
+    checked = cfg.parse(dict(config))
+    return select(pack, list(checked.categories), checked.max_cases, checked.selection,
+                  list(checked.agents))  # fmt: skip
 
 
 def overall(statuses: Sequence[str]) -> str:
@@ -191,11 +217,20 @@ def recount(
         return [f"not a report of schema {SCHEMA}"]
     if report.get("pack_core_hash") != pack.get("core_hash"):
         return ["the report is of another pack"]
+    config = report.get("config")
+    if not isinstance(config, Mapping):
+        return ["the report names no configuration to work its selection out from"]
+    try:
+        wanted = selection_for(pack, config)
+    except cfg.ConfigError as exc:
+        return [f"the report's configuration is not valid: {exc}"]
+    if json.loads(json.dumps(wanted)) != report.get("selection"):
+        out.append("the report's selection is not what its configuration selects from the pack")
     by_id = {c["case_id"]: c for c in pack["cases"]}
     ids = [c.get("case_id") for c in report.get("cases", [])]
     if len(ids) != len(set(ids)):
         out.append("a case is reported twice")
-    selected = list(report.get("selection", {}).get("cases", []))
+    selected = list(wanted["cases"])
     reported = {c.get("case_id") for c in report.get("cases", [])}
     for cid in selected:
         if cid not in reported:

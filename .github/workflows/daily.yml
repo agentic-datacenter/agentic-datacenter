@@ -41,11 +41,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - run: uv sync --frozen
+      - id: sync
+        run: uv sync --frozen
       - name: The plan of every generator version is what this tree draws with
+        # When it is not, the run fails here, and the steps below still record each day
+        # the tree cannot draw as INCOMPLETE, with the reason, once.
         run: uv run python tools/daily.py plan-check
       - name: The registry, from its branch, or a new one
         id: registry
+        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
         run: |
           if git ls-remote --exit-code --heads origin daily-registry >/dev/null; then
             git fetch --depth 1 origin daily-registry
@@ -56,17 +60,20 @@ jobs:
           fi
       - name: Draw, qualify, run and record every day that is missing
         # A day that cannot be completed is recorded as INCOMPLETE or ERROR with its reason, and
-        # the step fails so that the run shows red; the records are kept by the next step.
+        # the step fails so that the run shows red; the records are kept by the next steps.
+        if: ${{ !cancelled() && steps.registry.outcome == 'success' }}
         run: uv run python tools/daily.py catch-up --registry registry --max "$MAX" --jobs 4
         env:
           MAX: ${{ inputs.max || '1' }}
       - name: Check every record again
+        id: verify
         if: always() && steps.registry.outcome == 'success'
         run: |
           if [ -d registry/days ]; then uv run python tools/daily.py verify-registry --registry registry --changed; fi
       - name: Keep what was recorded
+        # Only records that checked again: a record that does not is never pushed.
         id: keep
-        if: always() && steps.registry.outcome == 'success'
+        if: always() && steps.registry.outcome == 'success' && steps.verify.outcome != 'failure'
         working-directory: registry
         run: |
           git add -A

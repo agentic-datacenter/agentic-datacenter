@@ -3,23 +3,33 @@
 A plan file ``plans/generator-<n>.json`` names a generator version, the first UTC day
 it draws, and the SHA-256 of each input that decides what is drawn and how it is
 qualified: the generator's own sources, the family catalogue, the contracts, the
-plant profile, the qualification policy, the coverage schedule, the agent and the
-dependency lock. A day is drawn by the newest plan whose first day is not after it.
+plant profile, the qualification policy, the coverage schedule and the locked
+versions of the third-party packages the generator runs on. A day is drawn by the
+newest plan whose first day is not after it.
 
 Before anything is drawn for a day, the inputs are hashed again here and compared
 with the plan. If any differs, nothing is drawn: code changed after the plan was
 committed, and a delayed run must not pick up code written once the randomness was
 known. A new generator version is a new plan, with a first day after the commit that
-adds it (``tools/daily_plan.py check`` reads that commit's date from git).
+last changes it (``tools/daily.py plan-check`` reads that commit's date from git).
 
-The plan pins inputs by content, and the manifest of each day records the source
-commit it ran at, so a historical day is drawn again at that commit.
+Of the lock file only the generator's own runtime dependencies are pinned: the
+packages ``agentic-datacenter-scenarios`` and its ``beacon`` extra need, followed
+through the workspace. REMORA (``remora-assurance``) and its binding
+(``agentic-datacenter-remora``) are never followed, so a REMORA pin bump is not a
+change of the generator; nor is a test or documentation tool.
+
+The plan pins inputs by content, not a git commit. The manifest of each day records
+the source commit it ran at, so a historical day is drawn again at that commit. Days
+are drawn by the tree at hand: a day whose plan that tree no longer matches is not
+drawn at an older commit, but recorded as INCOMPLETE with the reason.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import tomllib
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -38,6 +48,12 @@ SOURCES = (
 )  # fmt: skip
 
 
+#: The distribution whose runtime dependencies the plan pins, with the extras it draws with.
+GENERATOR_DISTRIBUTION = ("agentic-datacenter-scenarios", ("beacon",))
+#: Never followed: REMORA is a benchmark author's system, not the generator's.
+NOT_THE_GENERATOR = frozenset({"remora-assurance", "agentic-datacenter-remora"})
+
+
 class PlanError(RuntimeError):
     """No plan covers a day, or the code is not the code its plan committed to."""
 
@@ -51,6 +67,41 @@ def _sha_tree(folder: Path, pattern: str) -> str:
     for path in sorted(folder.glob(pattern)):
         digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return digest.hexdigest()
+
+
+def runtime_dependencies(lock_text: str) -> dict[str, list[dict[str, Any]]]:
+    """Return the lock entries of the third-party packages the generator runs on, by name.
+
+    Followed from :data:`GENERATOR_DISTRIBUTION` through every dependency and the
+    extras asked for, never into :data:`NOT_THE_GENERATOR`. Workspace members are
+    followed but not returned: their code is in the tree, not in the lock.
+    """
+    lock = tomllib.loads(lock_text)
+    by_name: dict[str, list[dict[str, Any]]] = {}
+    for entry in lock.get("package", []):
+        by_name.setdefault(str(entry["name"]), []).append(entry)
+    seen: set[tuple[str, tuple[str, ...]]] = set()
+    todo = [GENERATOR_DISTRIBUTION]
+    while todo:
+        name, extras = todo.pop()
+        if (name, extras) in seen or name in NOT_THE_GENERATOR:
+            continue
+        seen.add((name, extras))
+        for entry in by_name.get(name, []):
+            deps = list(entry.get("dependencies", []))
+            for extra in extras:
+                deps += entry.get("optional-dependencies", {}).get(extra, [])
+            todo += [(str(d["name"]), tuple(sorted(d.get("extra", [])))) for d in deps]
+    out: dict[str, list[dict[str, Any]]] = {}
+    for name in sorted({n for n, _ in seen}):
+        entries = [
+            {"name": e["name"], "version": e.get("version"), "source": e.get("source")}
+            for e in by_name.get(name, [])
+            if not {"editable", "virtual", "directory"} & set(e.get("source", {}))
+        ]
+        if entries:
+            out[name] = sorted(entries, key=lambda e: str(e["version"]))
+    return out
 
 
 def inputs(repo: Path) -> dict[str, str]:
@@ -67,7 +118,9 @@ def inputs(repo: Path) -> dict[str, str]:
         "profile": _sha_file(repo / "profiles/generic_dc.yaml"),
         "qualification_policy": qualify.policy_hash(),
         "schedule_policy": hashlib.sha256(canonical_json(schedule.POLICY)).hexdigest(),
-        "dependency_lock": _sha_file(repo / "uv.lock"),
+        "runtime_dependencies": hashlib.sha256(
+            canonical_json(runtime_dependencies((repo / "uv.lock").read_text(encoding="utf-8")))
+        ).hexdigest(),
     }
 
 

@@ -64,7 +64,9 @@ def test_a_remora_pin_bump_leaves_the_plan_as_it_is(tmp_path: Path) -> None:
     lock = (REPO / "uv.lock").read_text()
     bumped = re.sub(r"REMORA-research\?rev=[0-9a-f]{40}#[0-9a-f]{40}",
                     "REMORA-research?rev=" + "1" * 40 + "#" + "1" * 40, lock)  # fmt: skip
-    bumped = bumped.replace('name = "remora-assurance"\nversion = "', 'name = "remora-assurance"\nversion = "9')
+    bumped = bumped.replace(
+        'name = "remora-assurance"\nversion = "', 'name = "remora-assurance"\nversion = "9'
+    )
     assert bumped != lock
     (tmp_path / "packages/agentic-datacenter-remora").mkdir(parents=True)
     (tmp_path / "REMORA_PIN").write_text("commit: " + "1" * 40 + "\n")
