@@ -26,6 +26,20 @@ A PASS covers your selected cases of that day, never the pack, and never a categ
 
 Exit statuses of `daily run`: 0 PASS, 4 REFUSED, 5 INCOMPLETE, ERROR or NOT_RUN, 2 a wrong use.
 
+## When a result is not a PASS
+
+Every result of the reference policy, or of a benchmark author's system, that is not a PASS gets a record on [the remediation page](../bench/remediation.md): what was found, its cause, the fix and the commit that implements it. A record is VERIFIED only by the regression run: the same pinned case of the same pack passes under the fix, and its report counts again from its own decisions. You can keep records of your own gate's results the same way, in a registry folder of your own:
+
+```sh
+uv run agentic-datacenter daily remediation open --manifest manifest.json --registry my-registry --gate my_gate
+uv run agentic-datacenter daily remediation fix REM-... --registry my-registry \
+    --cause "..." --description "..." --repository owner/repo --commit <sha>
+uv run agentic-datacenter daily run --pack pack.json --config adc-daily.yaml --gate my_gate --out build/daily
+uv run agentic-datacenter daily remediation verify REM-... --registry my-registry \
+    --report build/daily/daily-run-<day>.json --pack pack.json
+uv run agentic-datacenter daily remediation list --registry my-registry   # exit 5 while any is not VERIFIED
+```
+
 ## Locally, without CI
 
 ```sh

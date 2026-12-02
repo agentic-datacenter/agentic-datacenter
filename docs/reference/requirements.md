@@ -76,6 +76,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-CSA-021` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py`<br>`tests/daily/test_tool.py`<br>`tests/daily/test_workflows.py` |
 | `ADC-CSA-022` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py` |
 | `ADC-CSA-023` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_qualify.py`<br>`tests/daily/test_qualify_advanced.py` |
+| `ADC-CSA-024` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_dashboard.py`<br>`tests/daily/test_lifecycle.py`<br>`tests/daily/test_remediation.py` |
 | `ADC-CTL-001` | 2 | yes | `electrical.power_train` | `packages/agentic-datacenter-plant/tests/electrical/test_power_train.py`<br>`tests/scenario/test_op01.py` |
 | `ADC-CTL-002` | 2 | yes | `electrical.power_train` | `packages/agentic-datacenter-plant/tests/electrical/test_power_train.py`<br>`tests/scenario/test_op01.py` |
 | `ADC-CTL-003` | 4 | yes | `cooling.pod` | `tests/scenario/test_local_control.py`<br>`tests/scenario/test_network_loss.py` |

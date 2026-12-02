@@ -37,6 +37,7 @@ nav:
       - The weeks drawn so far: bench/weekly-drawn.md
       - Scenarios every day: bench/daily.md
       - Scenario quality: bench/scenario-quality.md
+      - Remediation: bench/remediation.md
       - Comparing gates fairly: bench/FAIRNESS.md
       - Preregistration: bench/PREREGISTRATION.md
   - Calibration:

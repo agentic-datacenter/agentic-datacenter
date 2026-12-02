@@ -8,6 +8,9 @@ Layout of a registry directory (kept on its own branch, as the weekly one):
   its best attempt. A later verified completion supersedes an earlier failure; a
   failure never replaces a completion; the failure stays in the attempts.
 - ``packs/<date>-<lane>.json``: the pack, for anyone to draw again and compare.
+- ``remediations.jsonl`` and ``remediations/<id>.json``: every step of every
+  remediation record (:mod:`.remediation`), and each record's latest state. A record
+  never goes back: a step to an earlier state is kept out.
 
 The same delivery twice changes nothing. A day with no committed plan stays missing;
 nothing is picked for it after the fact. A record with ``retry: false`` is an
@@ -100,9 +103,44 @@ def missing(
     return out
 
 
+def record_remediation(folder: Path, rec: Mapping[str, Any]) -> str:
+    """Record a step of a remediation record: ``recorded``, ``duplicate`` or ``kept``."""
+    from .remediation import STATES  # noqa: PLC0415 - the registry does not need it otherwise
+
+    path = folder / "remediations" / f"{rec['id']}.json"
+    if path.is_file():
+        old = json.loads(path.read_text(encoding="utf-8"))
+        if canonical_json(old) == canonical_json(rec):
+            return "duplicate"
+        if STATES.index(str(rec["state"])) <= STATES.index(str(old["state"])):
+            return "kept"
+    line = {"id": rec["id"], "state": rec["state"],
+            "core": hashlib.sha256(canonical_json(rec)).hexdigest()}  # fmt: skip
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "remediations.jsonl").open("a", encoding="utf-8") as out:
+        out.write(json.dumps(line, sort_keys=True) + "\n")
+    _atomic(path, json.dumps(rec, indent=1, sort_keys=True) + "\n")
+    return "recorded"
+
+
+def remediations(folder: Path) -> dict[str, dict[str, Any]]:
+    """Return every remediation record's latest state, by id."""
+    return {p.stem: json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted((folder / "remediations").glob("*.json"))}  # fmt: skip
+
+
 def check(folder: Path) -> list[str]:
     """Return what is wrong with a registry: duplicate attempts, records without an attempt."""
     problems = []
+    from .remediation import check as check_remediation  # noqa: PLC0415
+
+    events = folder / "remediations.jsonl"
+    logged = {json.loads(x)["core"] for x in events.read_text(encoding="utf-8").splitlines()
+              if x} if events.is_file() else set()  # fmt: skip
+    for rid, rec in remediations(folder).items():
+        problems += check_remediation(rec)
+        if hashlib.sha256(canonical_json(rec)).hexdigest() not in logged:
+            problems.append(f"remediation {rid}: the record is no recorded step")
     seen = set()
     attempts = _attempts(folder)
     for a in attempts:

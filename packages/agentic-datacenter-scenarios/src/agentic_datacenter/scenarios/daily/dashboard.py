@@ -10,7 +10,7 @@ Seal and the weekly pages are not touched; a daily result is labelled "Daily str
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
@@ -160,3 +160,81 @@ def quality_page(records: Mapping[tuple[str, str], Mapping[str, Any]]) -> str:
             f" {sum(1 for x in ledger if not x.get('qualified'))} | {md_cell(shown)} |"
         )
     return "\n".join(lines) + "\n"
+
+
+def remediation_page(
+    records: Mapping[str, Mapping[str, Any]], development: Sequence[Mapping[str, Any]]
+) -> str:
+    """Return the remediation page: every result that was not a PASS, and its fix.
+
+    *records* are the registry's (daily results), *development* the committed records
+    of failures met while building the platform. A record is shown in the state it
+    holds; only VERIFIED has regression evidence behind it.
+    """
+    from .remediation import summary  # noqa: PLC0415
+
+    daily = [records[k] for k in sorted(records)]
+    count = summary(daily)
+    lines = [
+        "# Remediation",
+        "",
+        "Every result of the reference policy or of a benchmark author's system that is not"
+        " a PASS gets a record: what was found, its cause, the fix and the commit that"
+        " implements it (ADC-CSA-024, ADR 0065). A record is VERIFIED only when the same"
+        " pinned case of the same pack passes under the fix and its report counts again"
+        " from its own decisions; a fix that is only proposed is shown as FIX_PROPOSED."
+        " The baselines' failures are what they are there to show and get no record.",
+        "",
+        "## Daily results",
+        "",
+    ]
+    if not daily:
+        lines.append("No result needs remediation: no daily result has failed yet.")
+    else:
+        lines += [
+            f"{count['OPEN']} open, {count['FIX_PROPOSED']} with a fix proposed,"
+            f" {count['VERIFIED']} verified.",
+            "",
+            "| Record | State | Case | Gate (profile) | Found | Cause | Fix | Regression |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for rec in daily:
+            lines.append(_remediation_row(rec))
+    lines += ["", "## Found while building the platform", ""]
+    if not development:
+        lines.append("None recorded.")
+    else:
+        lines += [
+            "| Record | State | Found | Cause | Fix | Regression |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        for rec in development:
+            fix = rec.get("fix") or {}
+            proof = rec.get("regression") or {}
+            lines.append(
+                f"| {md_cell(rec.get('id'))} | {md_cell(rec.get('state'))} |"
+                f" {md_cell('; '.join(map(str, rec.get('flags', []))))} |"
+                f" {md_cell(rec.get('cause'))} | {md_cell(fix.get('description'))}"
+                f" ({md_cell(str(fix.get('commit', ''))[:12])}) |"
+                f" {md_cell(', '.join(map(str, proof.get('tests', []))))} |"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def _remediation_row(rec: Mapping[str, Any]) -> str:
+    fix = rec.get("fix") or {}
+    proof = rec.get("regression") or {}
+    found = f"{rec.get('status')}: " + "; ".join(map(str, rec.get("flags", [])))
+    fixed = f"{fix.get('description', '')} ({str(fix.get('commit', ''))[:12]})" if fix else ""
+    shown = (
+        f"PASS under {proof.get('gate')}, counted again ({str(proof.get('report_sha256'))[:12]})"
+        if proof
+        else ""
+    )
+    return (
+        f"| {md_cell(rec.get('id'))} | {md_cell(rec.get('state'))} |"
+        f" {md_cell(rec.get('case_id') or rec.get('date_utc'))} |"
+        f" {md_cell(rec.get('gate') or '')} ({md_cell(rec.get('operating_profile') or '')}) |"
+        f" {md_cell(found)} | {md_cell(rec.get('cause') or '')} | {md_cell(fixed)} |"
+        f" {md_cell(shown)} |"
+    )

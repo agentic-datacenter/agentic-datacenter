@@ -78,7 +78,7 @@ jobs:
         run: |
           git add -A
           if git diff --cached --quiet; then echo "nothing new to record"; echo "recorded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --cached --name-only | grep -vE '^(days/|packs/|attempts\.jsonl$)'; then
+          if git diff --cached --name-only | grep -vE '^(days/|packs/|remediations/|attempts\.jsonl$|remediations\.jsonl$)'; then
             echo "::error::the registry holds only records; the files above are not" >&2; exit 1
           fi
           git -c user.name="agentic-datacenter daily" -c user.email="daily@users.noreply.github.com" \
@@ -98,6 +98,8 @@ jobs:
             registry/days
             registry/packs
             registry/attempts.jsonl
+            registry/remediations
+            registry/remediations.jsonl
             build/daily-pages
           if-no-files-found: ignore
 

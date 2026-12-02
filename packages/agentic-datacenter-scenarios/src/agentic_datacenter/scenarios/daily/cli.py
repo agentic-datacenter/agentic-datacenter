@@ -128,6 +128,27 @@ def main(argv: Sequence[str]) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 -
     p.add_argument("--from", dest="start", type=_date)
     p.add_argument("--budget", type=int)
     p.add_argument("--json", action="store_true")
+    p = acts.add_parser("remediation", help="A documented fix for every result not a PASS.")
+    rem = p.add_subparsers(dest="step", required=True)
+    q = rem.add_parser("open", help="Open a record for every result of a manifest not a PASS.")
+    q.add_argument("--manifest", type=Path, required=True)
+    q.add_argument("--registry", type=Path, default=Path("registry"))
+    q.add_argument("--gate", action="append", help="Read this report (default: remediated ones).")
+    q = rem.add_parser("list", help="List the records; exit 5 while any is not VERIFIED.")
+    q.add_argument("--registry", type=Path, default=Path("registry"))
+    q.add_argument("--json", action="store_true")
+    q = rem.add_parser("fix", help="Name a record's cause and the commit that fixes it.")
+    q.add_argument("id")
+    q.add_argument("--registry", type=Path, default=Path("registry"))
+    for name in ("cause", "description", "repository", "commit"):
+        q.add_argument(f"--{name}", required=True)
+    q.add_argument("--pr", default="")
+    q.add_argument("--gate", default="", help="The gate or profile the fix runs the case under.")
+    q = rem.add_parser("verify", help="Verify a fix by the regression run of its case.")
+    q.add_argument("id")
+    q.add_argument("--registry", type=Path, default=Path("registry"))
+    q.add_argument("--report", type=Path, required=True)
+    q.add_argument("--pack", type=Path, required=True)
     p = acts.add_parser("quality", help="Qualification statistics of recorded packs.")
     p.add_argument("--registry", type=Path, default=Path("registry"))
     p.add_argument("--days", type=int, default=28)
@@ -278,6 +299,8 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912,
             for line in report["shortfalls"][:20]:
                 print(f"  {line}")
         return 0 if report["ok"] else EXIT["INCOMPLETE"]
+    if args.action == "remediation":
+        return _remediation(args, repo)
     if args.action == "quality":
         from . import registry  # noqa: PLC0415
 
@@ -285,6 +308,47 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912,
         _out(report, None) if args.json else print(registry.render_quality(report))
         return 0
     return USAGE
+
+
+def _remediation(args: argparse.Namespace, repo: Path) -> int:  # noqa: PLR0911
+    from . import registry  # noqa: PLC0415
+    from . import remediation as rem  # noqa: PLC0415
+
+    if args.step == "open":
+        made = rem.findings(json.loads(args.manifest.read_text(encoding="utf-8")), args.gate)
+        done = [registry.record_remediation(args.registry, r) for r in made]
+        print(f"{done.count('recorded')} record(s) opened, {len(made) - done.count('recorded')}"
+              " already held")  # fmt: skip
+        return 0
+    records = registry.remediations(args.registry)
+    if args.step == "list":
+        if args.json:
+            _out(records, None)
+        for rid, r in records.items():
+            print(f"{r['state']:13} {rid}  {r.get('status')}: {'; '.join(r.get('flags', []))}")
+        print(rem.summary(list(records.values())))
+        return 5 if any(r["state"] != "VERIFIED" for r in records.values()) else 0
+    if args.id not in records:
+        print(f"FAIL: no record {args.id}", file=sys.stderr)
+        return USAGE
+    try:
+        if args.step == "fix":
+            new = rem.propose_fix(records[args.id], cause=args.cause, description=args.description,
+                                  repository=args.repository, commit=args.commit, pr=args.pr,
+                                  gate=args.gate)  # fmt: skip
+        else:
+            from agentic_datacenter.core.profile import load_profile  # noqa: PLC0415
+            from agentic_datacenter.governance.contracts import ContractLibrary  # noqa: PLC0415
+
+            new = rem.verify(records[args.id], json.loads(args.report.read_text("utf-8")),
+                             json.loads(args.pack.read_text("utf-8")),
+                             load_profile(repo / "profiles/generic_dc.yaml"),
+                             ContractLibrary.load(repo / "contracts"))  # fmt: skip
+    except rem.RemediationError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return USAGE if args.step == "fix" else EXIT["INCOMPLETE"]
+    print(f"{args.id}: {new['state']} ({registry.record_remediation(args.registry, new)})")
+    return 0
 
 
 def _run(args: argparse.Namespace, repo: Path) -> int:

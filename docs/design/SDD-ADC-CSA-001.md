@@ -310,6 +310,7 @@ Add the following IDs using the repository's actual traceability marker conventi
 | ADC-CSA-021 | Daily and nightly resource budgets are measured and enforced without hidden truncation | Hosted-runner benchmark, declared timeout/oversize failures, long-horizon lane tests |
 | ADC-CSA-022 | Independent verification semantics and author relation remain explicit | Own-author result cannot be independently reproduced/verified merely by attestation |
 | ADC-CSA-023 | Compound, emergent and adaptive families test causal interactions rather than cosmetic variants | Qualified level-3 cases; level-4 shared-resource and level-5 deterministic state-responsive cases; missing model flagged as blocker |
+| ADC-CSA-024 | Every result of the reference policy or a benchmark author's system that is not a PASS gets a record of its cause, its fix and the commit that implements it, verified only by regression evidence | A record is opened for each such result and none for a baseline; a fix without a commit is refused; VERIFIED only when the same pinned case passes under the fix and its report counts again from its own decisions; a forged report, another pack or a non-PASS is refused; records never go back a state |
 
 ### 10.1 Minimum release qualification
 

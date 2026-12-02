@@ -29,7 +29,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -143,6 +143,18 @@ def plan_write(generator: int, first_day: str, today: str) -> int:
     return 0
 
 
+#: A benchmark author's own system, run in the profile it is deployed in: REMORA's
+#: governed path, which enforces the rate and cumulative limits. Its DECISION_ONLY
+#: binding (``remora``) says it enforces none, so a day's shared cumulative limit was
+#: not its to keep (REM-2026-11-30-DY-20261130-10, docs/remediation; ADR 0065).
+AUTHOR_SYSTEMS = (("remora_governed (benchmark author)", "remora_governed"),)
+
+
+def author_runs(gates: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """Return the (label, gate) of each benchmark author's system installed here."""
+    return [(label, gate) for label, gate in AUTHOR_SYSTEMS if gate in gates]
+
+
 def reference_reports(pack: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Run the reference controls on every qualified case of *pack*."""
     from agentic_datacenter.core.profile import load_profile
@@ -160,9 +172,9 @@ def reference_reports(pack: dict[str, Any]) -> dict[str, dict[str, Any]]:
     for name in CONTROLS:
         factory = control_factory("reference") if name == "csa_reference" else gates[name]
         out[name] = runner.run(pack, selection, name, factory, profile, contracts, config=whole)
-    if "remora" in gates:  # a benchmark author's own system, named as such
-        out["remora (benchmark author)"] = runner.run(pack, selection, "remora", gates["remora"],
-                                                      profile, contracts, config=whole)  # fmt: skip
+    for label, gate in author_runs(gates):  # named as the benchmark author's
+        out[label] = runner.run(pack, selection, gate, gates[gate], profile, contracts,
+                                config=whole)  # fmt: skip
     return out
 
 
@@ -209,6 +221,7 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
             # The same tree gives the same answer next time: recorded once, not retried.
             settled = {**base, "status": "INCOMPLETE", "reason": str(exc), "retry": False}
             result = reg.record(registry, settled, attempt, str(exc))
+            open_findings(registry, settled)
             print(f"{day}: INCOMPLETE, not retried ({exc}); {result}")
             failed += 1
             continue
@@ -216,8 +229,9 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
         try:
             verified = beacon.fetch_verified(day)
         except beacon.BeaconError as exc:
-            result = reg.record(registry, {**base, "status": "INCOMPLETE", "reason": str(exc)},
-                                attempt, str(exc))  # fmt: skip
+            failure = {**base, "status": "INCOMPLETE", "reason": str(exc)}
+            result = reg.record(registry, failure, attempt, str(exc))
+            open_findings(registry, failure)
             print(f"{day}: INCOMPLETE ({exc}); {result}")
             failed += 1
             continue
@@ -235,9 +249,23 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
         elif checked["limits"] and doc["status"] == "PASS":
             doc["status"] = "INCOMPLETE"
         result = reg.record(registry, doc, attempt, "; ".join(checked["problems"]))
-        print(f"{day}: {doc['status']} ({checked['level']}); {result}")
+        opened = open_findings(registry, doc)
+        print(f"{day}: {doc['status']} ({checked['level']}); {result}; {opened} remediation(s)"
+              " opened")  # fmt: skip
         failed += doc["status"] not in ("PASS",)
     return 1 if failed else 0
+
+
+def open_findings(registry: Path, doc: Mapping[str, Any]) -> int:
+    """Open a remediation record for every result of *doc* not a PASS; return how many."""
+    from agentic_datacenter.scenarios.daily import registry as reg
+    from agentic_datacenter.scenarios.daily import remediation
+
+    held = reg.remediations(registry)
+    made = [r for r in remediation.findings(doc) if r["id"] not in held]
+    for rec in made:
+        reg.record_remediation(registry, rec)
+    return len(made)
 
 
 def changed_records(registry: Path) -> set[tuple[str, str]]:
@@ -295,7 +323,13 @@ def pages(registry: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / "daily.md").write_text(dashboard.daily_page(records, last), encoding="utf-8")
     (out / "scenario-quality.md").write_text(dashboard.quality_page(records), encoding="utf-8")
-    print(f"wrote {out / 'daily.md'} and {out / 'scenario-quality.md'}")
+    from agentic_datacenter.scenarios.daily import remediation
+
+    held, development = remediation.committed(REPO / "docs/remediation")
+    held |= reg.remediations(registry) if registry.is_dir() else {}
+    (out / "remediation.md").write_text(dashboard.remediation_page(held, development),
+                                        encoding="utf-8")  # fmt: skip
+    print(f"wrote {out / 'daily.md'}, {out / 'scenario-quality.md'} and {out / 'remediation.md'}")
     return 0
 
 
