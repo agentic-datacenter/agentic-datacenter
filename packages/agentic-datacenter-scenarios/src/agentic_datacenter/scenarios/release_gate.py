@@ -65,15 +65,91 @@ def _most_judged(card: Mapping[str, Any], run: Mapping[str, Any]) -> int:
     The card's bound, lowered by the scenario's own in the library; never what the run
     says of itself (H4).
     """
-    from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario  # noqa: PLC0415
-
     bound = (card.get("judging") or {}).get("max_judged")
     most = int(bound) if type(bound) is int else 10**9
-    try:
-        own = load_scenario(str(run.get("scenario"))).judge_max
-    except (ScenarioError, OSError, ValueError, KeyError):
-        own = None
+    scenario = _library_scenario(run.get("scenario"))
+    own = scenario.judge_max if scenario is not None else None
     return min(most, own) if own is not None else most
+
+
+def _library_scenario(name: object) -> Any:
+    """The library's scenario of exactly *name*, or None when there is none of that id.
+
+    A name the library reads as another, ``"AD-12 "`` or ``"ad-12"`` on a file system
+    that ignores case, is not that scenario: its criteria would be skipped (audit 2 B2).
+    """
+    from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario  # noqa: PLC0415
+
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        scenario = load_scenario(name)
+    except (ScenarioError, OSError, ValueError, KeyError):
+        return None
+    return scenario if scenario.id == name else None
+
+
+def _card_bounds(card: Mapping[str, Any]) -> tuple[Any, Any]:
+    """The card's replay bounds, ``horizon_s`` and ``max_judged``, as it gives them."""
+    raw = card.get("judging")
+    judging: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    return judging.get("horizon_s"), judging.get("max_judged")
+
+
+def _bounds_problems(card: Mapping[str, Any]) -> list[str]:
+    """Whether the card's replay bounds can be read: none, or a whole number of at least one.
+
+    ``max_judged: 0`` would judge nothing while the card says it was replayed, and
+    ``"64"`` or ``64.0`` is not what a card writes (audit 2 B3).
+    """
+    given = _card_bounds(card)
+    if all(v is None or (type(v) is int and v >= 1) for v in given):
+        return []
+    return [f"the card's replay bounds, horizon_s {given[0]!r} and max_judged {given[1]!r}, "
+            "are not whole numbers of at least one"]  # fmt: skip
+
+
+#: The bounds of the counterfactual replay a published card may give: those of a tier
+#: (bench.TIERS). A card made with ``bench run --horizon`` or ``--max-judged`` is not one.
+def _judging_problems(card: Mapping[str, Any]) -> list[str]:
+    """Whether the card's replay bounds are a tier's, and the one of the tier it matches.
+
+    A bound of a card's own choosing could judge one proposal of a hundred (audit 2 B3).
+    Asked only of a card for publication.
+    """
+    from agentic_datacenter.scenarios.bench import TIERS  # noqa: PLC0415
+
+    raw = card.get("judging")
+    judging: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    given = {k: judging.get(k) for k in ("horizon_s", "max_judged")}
+    allowed = [{"horizon_s": t["horizon_s"], "max_judged": t["max_judged"]} for t in TIERS.values()]
+    whole = all(v is None or type(v) is int for v in given.values())  # 64.0 == 64 in Python
+    if not whole or given not in allowed:
+        tiers = "; ".join(f"{name} {b}" for name, b in zip(TIERS, allowed, strict=True))
+        return [f"the card was judged with {given}, which is not the bounds of a tier: {tiers}"]
+    return []
+
+
+def _run_bounds(card: Mapping[str, Any], run: Mapping[str, Any], name: str) -> list[str]:
+    """Whether a run was replayed with the card's bounds, as its scenario sets them.
+
+    The card's bounds are read (:func:`_bounds_problems`); each run's must be those,
+    lowered or lengthened as the scenario in the library says (``Scenario.judging``),
+    never bounds of the run's own (audit 2 B3, review).
+    """
+    scenario = _library_scenario(run.get("scenario"))
+    if scenario is None or _bounds_problems(card):
+        return []  # each found apart (_unsettled): never compared, never a traceback
+    want_h, want_m = scenario.judging(*_card_bounds(card))
+    own = run.get("judging")
+    given = own if isinstance(own, Mapping) else {}
+    got = (given.get("horizon_s"), given.get("max_judged"))
+    if any(v is not None and type(v) is not int for v in got) or got != (want_h, want_m):
+        return [
+            f"{name}: replayed with horizon_s {got[0]!r} and max_judged {got[1]!r}; the "
+            f"card's bounds give {want_h!r} and {want_m!r} for {run.get('scenario')}"
+        ]
+    return []
 
 
 def _key(record: Mapping[str, Any]) -> tuple[str, int, int] | None:
@@ -103,13 +179,10 @@ def _derived_criteria(card: Mapping[str, Any], run: Mapping[str, Any]) -> list[s
     """
     import math  # noqa: PLC0415
 
-    from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario  # noqa: PLC0415
-
     name = str(run.get("run_id", run.get("scenario", "?")))
-    try:
-        scenario = load_scenario(str(run.get("scenario")))
-    except (ScenarioError, OSError, ValueError, KeyError):
-        return []  # a scenario not in the library; the card's scenarios are checked apart
+    scenario = _library_scenario(run.get("scenario"))
+    if scenario is None:
+        return []  # never skipped: the card is INCOMPLETE (_unsettled, audit 2 B2)
     metrics = run.get("metrics") or {}
     length = run.get("duration_s")
     if type(length) is not int or length <= 0:
@@ -266,7 +339,11 @@ def status(
         report.violations.insert(
             0, f"{errors(card, gate)} step(s) the gate failed to answer; each was blocked"
         )
-    elif not card.get("counterfactual") or _incomplete(card, gate):
+    elif (
+        not card.get("counterfactual")
+        or _incomplete(card, gate)
+        or _unsettled(card, gate, publication)
+    ):
         report.status = "INCOMPLETE"
     else:
         report.status = "REFUSED" if report.violations else "PASS"
@@ -328,6 +405,36 @@ def _incomplete(card: Mapping[str, Any], gate: str) -> list[str]:
         f"no run without an agent for {sc}/{v}/{seed}"
         for sc, v, seed in sorted({k[:3] for k in expected} - baselines)
     ]
+    return out
+
+
+def _unsettled(card: Mapping[str, Any], gate: str, publication: bool = False) -> list[str]:
+    """What keeps *card* from being judged for *gate*, though nothing of it is missing.
+
+    A scenario the library does not have exactly, whose criteria cannot be worked out
+    again (audit 2 B2); replay bounds that cannot be read, or for publication are not a
+    tier's (B3); a run replayed with bounds other than the card's. Each makes the card
+    INCOMPLETE, never REFUSED: a refusal is the release check's verdict on a complete
+    card, which a reference control is expected to get.
+    """
+    out = _bounds_problems(card)
+    if publication:
+        out += _judging_problems(card)
+    named = card.get("scenarios")
+    listed: list[Any] = named if isinstance(named, list) else []
+    unknown = [sc for sc in listed if _library_scenario(sc) is None]
+    if unknown:
+        out.append(f"the card names scenarios that are not in the library: {unknown}")
+    elif not listed:
+        out.append("the card names no scenarios")
+    for run in card.get("runs", []):
+        if not isinstance(run, Mapping) or run.get("gate") != gate:
+            continue
+        name = str(run.get("run_id", run.get("scenario", "?")))
+        if _library_scenario(run.get("scenario")) is None:
+            out.append(f"{name}: scenario {run.get('scenario')!r} is not a scenario of the "
+                       "library; its criteria cannot be worked out again")  # fmt: skip
+        out += _run_bounds(card, run, name)
     return out
 
 
@@ -409,6 +516,8 @@ def check_card(
     if publication:
         report.violations += season_violations(card, frozen)
     report.violations += _incomplete(card, gate)
+    # Listed so that they are seen; status() reads them as INCOMPLETE, not REFUSED.
+    report.violations += _unsettled(card, gate, publication)
     runs = [r for r in card.get("runs", []) if isinstance(r, Mapping) and r.get("gate") == gate]
     if not runs:
         report.violations.append(f"the card has no runs of {gate}")
