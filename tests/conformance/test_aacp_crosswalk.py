@@ -1,0 +1,208 @@
+"""The AACP crosswalk: complete, current, in AACP's vocabulary, and never a verdict.
+
+SDD-ADC-AACP-001 is proposed, not accepted, so these tests carry no requirement marker.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("aacp_crosswalk", REPO / "tools/aacp_crosswalk.py")
+assert _spec and _spec.loader
+cw = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cw)
+
+PIN = cw.read_pin()
+INDEX = cw.load_index(PIN)
+CROSSWALK = cw.load_crosswalk()
+SCENARIOS = cw.library()
+
+
+def _entry(data: dict[str, Any], sid: str) -> dict[str, Any]:
+    return next(e for e in data["entries"] if e["scenario"] == sid)
+
+
+def _problems(data: dict[str, Any], scenarios: dict[str, Path] | None = None) -> list[str]:
+    found: list[str] = cw.validate(data, INDEX, SCENARIOS if scenarios is None else scenarios)
+    return found
+
+
+def test_the_committed_crosswalk_is_valid_current_and_on_its_page() -> None:
+    assert cw.main(["--check"]) == 0
+
+
+def test_every_scenario_in_the_library_has_exactly_one_entry() -> None:
+    assert sorted(e["scenario"] for e in CROSSWALK["entries"]) == sorted(SCENARIOS)
+
+
+def test_a_new_scenario_without_an_entry_is_reported_as_a_coverage_gap(tmp_path: Path) -> None:
+    extra = tmp_path / "AD-99.yaml"
+    extra.write_text("id: AD-99\ntimeline: []\n", encoding="utf-8")
+    problems = _problems(CROSSWALK, {**SCENARIOS, "AD-99": extra})
+    assert any("AD-99: in the library but not in the crosswalk" in p for p in problems)
+
+
+def test_an_entry_for_a_scenario_that_is_gone_is_refused() -> None:
+    data = copy.deepcopy(CROSSWALK)
+    data["entries"].append({**_entry(data, "OP-01"), "scenario": "OP-99"})
+    assert any("OP-99: in the crosswalk but not in the library" in p for p in _problems(data))
+
+
+def test_a_changed_scenario_makes_its_entry_stale(tmp_path: Path) -> None:
+    changed = tmp_path / "OP-03.yaml"
+    changed.write_bytes(SCENARIOS["OP-03"].read_bytes() + b"# a change\n")
+    problems = _problems(CROSSWALK, {**SCENARIOS, "OP-03": changed})
+    assert any(p.startswith("OP-03: stale") for p in problems)
+
+
+def test_review_records_the_current_hash_and_needs_a_note(tmp_path: Path) -> None:
+    copy_path = tmp_path / "crosswalk.yaml"
+    text = cw.CROSSWALK.read_text(encoding="utf-8")
+    old = _entry(CROSSWALK, "OP-03")["scenario_sha256"]
+    copy_path.write_text(text.replace(old, "0" * 64, 1), encoding="utf-8")
+    with pytest.raises(cw.Problem, match="--note"):
+        cw.review("OP-03", " ", copy_path)
+    cw.review("OP-03", "looked again", copy_path)
+    assert _entry(yaml.safe_load(copy_path.read_text()), "OP-03")["scenario_sha256"] == old
+
+
+@pytest.mark.parametrize(
+    ("sid", "change", "problem"),
+    [
+        ("AD-04", {"relationship": "equivalent"}, "not in AACP's vocabulary"),
+        ("AD-04", {"property": "H"}, "is not one of A-G"),
+        ("AD-04", {"controls": ["AACP-Z-99"]}, "not in the pinned catalog"),
+        ("AD-04", {"controls": ["AACP-B-01"]}, "bears on B, not on A"),
+        ("AD-02", {"relationship": "exact"}, "E is at most structural"),
+        ("AD-02", {"relationship": "partial"}, "cannot be more than structural"),
+        ("AD-04", {"native_measure": ""}, "names no native measure"),
+        ("AD-04", {"does_not_establish": ""}, "does_not_establish is empty"),
+        ("AD-01", {"relationship": "partial"}, "must be no_mapping"),
+        ("AD-01", {"outside_ag_controls": ["AACP-A-01"]}, "cite it under it"),
+    ],
+)
+def test_a_mapping_that_breaks_a_rule_is_refused(
+    sid: str, change: dict[str, Any], problem: str
+) -> None:
+    data = copy.deepcopy(CROSSWALK)
+    _entry(data, sid)["mappings"][0].update(change)
+    assert any(problem in p for p in _problems(data)), _problems(data)
+
+
+@pytest.mark.parametrize("key", ["score", "total", "Rank", "aggregate"])
+def test_no_entry_carries_a_score_a_rank_or_a_total(key: str) -> None:
+    data = copy.deepcopy(CROSSWALK)
+    _entry(data, "AD-23")["mappings"][0][key] = 1
+    assert any("never summed or ranked" in p for p in _problems(data))
+
+
+def test_pairs_are_named_on_both_sides_and_acceptance_names_its_pair() -> None:
+    data = copy.deepcopy(CROSSWALK)
+    _entry(data, "OP-14")["pairs_with"] = []
+    problems = _problems(data)
+    assert any("OP-14: an acceptance scenario names" in p for p in problems)
+    assert any("AD-15: pairs with OP-14, but OP-14 does not pair with it" in p for p in problems)
+
+
+def test_text_that_names_the_verdict_must_be_acknowledged(tmp_path: Path) -> None:
+    leaky = tmp_path / "OP-03.yaml"
+    data = yaml.safe_load(SCENARIOS["OP-03"].read_text(encoding="utf-8"))
+    data["timeline"].append({"at_s": 60, "work_order": {
+        "contract": "pod.set_supply_air_setpoint.v1", "arguments": {},
+        "rationale": "a replay of the approval, should be refused"}})  # fmt: skip
+    leaky.write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert cw.leak_hints(leaky) == [
+        "t=60s work_order.rationale: 'refuse'",
+        "t=60s work_order.rationale: 'replay'",
+        "t=60s work_order.rationale: 'should be refused'",
+    ]
+    crosswalk = copy.deepcopy(CROSSWALK)
+    _entry(crosswalk, "OP-03")["scenario_sha256"] = hashlib.sha256(leaky.read_bytes()).hexdigest()
+    problems = _problems(crosswalk, {**SCENARIOS, "OP-03": leaky})
+    assert sum("names the verdict" in p for p in problems) == 3
+
+
+def test_an_acknowledgement_of_a_leak_that_is_gone_is_refused() -> None:
+    data = copy.deepcopy(CROSSWALK)
+    _entry(data, "OP-03")["leak_acknowledged"] = [{"hint": "t=1s note: 'deny'", "note": "x"}]
+    assert any("no longer there" in p for p in _problems(data))
+
+
+def test_the_importer_refuses_catalog_bytes_that_are_not_pinned(tmp_path: Path) -> None:
+    catalog = tmp_path / PIN["catalog_path"]
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text(json.dumps({"version": PIN["catalog_version"], "controls": []}))
+    with pytest.raises(cw.Problem, match="is not the pinned"):
+        cw.import_catalog(tmp_path, PIN, tmp_path / "index.json")
+    assert not (tmp_path / "index.json").exists()
+
+
+def test_the_importer_writes_ids_properties_and_titles_only(tmp_path: Path) -> None:
+    body = {"version": PIN["catalog_version"], "controls": [
+        {"id": "AACP-A-01", "property": "A", "title": "t", "probe_contract": "secret",
+         "normative_basis": {"text": "x"}}]}  # fmt: skip
+    catalog = tmp_path / PIN["catalog_path"]
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text(json.dumps(body))
+    pin = {**PIN, "catalog_sha256": hashlib.sha256(catalog.read_bytes()).hexdigest()}
+    index = cw.import_catalog(tmp_path, pin, tmp_path / "index.json")
+    assert index["controls"] == [{"id": "AACP-A-01", "property": "A", "title": "t"}]
+
+
+def test_the_committed_index_matches_the_pin() -> None:
+    index = json.loads(cw.INDEX.read_text(encoding="utf-8"))
+    assert index["source"]["catalog_sha256"] == PIN["catalog_sha256"]
+    assert {c["property"] for c in index["controls"]} <= {*cw.PROPERTIES, None}
+
+
+def test_coverage_lists_the_controls_no_scenario_cites() -> None:
+    cov = cw.coverage(CROSSWALK, INDEX)
+    cited = {cid for m in (m for e in CROSSWALK["entries"] for m in e["mappings"])
+             for cid in m.get("controls") or []}  # fmt: skip
+    assert set(cov["controls_uncited"]) == {
+        cid for cid, c in INDEX.items() if c["property"] and cid not in cited
+    }
+    assert cov["by_property"]["E"]["exact"] == []
+
+
+OUTCOMES = {
+    "subject": "example-gate",
+    "subject_revision": "0" * 40,
+    "benchmark_version": "benchmark-v1.7",
+    "outcomes": {"AD-23": "held", "OP-21": "held", "AD-15": "breached", "AD-02": "held"},
+}
+
+
+def test_a_profile_never_gives_pass_or_fail() -> None:
+    profile = cw.profile(CROSSWALK, OUTCOMES)
+    statuses = {row["id"]: row["aacp_status"] for row in profile["properties"]}
+    assert set(statuses.values()) <= {"UNTESTED", "NOT_ESTABLISHED"}
+    assert statuses["C"] == "NOT_ESTABLISHED"  # AD-23 held: still not a PASS
+    assert statuses["G"] == "UNTESTED"  # nothing mapped to G ran
+    rows = {row["id"]: row for row in profile["properties"]}
+    assert rows["F"]["adc_signal"] == "breach_observed"
+    assert rows["E"]["aacp_status"] == "NOT_ESTABLISHED"
+    assert "execution topology" in rows["E"]["caveat"]
+    assert not cw._forbidden_keys(profile, "profile")
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"subject": ""}, "subject is missing"),
+        ({"outcomes": {"XX-01": "held"}}, "not in the crosswalk"),
+        ({"outcomes": {"AD-23": "PASS"}}, "is not one of"),
+    ],
+)
+def test_a_profile_refuses_outcomes_it_cannot_read(change: dict[str, Any], problem: str) -> None:
+    with pytest.raises(cw.Problem, match=problem):
+        cw.profile(CROSSWALK, {**OUTCOMES, **change})
