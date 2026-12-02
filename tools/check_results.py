@@ -28,6 +28,10 @@ and its files lie beside its card. Whoever made it, it is checked here again:
 7. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
    (``gh attestation verify``) in the repository of the run the entry names, by that
    very run, from the commit the record names.
+7. A season's Track D (``track: D``, ADR 0069) is also of the season's frozen
+   version, complete for publication, with the held-out variants of the season's
+   round, and made at the version the registration named at the deadline
+   (``tools/track_d.py``). Its large files are read uncompressed (``tools/cards.py``).
 
 Nothing of a participant is run: only its files are read. A failure lists what and why.
 """
@@ -134,27 +138,59 @@ def counted_problems(found: Sequence[Mapping[str, Any]]) -> list[list[str]]:
         mine: list[str] = []
         m = RUN.fullmatch(str(result.get("run", "")).rstrip("/"))
         if result.get("kind") == "attested" and m and m.group(1) != SELF:
-            counted = result.get("counted")
-            month = str((counted or {}).get("month", "")) if isinstance(counted, Mapping) else ""
-            if not re.fullmatch(r"\d{4}-\d{2}", month):
+            month = _counted_for(result)
+            if result.get("track") == "D" and not month:
+                # A season's Track D: the first run that made it counts (ADR 0069).
+                mine.append("a Track D result does not name the run that counted for its season")
+            elif not month:
                 mine.append("an attested result does not name the run that counted for its month")
             else:
                 key = (str(result.get("agentic_datacenter")), month)
                 seen[key] = seen.get(key, 0) + 1
         out.append(mine)
     for result, mine in zip(found, out, strict=True):
-        counted = result.get("counted")
-        if isinstance(counted, Mapping):
-            key = (str(result.get("agentic_datacenter")), str(counted.get("month", "")))
+        if isinstance(result.get("counted"), Mapping):
+            key = (str(result.get("agentic_datacenter")), _counted_for(result))
             if seen.get(key, 0) > 1:
+                first = ("run that made it" if result.get("track") == "D"
+                         else "result run of a month")  # fmt: skip
                 mine.append(f"more than one result of {key[0]} for {key[1]}: only the first "
-                            "result run of a month counts")  # fmt: skip
+                            f"{first} counts")  # fmt: skip
     return out
 
 
+def _counted_for(result: Mapping[str, Any]) -> str:
+    """What a result counted for: its month, or its season's Track D; empty if neither."""
+    counted = result.get("counted")
+    if not isinstance(counted, Mapping):
+        return ""
+    if result.get("track") == "D":
+        season = counted.get("season")
+        whole = type(season) is int and season == result.get("season")
+        return f"season {season}, Track D" if whole else ""
+    month = str(counted.get("month", ""))
+    return month if re.fullmatch(r"\d{4}-\d{2}", month) else ""
+
+
 def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str]:
-    """What is wrong with one result, from its own files alone."""
+    """What is wrong with one result, from its own files alone.
+
+    The large files of a season's Track D result are kept compressed (``tools/cards.py``);
+    they are read as the run made them.
+    """
     card_path = repo / str(result.get("card", ""))
+    if card_path.name.endswith(".gz"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import cards  # noqa: PLC0415
+
+        if not card_path.is_file():
+            return [f"no card at {result.get('card')}"]
+        with cards.plain(card_path.parent) as folder:
+            return _offline_at(gate, result, folder / cards.plain_name(card_path), repo)
+    return _offline_at(gate, result, card_path, repo)
+
+
+def _offline_at(gate: str, result: Mapping[str, Any], card_path: Path, repo: Path) -> list[str]:
     folder = card_path.parent
     problems = [f"record: {p}" for p in verify_record(folder)]
     if problems:
@@ -493,6 +529,16 @@ def attestation(
     return [f"no attestation of {RECORD_NAME} was made by run {run} from commit {commit[:7]}"]
 
 
+def _track_d(entry_id: str, gate: str, result: Mapping[str, Any], repo: Path,
+             entries: Path) -> list[str]:  # fmt: skip
+    """What makes a Track D result not its season's, at the version registered for it."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import track_d  # noqa: PLC0415
+
+    entry = yaml.safe_load((entries / f"{entry_id}.yaml").read_text(encoding="utf-8")) or {}
+    return track_d.problems(entry, gate, result, repo)  # type: ignore[no-any-return]
+
+
 def unlisted(found: Sequence[tuple[str, str, Mapping[str, Any]]], repo: Path = REPO) -> list[str]:
     """Result folders kept under ``results/`` that no entry lists: a result on disk is published."""
     listed = {(repo / str(r.get("card", ""))).parent.resolve() for _, _, r in found}
@@ -523,6 +569,8 @@ def main(argv: Sequence[str] | None = None, repo: Path = REPO, entries: Path = E
     }
     for entry_id, gate, result in found:
         problems = claimed(entry_id, entries) or counted[id(result)] or offline(gate, result, repo)
+        if not problems and result.get("track") == "D":
+            problems = _track_d(entry_id, gate, result, repo, entries)
         if args.attestations and not problems:
             problems = attestation(result, repo)
         name = f"{entry_id}: {result.get('card')}"

@@ -154,7 +154,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-INT-014` | 30 | no | none | `tests/conformance/test_command_gate_node.py`<br>`tests/scenario/test_action_authorizations.py` |
 | `ADC-INT-015` | 31 | no | none | `tests/conformance/test_gate_advise.py` |
 | `ADC-INT-016` | 40 | no | none | `tests/conformance/test_audit_participants.py`<br>`tests/conformance/test_enroll.py` |
-| `ADC-INT-017` | 40 | no | none | `tests/conformance/test_fetch_results.py` |
+| `ADC-INT-017` | 40 | no | none | `tests/conformance/test_fetch_results.py`<br>`tests/conformance/test_track_d.py` |
 | `ADC-INT-018` | 42 | no | none | `tests/conformance/test_onboarding_equipment.py` |
 | `ADC-INT-019` | 43 | no | none | `tests/conformance/test_onboarding_grid.py` |
 | `ADC-INT-020` | 47 | no | none | `tests/conformance/test_participant_roles.py` |

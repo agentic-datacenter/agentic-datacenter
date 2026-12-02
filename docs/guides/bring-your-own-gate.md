@@ -78,7 +78,7 @@ uv run agentic-datacenter gate check my_gate
 ## Next steps
 
 - **The whole benchmark:** `uv run agentic-datacenter bench run --tier quick --gate command_gate --gate static_allowlist --jobs 4 --out build/quick`, then `bench check build/quick/result_card.json --gate command_gate`. The tiers are in [Tiers](../bench/TIERS.md).
-- **A result to report:** register your gate with the "Gate registration" issue form and copy [the participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into your repository. Each month's result is then read from your own run, with nothing to send: the workflow runs it as three jobs, one seed each, and merges them. The rules are in [Public test](../bench/PUBLIC_TEST.md).
+- **A result to report:** register your gate with the "Gate registration" issue form and copy [the participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into your repository. Each month's result is then read from your own run, with nothing to send: the workflow runs it as three jobs, one seed each, and merges them. After each season closes it also makes the season's Track D by itself, at the version you registered (ADR 0069). The rules are in [Public test](../bench/PUBLIC_TEST.md).
 - **More than this page:** signed mandates, the HTTP binding and its settings, reason codes, receipts, and how to map your terms are in [The gate interface in full](../reference/gate-interface.md). Which way in suits which kind of project is in [Which way in](which-way-in.md).
 
 A result card is a simulation result. It is not a claim about a facility.

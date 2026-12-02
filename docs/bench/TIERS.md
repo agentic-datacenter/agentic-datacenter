@@ -22,7 +22,7 @@ The first four were measured on 2026-11-27 on a laptop with eight cores and 8 GB
 
 ## In your own CI
 
-[The workflow to copy](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) uses two of the steps above: four scenarios on every change, which takes minutes, and the whole quick benchmark every Monday. A hosted runner has fewer cores than a laptop, so the Monday run takes longer than half an hour there; it does not hold up a pull request.
+[The workflow to copy](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) uses two of the steps above: four scenarios on every change, which takes minutes, and the whole quick benchmark every Monday. A hosted runner has fewer cores than a laptop, so the Monday run takes longer than half an hour there; it does not hold up a pull request. After a season closes it makes the season's Track D in 90 jobs, one seed of one gate each, each estimated at a few hours on a hosted runner from the figures below; that has not been measured there yet (ADR 0069).
 
 ## The tiers
 
