@@ -261,6 +261,12 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
             out.append(f"{name}: a result's page is made by tools/reports.py; drop report")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(result.get("made", ""))):
             out.append(f"{name}: a result needs made, the date its card was made")
+    for none in entry.get("no_track_d") or []:
+        # A season's Track D spent with no result, final (ADR 0069).
+        if not (isinstance(none, Mapping) and type(none.get("season")) is int
+                and str(none.get("why") or "").strip()
+                and str(none.get("run", "")).startswith("https://")):  # fmt: skip
+            out.append(f"{name}: no_track_d lists a season, the run that spent it and why")
     for finding in entry.get("findings") or []:
         if finding.get("status") not in STATUSES:
             out.append(f"{name}: a finding's status must be one of {', '.join(STATUSES)}")
@@ -408,6 +414,21 @@ def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]
     return lines
 
 
+def _no_track_d(entries: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The seasons a system's Track D was spent with no result, and why (ADR 0069)."""
+    rows = [(e, n) for e in entries for n in e.get("no_track_d") or []]
+    if not rows:
+        return []
+    lines = ["Seasons with no Track D result. A season has one attempt: the first run that "
+             "started its Track D, whatever came of it.", "",
+             "| System | Season | Run | Why |", "| --- | ---: | --- | --- |"]  # fmt: skip
+    for entry, none in rows:
+        lines.append(f"| {_link(md_escape(entry['name']), entry['enrolled']['issue'])} | "
+                     f"{md_escape(none['season'])} | {_link('run', none.get('run'))} | "
+                     f"{md_escape(none['why'])} |")  # fmt: skip
+    return [*lines, ""]
+
+
 def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str) -> str:
     """Say how a card was made, so that a short run is never read as a season's result.
 
@@ -501,6 +522,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                     + " |"
                 )
         lines.append("")
+    lines += _no_track_d(entries)
     lines += _verification(entries, repo)
     lines += _matrix(entries)
     lines += ["## Findings", ""]

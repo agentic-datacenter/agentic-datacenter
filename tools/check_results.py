@@ -30,8 +30,9 @@ and its files lie beside its card. Whoever made it, it is checked here again:
    very run, from the commit the record names.
 7. A season's Track D (``track: D``, ADR 0069) is also of the season's frozen
    version, complete for publication, with the held-out variants of the season's
-   round, and made at the version the registration named at the deadline
-   (``tools/track_d.py``). Its large files are read uncompressed (``tools/cards.py``).
+   round, made at the version the registration named at the deadline, with the gate
+   started from that checkout (``tools/track_d.py``). Its large files are read
+   uncompressed (``tools/cards.py``).
 
 Nothing of a participant is run: only its files are read. A failure lists what and why.
 """

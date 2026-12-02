@@ -205,5 +205,17 @@ def test_a_season_track_d_is_made_by_itself_at_the_registered_version() -> None:
         "${{ github.run_id }}"
     )
     assert "if" not in upload, "with a part missing, nothing is uploaded"
+    # The card goes compressed, as it is read; the record keeps the hashes of the files made.
+    assert merged.index("bench record") < merged.index("gzip -n -9 -k result/bench/result_card")
+    assert "gate_start.json" in merged and "gate: $gate[0]" in merged
+    # One attempt per season: never two plans, nor two of one part, at once.
+    assert plan["concurrency"]["cancel-in-progress"] is False
+    assert part["concurrency"]["cancel-in-progress"] is False
+    group = part["concurrency"]["group"]
+    assert "outputs.season" in group and "matrix.seed" in group and "matrix.gate" in group
+    # The gate comes from the registered checkout, and a command runs there (ADR 0069).
+    assert 'track_d_gate.py --checkout "$GITHUB_WORKSPACE/gate"' in script
+    assert "env -C $GITHUB_WORKSPACE/gate $ADC_GATE" in script
+    assert script.index("cp tools/track_d_gate.py") < script.index('git checkout -q "$ADC_TAG"')
     assert jobs["attest-track-d"]["needs"] == "track-d-result"
     assert result["name"] == "Track D, season ${{ needs.track-d-plan.outputs.season }}, the result"

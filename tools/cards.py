@@ -28,7 +28,7 @@ LARGE = 1024 * 1024
 #: Never compressed: what a reader opens first, and what says what the rest is.
 KEPT = ("provenance.json", "track_d.json")
 #: The most a compressed file is read back to, against a file made to fill the disk.
-MAX_PLAIN = 2 * 1024 * 1024 * 1024
+MAX_PLAIN = 512 * 1024 * 1024
 
 
 def read_bytes(path: Path) -> bytes:

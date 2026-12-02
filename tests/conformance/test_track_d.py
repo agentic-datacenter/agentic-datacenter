@@ -2,7 +2,8 @@
 
 tools/track_d.py decides when a closed season's Track D is due, from the season's
 published registrations and the workflow's own runs, and reads the first run that made
-it as a monthly result is read: checked again, at the registered version, and final.
+it as a monthly result is read: checked again, at the registered version, and final. A
+season has one attempt: the first run in which a part of its Track D started.
 """
 
 from __future__ import annotations
@@ -69,12 +70,13 @@ def _run(run_id: int, number: int, created: str = "2027-01-18T04:17:00Z",
 
 
 def _decide(root: Path, entry: Any = ENTRY, runs: Any = (), names: Any = None,
-            jobs: Any = None, now: datetime = AFTER, branch: str = "main") -> Any:  # fmt: skip
+            jobs: Any = None, now: datetime = AFTER, branch: str = "main",
+            run_id: int = RUN) -> Any:  # fmt: skip
     return track_d.decide(
         entry,
         now,
         branch,
-        RUN,
+        run_id,
         lambda deadline: list(runs),
         lambda run: (names or {}).get(run["id"], []),
         lambda run: (jobs or {}).get(run["id"], []),
@@ -133,47 +135,90 @@ def test_a_verifier_an_unknown_repository_and_another_branch_are_not_due(tmp_pat
     assert track_d.entry_for("ACME/Gate", [ENTRY]) is ENTRY
 
 
-def test_it_is_made_once_an_earlier_run_made_it_or_is_making_it(tmp_path: Path) -> None:
+def _part(season: int = 1, started: bool = True, **extra: Any) -> dict[str, Any]:
+    """A part job of a run's Track D, as the jobs API lists it."""
+    return {"name": f"Track D, season {season}, seed 4, own",
+            "started_at": "2027-01-18T05:00:00Z" if started else None,
+            "status": "completed" if started else "queued", "conclusion": None,
+            **extra}  # fmt: skip
+
+
+def test_a_season_has_one_attempt_whatever_came_of_it(tmp_path: Path) -> None:
     _registrations(tmp_path)
     made = {7: [track_d.artifact_name(1, 7)]}
-    assert "first one counts" in _decide(tmp_path, runs=[_run(7, 3)], names=made).why
+    assert "one attempt" in _decide(tmp_path, runs=[_run(7, 3)], names=made).why
+    # Cancelled after a part started, a part failed, the artifact deleted: spent.
+    for conclusion in ("cancelled", "failure", "success"):
+        jobs = {7: [_part(conclusion=conclusion)]}
+        assert not _decide(tmp_path, runs=[_run(7, 3)], jobs=jobs).due, conclusion
+    # Parts queued, none started yet: about to be made, not made again here.
+    queued = {8: [_part(started=False)]}
     running = [_run(8, 4, status="in_progress")]
-    jobs = {8: [{"name": "Track D, season 1, seed 4, own", "status": "in_progress"}]}
-    assert "is making" in _decide(tmp_path, runs=running, jobs=jobs).why
-    tenth = {8: [{"name": "Track D, season 10, seed 4, own", "status": "in_progress"}]}
+    assert "about to" in _decide(tmp_path, runs=running, jobs=queued).why
+    # A run whose Track D jobs were skipped, or of another season, has not spent it.
+    skipped = {7: [_part(conclusion="skipped")]}
+    assert _decide(tmp_path, runs=[_run(7, 3)], jobs=skipped).due
+    tenth = {8: [_part(season=10)]}
     assert _decide(tmp_path, runs=running, jobs=tenth).due, "season 10 is not season 1"
-    # A run that tried and made no artifact, a part having failed, does not stop the next.
-    assert _decide(tmp_path, runs=[_run(7, 3)]).due
     # This run itself is not an earlier run.
     assert _decide(tmp_path, runs=[_run(RUN, 9)], names={RUN: [track_d.artifact_name(1, RUN)]}).due
 
 
 # --- Reading it back ----------------------------------------------------------------
 
+GATE_START = {"kind": "served", "checkout": "/w/gate", "path": "/w/gate/adapter.py",
+              "cwd": "/w/gate", "command": "python adapter.py --serve",
+              "url": "http://127.0.0.1:8787"}  # fmt: skip
 
-def _source(tmp: Path, said: dict[str, Any] | None = None) -> Path:
-    """A Track D artifact's bench/ folder: the files without the decisions, recorded."""
+
+def _said(**change: Any) -> dict[str, Any]:
+    return {"season": 1, "round": ROUND, "benchmark": "benchmark-v1.9",
+            "registered_version": REGISTERED, "gate_commit": REGISTERED, "gate": GATE_START,
+            "secret": SECRET, **change}  # fmt: skip
+
+
+def _source(tmp: Path) -> Path:
+    """A Track D artifact's bench/ folder as the workflow uploads it: recorded, then the
+    card and check.txt compressed, without the decisions."""
     folder = tmp / "made"
     folder.mkdir()
     for path in SOURCE.iterdir():
         if path.name not in ("decisions.jsonl", "provenance.json"):
             shutil.copy(path, folder / path.name)
-    track = {"season": 1, "round": ROUND, "benchmark": "benchmark-v1.9",
-             "registered_version": REGISTERED, "gate_commit": REGISTERED,
-             "secret": SECRET}  # fmt: skip
-    (folder / "track_d.json").write_text(json.dumps(said or track))
+    (folder / "track_d.json").write_text(json.dumps(_said()))
     record = json.loads((SOURCE / "provenance.json").read_text())
     write_record(folder, record["code_commit"])
+    for name in ("result_card.json", "check.txt"):
+        (folder / f"{name}.gz").write_bytes(gzip.compress((folder / name).read_bytes()))
+        (folder / name).unlink()
     return folder
 
 
-def _zip(folder: Path) -> bytes:
+def _zip(folder: Path, extra: dict[str, bytes] | None = None) -> bytes:
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:
         for path in folder.iterdir():
             archive.writestr(f"bench/{path.name}", path.read_bytes())
         archive.writestr("bench/../../evil.sh", b"x")
+        for name, body in (extra or {}).items():
+            archive.writestr(name, body)
     return data.getvalue()
+
+
+def _between(url: str, runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The runs a listing filtered by ``created`` gives, newest first, as GitHub does."""
+    from urllib.parse import parse_qs, urlsplit
+
+    query = parse_qs(urlsplit(url).query)
+    created = query.get("created", [""])[0]
+    if created.startswith("<"):
+        found = [r for r in runs if r["created_at"] < created[1:]]
+    elif ".." in created:
+        start, end = created.split("..")
+        found = [r for r in runs if start <= r["created_at"] <= end]
+    else:
+        found = list(runs)
+    return sorted(found, key=lambda r: r["run_number"], reverse=True)
 
 
 @pytest.fixture
@@ -185,17 +230,19 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     entry.write_text(yaml.safe_dump(ENTRY, sort_keys=False))
     _registrations(root)
     seen: dict[str, Any] = {
-        "root": root, "entry": entry, "zip": _zip(_source(tmp_path)), "proposed": [],
-        "told": [], "runs": [_run(RUN, 9)], "artifacts": {RUN: [track_d.artifact_name(1, RUN)]},
-        "jobs": {}, "checked": [],
+        "root": root, "entry": entry, "source": _source(tmp_path), "proposed": [],
+        "told": [], "runs": [_run(RUN - 4, 8, "2027-01-11T04:17:00Z"), _run(RUN, 9)],
+        "artifacts": {RUN: [track_d.artifact_name(1, RUN)]},
+        "jobs": {RUN: [_part(conclusion="success")]}, "checked": [],
     }  # fmt: skip
+    seen["zip"] = _zip(seen["source"])
 
     def get(url: str) -> Any:
         if url.endswith("/comments?per_page=100"):
             return []
         if "/workflows/" in url:
             first = "page=1" in url or "page=" not in url
-            return {"workflow_runs": seen["runs"] if first else []}
+            return {"workflow_runs": _between(url, seen["runs"]) if first else []}
         run = int(url.split("/runs/")[1].split("/")[0])
         if "/artifacts" in url:
             return {"artifacts": [{"name": n, "size_in_bytes": 1000,
@@ -207,6 +254,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     def request(method: str, url: str, body: Any = None) -> bytes:
         if method == "GET" and url == "https://z":
+            if isinstance(seen["zip"], Exception):
+                raise seen["zip"]
             return bytes(seen["zip"])
         if method == "POST" and url.endswith("/comments"):
             seen["told"].append(body["body"])
@@ -214,7 +263,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         raise AssertionError(url)
 
     def propose(repo: Path, branch: str, paths: Any, title: str, body: str, dry: bool) -> str:
-        seen["proposed"].append(branch)
+        seen["proposed"].append((branch, title))
         return "https://github.com/x/pull/10"
 
     def problems(entry: Any, gate: str, result: Any, repo: Path, secret_for: Any = None) -> list:
@@ -236,12 +285,19 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return seen
 
 
-def test_the_first_run_that_made_it_is_read_checked_and_proposed(world: dict) -> None:
+def _sync(world: dict) -> list[str]:
+    return track_d.sync(world["root"], now=AFTER)
+
+
+def _listed(world: dict) -> dict[str, Any]:
+    return yaml.safe_load(world["entry"].read_text())  # type: ignore[no-any-return]
+
+
+def test_the_run_that_spent_the_season_is_read_checked_and_proposed(world: dict) -> None:
     root = world["root"]
-    lines = track_d.sync(root)
-    assert lines == [f"acme: season 1, run {RUN} proposed: https://github.com/x/pull/10"]
-    assert world["proposed"] == ["results/acme-season-1-track-d"]
-    result = yaml.safe_load(world["entry"].read_text())["results"][0]
+    assert _sync(world) == [f"acme: season 1, run {RUN} proposed: https://github.com/x/pull/10"]
+    assert [b for b, _ in world["proposed"]] == ["results/acme-season-1-track-d"]
+    result = _listed(world)["results"][0]
     assert result == {
         "card": "results/acme/season-1-track-d/result_card.json.gz",
         "agentic_datacenter": "benchmark-v1.7",
@@ -252,54 +308,157 @@ def test_the_first_run_that_made_it_is_read_checked_and_proposed(world: dict) ->
     }  # fmt: skip
     folder = root / "results/acme/season-1-track-d"
     names = sorted(p.name for p in folder.iterdir())
-    assert "result_card.json.gz" in names and "track_d.json" in names
+    assert "result_card.json.gz" in names and "check.txt.gz" in names
     assert "decisions.jsonl" not in names and not (root / "evil.sh").exists()
     # Kept compressed, and checked again from the files as the run made them.
     assert track_d.check_results.offline("remora_governed", result, root) == []
     assert track_d.check_results.counted_problems([result]) == [[]]
-    entry = yaml.safe_load(world["entry"].read_text())
-    assert track_d.candidates(entry, root) == [], "a season listed is not read again"
+    assert track_d.candidates(_listed(world), root, AFTER) == [], "a season is read once"
 
 
-def test_a_later_run_never_replaces_the_first(world: dict) -> None:
-    world["runs"] = [_run(RUN + 1, 10, "2027-01-25T04:17:00Z"), _run(RUN, 9)]
-    world["artifacts"][RUN + 1] = [track_d.artifact_name(1, RUN + 1)]
-    found = track_d.candidates(ENTRY, world["root"])
+def test_a_card_refused_counts_though_its_result_job_failed(world: dict) -> None:
+    """bench check --publication fails the result job after the upload: it still counts."""
+    world["jobs"][RUN] = [_part(conclusion="success"),
+                          {"name": "Track D, season 1, the result", "started_at": "x",
+                           "status": "completed", "conclusion": "failure"}]  # fmt: skip
+    assert _sync(world)[0].endswith("proposed: https://github.com/x/pull/10")
+    assert _listed(world)["results"][0]["counted"]["run_number"] == 9
+
+
+def test_a_deleted_artifact_is_a_season_with_no_result_not_another_attempt(world: dict) -> None:
+    world["artifacts"] = {}
+    line = _sync(world)[0]
+    assert "no Track D result" in line and "made no artifact" in line
+    none = _listed(world)["no_track_d"][0]
+    assert none["season"] == 1 and none["counted"] == {"season": 1, "run_number": 9}
+    assert none["run"].endswith(f"/runs/{RUN}") and "one attempt" in none["why"]
+    assert "no Track D result" in world["proposed"][0][1] and "final" in world["told"][0]
+    assert _listed(world).get("results") == []
+    # Final: never read again, and the workflow does not make it again.
+    assert track_d.candidates(_listed(world), world["root"], AFTER) == []
+    later = [_run(RUN + 5, 12, "2027-01-25T04:17:00Z"), *world["runs"]]
+    decision = _decide(world["root"], runs=later, jobs=world["jobs"], run_id=RUN + 5)
+    assert not decision.due and "one attempt" in decision.why
+
+
+def test_a_run_cancelled_after_a_part_started_spends_the_season(world: dict) -> None:
+    world["artifacts"] = {}
+    world["jobs"] = {RUN: [_part(conclusion="cancelled")]}
+    assert "no Track D result" in _sync(world)[0]
+    assert _listed(world)["no_track_d"][0]["season"] == 1
+
+
+def test_of_two_runs_with_parts_started_the_lowest_counts(world: dict) -> None:
+    """Two runs both started parts; the one with the lower number counts, even ending later."""
+    later = RUN + 1
+    world["runs"] = [*world["runs"], _run(later, 10, "2027-01-18T05:00:00Z")]
+    world["artifacts"][later] = [track_d.artifact_name(1, later)]
+    world["jobs"][later] = [_part(conclusion="success")]
+    # The lower one has not ended: nothing is read yet, not the higher one instead.
+    world["runs"][1] = {**world["runs"][1], "status": "in_progress"}
+    assert track_d.candidates(ENTRY, world["root"], AFTER) == []
+    world["runs"][1] = {**world["runs"][1], "status": "completed"}
+    found = track_d.candidates(ENTRY, world["root"], AFTER)
     assert [f["run"]["id"] for f in found] == [RUN]
 
 
 def test_a_run_from_before_the_deadline_does_not_count(world: dict) -> None:
     world["runs"] = [_run(RUN, 9, "2027-01-13T11:00:00Z")]
-    assert track_d.candidates(ENTRY, world["root"]) == []
+    assert track_d.candidates(ENTRY, world["root"], AFTER) == []
 
 
-def test_a_deleted_run_or_a_deleted_track_d_refuses_the_season(world: dict) -> None:
-    world["runs"] = [_run(RUN, 9), _run(RUN - 5, 7, "2027-01-10T04:17:00Z")]
-    lines = track_d.sync(world["root"])
-    assert "not taken" in lines[0] and world["proposed"] == []
-    assert "run 8" in world["told"][0] and "missing" in world["told"][0]
-    world["told"].clear()
-    world["runs"] = [_run(RUN, 9), _run(RUN - 1, 8, "2027-01-17T04:17:00Z")]
-    world["jobs"][RUN - 1] = [{"name": "Track D, season 1, the result", "conclusion": "success"}]
-    lines = track_d.sync(world["root"])
-    assert "artifact is gone" in world["told"][0] and world["proposed"] == []
-
-
-def test_a_track_d_that_does_not_check_out_is_not_proposed_and_its_issue_is_told(
+def test_a_deleted_run_before_the_one_that_counts_leaves_the_season_with_none(
     world: dict,
 ) -> None:
+    world["runs"] = [_run(RUN - 5, 7, "2027-01-10T04:17:00Z"), _run(RUN, 9)]
+    assert "no Track D result" in _sync(world)[0]
+    assert "run 8" in world["told"][0] and "missing" in world["told"][0]
+    assert "missing" in _listed(world)["no_track_d"][0]["why"]
+
+
+def test_a_track_d_that_does_not_check_out_is_a_season_with_none(world: dict) -> None:
     world["refuse"] = ["the result names a version tested; the registration named another"]
-    lines = track_d.sync(world["root"])
-    assert "not taken" in lines[0] and world["proposed"] == []
+    assert "no Track D result" in _sync(world)[0]
     assert "registration named another" in world["told"][0]
+    assert "registration named another" in _listed(world)["no_track_d"][0]["why"]
     assert not (world["root"] / "results/acme/season-1-track-d").exists()
     assert world["checked"][0]["tested_version"] == REGISTERED
 
 
 def test_an_attestation_of_another_run_refuses_it(world: dict) -> None:
-    world["runs"] = [{**_run(RUN, 9), "head_sha": "f" * 40}]
-    track_d.sync(world["root"])
-    assert world["proposed"] == [] and "not attested" in world["told"][0]
+    world["runs"] = [world["runs"][0], {**_run(RUN, 9), "head_sha": "f" * 40}]
+    _sync(world)
+    assert "not attested" in world["told"][0] and "no_track_d" in _listed(world)
+
+
+def test_an_error_in_reading_is_tried_again_not_recorded(world: dict) -> None:
+    world["zip"] = OSError("the connection was reset")
+    line = _sync(world)[0]
+    assert "read again" in line and world["proposed"] == [] and world["told"] == []
+    assert "no_track_d" not in _listed(world)
+
+
+@pytest.mark.parametrize(
+    ("extra", "drop", "why"),
+    [
+        ({"bench/check.txt": b"x" * (4 * 2**20 + 1)}, "check.txt.gz", "check.txt is larger"),
+        ({"bench/report.html": b"x" * (16 * 2**20 + 1)}, "report.html", "report.html is larger"),
+        ({"bench/result_card.json": b"{}"}, "", "uploads it compressed"),
+        ({"bench/result_card.json.gz": b"not gzip"}, "result_card.json.gz", "not gzip"),
+        ({}, "track_d.json", "holds no track_d.json"),
+    ],
+)
+def test_a_file_too_large_or_not_as_uploaded_refuses_the_artifact(
+    world: dict, tmp_path: Path, extra: dict, drop: str, why: str
+) -> None:
+    if drop:
+        (world["source"] / drop).unlink()
+    world["zip"] = _zip(world["source"], extra)
+    _sync(world)
+    assert why in _listed(world)["no_track_d"][0]["why"]
+
+
+def test_a_card_too_large_uncompressed_is_refused_in_a_stream(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(track_d.PLAIN_CAPS, "result_card.json.gz", 1000)
+    _sync(world)
+    assert "larger than 0 MiB uncompressed" in _listed(world)["no_track_d"][0]["why"]
+
+
+def test_an_answer_longer_than_the_limit_is_refused_not_cut(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Answer(io.BytesIO):
+        def __enter__(self) -> Answer:
+            return self
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+    monkeypatch.setattr(track_d.github_api._OPENER, "open", lambda *a, **k: Answer(b"x" * 11))  # noqa: SLF001
+    with pytest.raises(track_d.github_api.TooLarge):
+        track_d.github_api.fetch("https://example.invalid/", {}, limit=10)
+    assert track_d.github_api.fetch("https://example.invalid/", {}, limit=11) == b"x" * 11
+
+
+def test_one_entry_that_cannot_be_read_does_not_stop_the_others(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = {**ENTRY, "id": "zeta", "name": "Zeta",
+             "ci": {"repository": "zeta/gate", "workflow": "x.yml"}}  # fmt: skip
+    (world["root"] / "docs/bench/participants/zeta.yaml").write_text(yaml.safe_dump(other))
+    real = track_d.candidates
+
+    def candidates(entry: Any, repo: Path, now: Any = None) -> Any:
+        if entry["id"] == "acme":
+            raise KeyError("a field that is not there")
+        return real(entry, repo, now)
+
+    monkeypatch.setattr(track_d, "candidates", candidates)
+    lines = _sync(world)
+    assert lines[0].startswith("acme: its runs could not be read: KeyError")
+    assert len(lines) == 2 and lines[1].startswith("zeta:")
 
 
 # --- The checks of a season's Track D card ------------------------------------------
@@ -317,9 +476,7 @@ def season_card(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, An
     card = {"heldout": {"commitment": commitment(SECRET), "variants_per_template": 3},
             "runs": [{"gate": "remora_governed"}]}  # fmt: skip
     (folder / "result_card.json.gz").write_bytes(gzip.compress(json.dumps(card).encode()))
-    said = {"season": 1, "round": ROUND, "benchmark": "benchmark-v1.9",
-            "registered_version": REGISTERED, "gate_commit": REGISTERED,
-            "secret": SECRET}  # fmt: skip
+    said = _said()
     (folder / "track_d.json").write_text(json.dumps(said))
     verdict = SimpleNamespace(status="PASS", violations=[])
     monkeypatch.setattr(release_gate, "status", lambda *a, **k: verdict)
@@ -440,3 +597,56 @@ def test_a_closed_season_without_a_list_gets_one_proposed(
     assert written["season"] == 1 and written["round"] == ROUND
     assert written["registrations"][0]["version"] == REGISTERED
     assert tool.write_closed(AFTER, tmp_path, issues=lambda: [issue]) == [], "once"
+
+
+# --- The gate ran from the registered checkout --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("gate", "why"),
+    [
+        (None, "does not say how the gate was started"),
+        (GATE_START | {"path": "/w/adc/examples/command-gate/adapter.py"}, "not inside"),
+        (GATE_START | {"path": "/w/gate/../adc/adapter.py"}, "not inside"),
+        (GATE_START | {"cwd": "/w"}, "not in the registered checkout"),
+        (GATE_START | {"kind": "remote"}, "does not say how"),
+    ],
+)
+def test_a_gate_not_started_from_the_registered_checkout_is_refused(
+    season_card: dict, gate: Any, why: str
+) -> None:
+    (season_card["folder"] / "track_d.json").write_text(json.dumps(_said(gate=gate)))
+    assert any(why in p for p in _problems(season_card))
+
+
+def test_where_the_gate_comes_from_is_found_before_it_runs(tmp_path: Path) -> None:
+    import track_d_gate as where  # noqa: PLC0415
+
+    gate, other = tmp_path / "gate", tmp_path / "adc"
+    (gate / "bin").mkdir(parents=True)
+    other.mkdir()
+    (gate / "adapter.py").write_text("")
+    (gate / "bin/my-gate").write_text("")
+    (other / "adapter.py").write_text("")
+    # A command: its program, or the script its interpreter runs, read from the checkout.
+    assert where.command("python adapter.py", gate)["path"] == str((gate / "adapter.py").resolve())
+    assert where.command("bin/my-gate --fast", gate)["kind"] == "command"
+    assert where.command(f"/usr/bin/python3 {gate}/adapter.py", gate)["cwd"] == str(gate.resolve())
+    for outside in (f"python {other}/adapter.py", "python -c 'print(1)'", f"{other}/adapter.py"):
+        with pytest.raises(where.NotFromCheckout):
+            where.command(outside, gate)
+    # A service: on this machine, served by a process started in the checkout (NTI's way).
+    nti = (str(gate), ["/usr/bin/python3", "adapter.py", "--serve", "--port", "8787"])
+    found = where.served("http://127.0.0.1:8787", gate, lambda port: [41], lambda pid: nti)
+    assert found["kind"] == "served" and found["cwd"] == str(gate.resolve())
+    elsewhere = (str(other), ["/usr/bin/python3", "adapter.py"])
+    for url, listeners, process in (
+        ("https://gate.example.org", lambda p: [41], lambda pid: nti),
+        ("http://127.0.0.1:8787", lambda p: [], lambda pid: nti),
+        ("http://127.0.0.1:8787", lambda p: [41], lambda pid: elsewhere),
+    ):
+        with pytest.raises(where.NotFromCheckout):
+            where.served(url, gate, listeners, process)
+    # A package gate not installed from the checkout, such as one built in, is refused.
+    with pytest.raises(where.NotFromCheckout, match="built into Agentic-Datacenter"):
+        where.package("remora_governed", gate, sys.executable)

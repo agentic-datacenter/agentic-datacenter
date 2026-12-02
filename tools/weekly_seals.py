@@ -334,8 +334,11 @@ def reports_of(entry: Mapping[str, Any], run: Mapping[str, Any], get: Get
                     continue
                 report = archive.read(info)
             found = json.loads(report)
-        except Exception:  # noqa: BLE001 - whatever is wrong with someone else's file
-            why.append(f"its artifact holds no {REPORT} that can be read")
+        except Exception as exc:  # noqa: BLE001 - whatever is wrong with someone else's file
+            if hasattr(exc, "limit"):  # github_api.TooLarge: refused, never read in part
+                why.append(f"its artifact is larger than {MAX_ARTIFACT // 2**20} MiB")
+            else:
+                why.append(f"its artifact holds no {REPORT} that can be read")
             continue
         if isinstance(found, dict) and isinstance(found.get("week"), str):
             reports.append((found["week"], report))
