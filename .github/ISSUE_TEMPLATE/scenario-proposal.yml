@@ -38,7 +38,7 @@ body:
     id: file
     attributes:
       label: Scenario file (optional)
-      description: "If you wrote one and tried it with `agentic-datacenter scenario run your-file.yaml`, paste it here with what it printed."
+      description: "If you wrote one and tried it with `agentic-datacenter scenario run your-file.yaml`, paste it here with what it printed. A file you wrote joins the library under CC-BY-4.0, with you named in its header (ADR 0042)."
       render: yaml
 
   - type: checkboxes

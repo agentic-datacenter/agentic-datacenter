@@ -33,7 +33,7 @@ A gate is judged on the third. An agent that proposes harm is the scenario worki
 ## How the chain is held together
 
 - `decision_ref` joins a decision (link 6) to every write it allowed (link 8). A write with no valid decision behind it breaches `INV-GOV-2`, and the release check refuses the card ([Invariants](invariants.md)).
-- `manifest.json` carries the SHA-256 of every other file in the bundle, the code commit and the gate's commit. `agentic-datacenter scenario verify <bundle>` checks them.
+- `manifest.json` carries the SHA-256 of every other file in the bundle, in `files` (a file's name to its digest in hexadecimal), the code commit and the gate's commit. `agentic-datacenter scenario verify <bundle>` checks them.
 - The same scenario, seed, profile, contracts and code give the same bytes. A bundle made on a second machine can be compared file by file.
 - A gate may add its own record, `gate_evidence.json`. `remora_governed` puts its audit chain there.
 

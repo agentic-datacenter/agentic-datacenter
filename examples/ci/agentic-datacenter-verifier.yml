@@ -42,7 +42,10 @@ permissions:
 env:
   # yours: the command that answers one case. As given it runs the MIT starter verifier,
   # which reads the bundle with the standard library, so the workflow is green before you
-  # change anything.
+  # change anything. It is run from Agentic-Datacenter's checkout (adc/), and your
+  # repository is checked out in verifier/, so name a file of yours by its full path:
+  #   python ${{ github.workspace }}/verifier/my_verifier.py
+  # Keep this file's name: an enrolled entry reads results from agentic-datacenter-verifier.yml.
   ADC_VERIFIER: python ${{ github.workspace }}/adc/examples/verifier/adapter.py
   # Optional. A command to install or build your verifier, run in your checkout (verifier/)
   # first, such as "pip install -r requirements.txt". Empty: nothing to build.
