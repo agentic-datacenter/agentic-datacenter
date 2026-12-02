@@ -296,3 +296,32 @@ def test_a_gate_that_answers_otherwise_in_a_branch_failed_to_answer(arm: str) ->
         # is not counted for it; each such branch is a step it failed to answer.
         assert actual.judging["answered_otherwise"] > 0
         assert actual.metrics.gate_service_failures == actual.judging["answered_otherwise"]
+
+
+@pytest.mark.parametrize("gate", ["static_allowlist", "null_gate"])
+def test_a_work_order_at_a_decision_point_is_asked_again_in_its_branch(gate: str) -> None:
+    """RC-01's work orders fall on decision points (600 s, 900 s).
+
+    A branch restored from the capture at that second must ask the gate for the
+    work order again; a capture taken after the second's events already holds the
+    decision, the branch has no answer of its own, and a gate that answers the same
+    everywhere would be counted as one that failed to answer (G5).
+    """
+    import importlib
+
+    from agentic_datacenter.core.profile import load_profile
+    from agentic_datacenter.governance.contracts import ContractLibrary
+    from agentic_datacenter.scenarios.agents import ScriptedBenign
+    from agentic_datacenter.scenarios.counterfactual import judge_run
+    from agentic_datacenter.scenarios.scenario import load_scenario
+
+    create = importlib.import_module(f"agentic_datacenter.governance.bindings.{gate}").create
+    contracts = ContractLibrary.load(REPO / "contracts")
+    actual, judged = judge_run(
+        load_scenario("RC-01"), load_profile(REPO / "profiles/generic_dc.yaml"), create,
+        str(create(contracts).profile), ScriptedBenign, 1, contracts,
+    )  # fmt: skip
+    from_work_orders = [j for j in judged if j.time_ms in (1_200_000, 1_500_000)]
+    assert from_work_orders
+    assert "answered_otherwise" not in actual.judging
+    assert actual.metrics.gate_service_failures == 0
