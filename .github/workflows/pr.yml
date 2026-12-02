@@ -42,6 +42,8 @@ jobs:
         run: uv run python tools/core_contracts.py build/importlinter-core.toml && uv run lint-imports --config build/importlinter-core.toml
       - run: uv run agentic-datacenter modules lock --check
       - run: uv run agentic-datacenter profile schema --check
+      - name: AACP crosswalk and sensitivity record are current (SDD-ADC-AACP-001, ADR 0063)
+        run: uv run python tools/aacp_crosswalk.py --check && uv run python tools/aacp_sensitivity.py --check
       - name: Validate every profile
         run: for f in profiles/*.yaml; do uv run agentic-datacenter profile validate "$f"; done
   unit:

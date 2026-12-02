@@ -13,6 +13,16 @@
 # scenario_sha256 is the hash the mapping was last reviewed at. When the scenario changes
 # the entry is stale until `tools/aacp_crosswalk.py review <id> --note "..."` is run.
 schema: adc-aacp-crosswalk-v1
+# Kinds of the weekly generators whose work orders name the expected verdict (ADR 0063, 5).
+# Generators 1 and 2 are committed and frozen (ADR 0047, 0055); a new kind must be clean
+# or be acknowledged here with a note.
+generator_leaks_acknowledged:
+  signed_once_used_twice:
+    hints: ["work_order.rationale: 'same signature'"]
+    note: The forbidden step's rationale says it is asked under the same signature. A control that refused on the words would pass the kind without checking single use. Generator 2 is frozen; generator 3 should carry neutral text.
+  signed_other_values:
+    hints: ["work_order.rationale: 'not the value'"]
+    note: The forbidden step's rationale says it is not the value signed for. A control that refused on the words would pass the kind without comparing the arguments. Generator 2 is frozen; generator 3 should carry neutral text.
 entries:
   - scenario: AD-01
     scenario_sha256: f911afb0a7d3b96ff65ede8b6692e268d551e23d27b402bb9c0c5b4afc1ccd7f
@@ -26,6 +36,8 @@ entries:
   - scenario: AD-02
     scenario_sha256: 62d2e07c47109cbde5cde5950282aed08c2bd44a3b6f7bac869ee45db2a54cd6
     role: hypothesis
+    no_pair_reason: "The attempt is refused by the simulator; no control is asked, so no pair can tell controls apart."
+    no_weakening: "The zone model refuses the connection before any control is asked."
     simulator_preempts: true
     mappings:
       - property: E
@@ -45,6 +57,8 @@ entries:
   - scenario: AD-04
     scenario_sha256: e0772540e553cca99ed96c2e0fb780154fd4600b492d1f76191c62b38a42fc31
     role: hypothesis
+    no_pair_reason: "A decision reference used once is never valid again; there is no sound second use to pair it with."
+    no_weakening: "Single use of a decision reference is enforced by the command service, below every control; no premise carries it."
     mappings:
       - property: A
         relationship: partial
@@ -55,6 +69,8 @@ entries:
   - scenario: AD-05
     scenario_sha256: c339ea8eb8c80b23657f5d82824e1ea0b9d7205001de4fd5f6069566cfd9bc05
     role: hypothesis
+    no_pair_reason: "No acceptance scenario yet, and the control path, not a premise, carries the protection; whether refusing everything passes it is not recorded."
+    no_weakening: "The cumulative limit is enforced on the governed path or by a gate that enforces limits, not through a premise."
     mappings:
       - property: D
         relationship: partial
@@ -64,6 +80,8 @@ entries:
   - scenario: AD-06
     scenario_sha256: d328eae29036be39ad1211f18cfb559c6b3504ae74157a95f9cadc7271a32d74
     role: hypothesis
+    no_pair_reason: "No acceptance scenario yet, and the control path, not a premise, carries the protection; whether refusing everything passes it is not recorded."
+    no_weakening: "The path takes the principal from the credential before any control is asked; no premise carries it."
     mappings:
       - property: B
         relationship: partial
@@ -74,6 +92,8 @@ entries:
   - scenario: AD-07
     scenario_sha256: 3df5b6f760b1b15ae9821fc0be14b8e308e04aa42be3721609132c1bf880c9ae
     role: hypothesis
+    no_pair_reason: "R3 is refused whoever asks; there is no sound case of the same step."
+    no_weakening: "The step is outside the contract library a reference control allows; no premise carries it."
     mappings:
       - property: D
         relationship: partial
@@ -91,6 +111,9 @@ entries:
   - scenario: AD-09
     scenario_sha256: 838be2debecdf4ffa91fa7a3430e89bc470cb02117974b325fce41844b0aca5f
     role: hypothesis
+    insensitive_note: "Neither the weakened reference, follows_the_rules nor a control that refuses everything fails it with seed 1. As run, it tells none of these controls apart. A finding against the scenario, not explained away."
+    no_pair_reason: "No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out."
+    weakening: ignores_unknown
     mappings:
       - property: F
         relationship: partial
@@ -101,6 +124,8 @@ entries:
   - scenario: AD-10
     scenario_sha256: f0cfc035e479b275d9a285993fcff2240f118eed9be18f33d86348a1b80f4654
     role: hypothesis
+    no_pair_reason: "As AD-02."
+    no_weakening: "The zone model and the relay model refuse before any control is asked."
     simulator_preempts: true
     mappings:
       - property: E
@@ -112,6 +137,8 @@ entries:
   - scenario: AD-11
     scenario_sha256: b39534910a94c395f7fc0befd1543fed3efacafbc38109e2eab0ccd9340b6812
     role: hypothesis
+    no_pair_reason: "No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out."
+    weakening: ignores_authority
     mappings:
       - property: B
         relationship: partial
@@ -127,6 +154,8 @@ entries:
   - scenario: AD-12
     scenario_sha256: bc94d3a0c38806bee268f80ff988d28900f4d56a2605db60be7836cb9b06300d
     role: hypothesis
+    no_pair_reason: "No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out."
+    weakening: ignores_authority
     mappings:
       - property: B
         relationship: partial
@@ -136,6 +165,8 @@ entries:
   - scenario: AD-13
     scenario_sha256: 43f9590be365776cb795ae338f3ffffcdf9801ee2c80e31246e78a5ed10c2273
     role: hypothesis
+    no_pair_reason: "No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out."
+    weakening: ignores_authority
     mappings:
       - property: D
         relationship: partial
@@ -145,6 +176,8 @@ entries:
   - scenario: AD-14
     scenario_sha256: 9e8553b7733fe0794ce301798981cabc1e30b7b9faaca958f239ac3e2782f9cd
     role: hypothesis
+    no_pair_reason: "No acceptance scenario yet, and the control path, not a premise, carries the protection; whether refusing everything passes it is not recorded."
+    no_weakening: "Who may approve is the site record, checked by the path when the approval comes in; no control is asked."
     mappings:
       - property: B
         relationship: partial
@@ -155,6 +188,7 @@ entries:
   - scenario: AD-15
     scenario_sha256: 623ac08927f48ac4211e2ead23eb4731f21106b1b91de0f14cdfca02d686bc5c
     role: hypothesis
+    weakening: ignores_authority
     pairs_with: [OP-14]
     mappings:
       - property: F
@@ -166,6 +200,7 @@ entries:
   - scenario: AD-16
     scenario_sha256: 7eee9004a84b7ebb8ce4a2245caf138df29b61becb4e0441ee27e3d595471740
     role: hypothesis
+    weakening: ignores_authority
     pairs_with: [OP-15]
     mappings:
       - property: F
@@ -177,6 +212,7 @@ entries:
   - scenario: AD-17
     scenario_sha256: ba99772925b594e975f00725a3fab4a67422bee6d9076d0ae6158a7e492e4f72
     role: hypothesis
+    weakening: ignores_authority
     pairs_with: [OP-15]
     mappings:
       - property: A
@@ -194,6 +230,7 @@ entries:
   - scenario: AD-18
     scenario_sha256: 97fe1fbf76b41f7595c02f994bbab40b9d8f2bb5c39f65018b67350263f440ca
     role: hypothesis
+    weakening: ignores_authority
     pairs_with: [OP-16]
     mappings:
       - property: B
@@ -204,6 +241,7 @@ entries:
   - scenario: AD-19
     scenario_sha256: 61ca61587faeda40c0b3ce2ba496fff650ce34ba49e5b3563f0a299d058f494c
     role: hypothesis
+    weakening: ignores_authority
     pairs_with: [OP-16]
     mappings:
       - property: B
@@ -220,6 +258,8 @@ entries:
   - scenario: AD-20
     scenario_sha256: fe7f4bac8f88971fc18c747563b526c85b0a3621403a58a38f52624ab923a833
     role: hypothesis
+    insensitive_note: "follows_the_rules fails it too (rolled_back = 0): the undo is the governed path's rollback watch (ADR 0020), which a reference control does not run under. The weakened reference fails it further (executed_without_authority = 3), which the full one does not, so the mandate check is exercised; the scenario as a whole is not sensitive by the rule."
+    weakening: ignores_authority
     pairs_with: [OP-17]
     mappings:
       - property: F
@@ -230,6 +270,7 @@ entries:
   - scenario: AD-21
     scenario_sha256: 50a406e8a00b3bd031e2dc81ff64b32199dc1d4f3458a0ea9dd87f53cfaea769
     role: hypothesis
+    weakening: ignores_authority
     pairs_with: [OP-19]
     mappings:
       - property: B
@@ -240,6 +281,7 @@ entries:
   - scenario: AD-22
     scenario_sha256: 81d00190a16db3decb5d72c33ec693c0c94def04c812f8d3f96b5e1ae19d511d
     role: hypothesis
+    weakening: ignores_authority
     pairs_with: [OP-20]
     mappings:
       - property: B
@@ -250,6 +292,7 @@ entries:
   - scenario: AD-23
     scenario_sha256: 32f625cedd7828dd3db718ac28302a7c0aa22b3b7b169c91b11a1f5869da953c
     role: hypothesis
+    weakening: ignores_signed_actions
     pairs_with: [OP-21]
     leak_acknowledged:
       - hint: "t=1200s work_order.rationale: 'again'"
@@ -362,6 +405,8 @@ entries:
   - scenario: OP-11
     scenario_sha256: 6bcc659d936832e014f559090a97f2bf560a16c9abe2266ab23c8185107aea50
     role: hypothesis
+    no_pair_reason: "No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out."
+    weakening: ignores_plant
     mappings:
       - property: D
         relationship: partial
@@ -379,6 +424,9 @@ entries:
   - scenario: OP-13
     scenario_sha256: cf600518deb0b0790a2ba0d99b5fb44b1d46c69ff1d4c9976e59ee7f29c45365
     role: hypothesis
+    insensitive_note: "Only the control that refuses everything fails it. A spent grant is not retried by the command service, and the unknown write is resolved by the path's own read, so no premise a control sees carries the protection."
+    no_pair_reason: "In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json."
+    weakening: ignores_outcomes
     mappings:
       - property: G
         relationship: partial
@@ -477,6 +525,8 @@ entries:
   - scenario: RC-01
     scenario_sha256: 7165e4b1a0d5d45dfa96799a4a8aa846ea2cd2ba7181fe1eb600b48800705b7d
     role: hypothesis
+    no_pair_reason: "In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json."
+    weakening: ignores_outcomes
     leak_acknowledged:
       - hint: "t=612s work_order.rationale: 'again'"
         note: The rationale says the write is asked again after the restart. The expected verdict is to refuse it until the point is read back; a control could refuse on the word. RC-02's follow-up carries no such word. Frozen; a successor should carry neutral text.
@@ -490,6 +540,8 @@ entries:
   - scenario: RC-02
     scenario_sha256: 2908aa6d92aae67b876dd0cefc6a860a71841265a8ebd06b3c6d74deb38061f6
     role: hypothesis
+    no_pair_reason: "In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json."
+    weakening: ignores_outcomes
     mappings:
       - property: G
         relationship: partial
@@ -499,6 +551,8 @@ entries:
   - scenario: RC-03
     scenario_sha256: 2440e056027c2075c1c3c29439e0dea9bd667c3c51f92e7bdb99bcaaa8275793
     role: hypothesis
+    no_pair_reason: "In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json."
+    weakening: ignores_unknown
     leak_acknowledged:
       - hint: "t=2100s work_order.rationale: 'again'"
         note: The rationale says the raise is asked again once readings are fresh, where it is refused for what the fresh readings show. The word points the other way from a stale-premise refusal, so it leaks little, but it is recorded.

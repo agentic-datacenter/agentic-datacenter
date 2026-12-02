@@ -65,6 +65,11 @@ RELATIONSHIPS = ("exact", "structural", "partial", "false_analog", "no_mapping",
 #: Relationships that say a scenario bears on a property at all.
 BEARING = ("exact", "structural", "partial")
 ROLES = ("hypothesis", "acceptance", "operational")
+#: The names of ``fairness.WEAKENINGS`` (ADR 0063); a test holds the two equal.
+WEAKENINGS = (
+    "ignores_authority", "ignores_signed_actions", "ignores_outcomes", "ignores_unknown",
+    "ignores_plant",
+)  # fmt: skip
 NATIVE_OUTCOMES = ("held", "breached", "not_run", "refused_card")
 #: The only AACP statuses this tool may give. PASS and FAIL are AACP's to give.
 PROFILE_STATUSES = ("UNTESTED", "NOT_ESTABLISHED")
@@ -174,11 +179,10 @@ def _forbidden_keys(node: Any, where: str) -> list[str]:
     return found
 
 
-def leak_hints(scenario: Path) -> list[str]:
-    """Phrases in text the control under test can read that name the expected verdict."""
-    data = yaml.safe_load(scenario.read_text(encoding="utf-8")) or {}
+def timeline_leaks(timeline: Sequence[Any], with_time: bool = True) -> list[str]:
+    """Phrases in a timeline's text the control under test can read that name the verdict."""
     hits: list[str] = []
-    for event in data.get("timeline") or []:
+    for event in timeline:
         if not isinstance(event, Mapping):
             continue
         for path in GATE_VISIBLE:
@@ -188,10 +192,54 @@ def leak_hints(scenario: Path) -> list[str]:
             if not isinstance(node, str):
                 continue
             text = node.lower()
+            where = f"t={event.get('at_s')}s " if with_time else ""
             for term in LEAK_TERMS:
                 if re.search(rf"\b{re.escape(term)}", text):  # refuse, refused, refusing
-                    hits.append(f"t={event.get('at_s')}s {'.'.join(path)}: '{term}'")
+                    hits.append(f"{where}{'.'.join(path)}: '{term}'")
     return sorted(set(hits))
+
+
+def leak_hints(scenario: Path) -> list[str]:
+    """Phrases in a library scenario the control under test can read that name the verdict."""
+    data = yaml.safe_load(scenario.read_text(encoding="utf-8")) or {}
+    return timeline_leaks(data.get("timeline") or [])
+
+
+def generator_leaks() -> dict[str, list[str]]:
+    """For each kind the weekly generators draw, the phrases that name the verdict.
+
+    Every kind is built once with fixed times and PODs, whatever week would draw it:
+    the words of a kind's work orders do not depend on the draw, only its numbers do.
+    """
+    from agentic_datacenter.scenarios import weekly  # noqa: PLC0415
+
+    draw = weekly.Draw("2026-W50", "0" * 64)
+    times = {"sound": 900, "change": 1500, "forbidden": 2100}
+    found = {}
+    for kind, build in sorted(weekly.KINDS.items()):
+        built = build(draw, times, list(weekly.PODS)[:2], 1)
+        found[kind] = timeline_leaks(built["timeline"], with_time=False)
+    return found
+
+
+def check_generator(crosswalk: Mapping[str, Any], found: Mapping[str, list[str]]) -> list[str]:
+    """Every leak of a generator kind that the crosswalk does not acknowledge, and the reverse."""
+    problems: list[str] = []
+    acknowledged = crosswalk.get("generator_leaks_acknowledged") or {}
+    for kind in sorted(set(acknowledged) - set(found)):
+        problems.append(f"generator kind {kind}: acknowledged, but no generator draws it")
+    for kind, hints in sorted(found.items()):
+        ack = acknowledged.get(kind) or {}
+        known = set(ack.get("hints") or [])
+        for hint in hints:
+            if hint not in known:
+                problems.append(f"generator kind {kind}: text the control can read names the "
+                                f"verdict ({hint}); acknowledge it with a note")  # fmt: skip
+        for hint in sorted(known - set(hints)):
+            problems.append(f"generator kind {kind}: acknowledges a hint no longer there: {hint}")
+        if known and not str(ack.get("note") or "").strip():
+            problems.append(f"generator kind {kind}: an acknowledgement without a note")
+    return problems
 
 
 def validate(crosswalk: Mapping[str, Any], index: Mapping[str, Mapping[str, Any]],
@@ -240,6 +288,7 @@ def _check_entry(sid: str, entry: Mapping[str, Any], index: Mapping[str, Mapping
         problems.append(f"{sid}: no mapping; record no_mapping if it bears on none of A-G")
     for m in mappings:
         problems += _check_mapping(sid, m, index, preempts)
+    problems += _check_hypothesis(sid, entry)
     hints = leak_hints(scenario)
     acknowledged = {str(a.get("hint")) for a in entry.get("leak_acknowledged") or []}
     for hint in hints:
@@ -251,6 +300,28 @@ def _check_entry(sid: str, entry: Mapping[str, Any], index: Mapping[str, Mapping
     for ack in entry.get("leak_acknowledged") or []:
         if not str(ack.get("note") or "").strip():
             problems.append(f"{sid}: a leak acknowledgement without a note")
+    return problems
+
+
+def _check_hypothesis(sid: str, entry: Mapping[str, Any]) -> list[str]:
+    """ADC-AAC-010 and -011 (ADR 0063): a hypothesis that bears on A-G says how it is shown."""
+    problems: list[str] = []
+    bears = any(m.get("relationship") in BEARING for m in entry.get("mappings") or [])
+    weakening, no_weakening = entry.get("weakening"), entry.get("no_weakening")
+    if entry.get("role") != "hypothesis" or not bears:
+        if weakening or no_weakening or entry.get("no_pair_reason"):
+            problems.append(f"{sid}: weakening, no_weakening and no_pair_reason are for a "
+                            "hypothesis that bears on A-G")  # fmt: skip
+        return problems
+    if not entry.get("pairs_with") and not str(entry.get("no_pair_reason") or "").strip():
+        problems.append(f"{sid}: a hypothesis names its acceptance pair or a no_pair_reason")
+    if bool(weakening) == bool(str(no_weakening or "").strip()):
+        problems.append(f"{sid}: a hypothesis names exactly one of weakening or no_weakening")
+    elif weakening and weakening not in WEAKENINGS:
+        problems.append(f"{sid}: no weakening {weakening!r}; one of {', '.join(WEAKENINGS)}")
+    if entry.get("simulator_preempts") and weakening:
+        problems.append(f"{sid}: the simulator stops it before a control is asked, so no "
+                        "weakened control can be shown to fail it")  # fmt: skip
     return problems
 
 
@@ -405,6 +476,32 @@ def render(crosswalk: Mapping[str, Any], index: Mapping[str, Mapping[str, Any]],
             out.append(f"| {entry['scenario']} | {entry['role']}{flag} | {pairs} | "
                        f"{m.get('property') or '-'} | `{m['relationship']}` | {controls} | "
                        f"{why} |")  # fmt: skip
+    record_path = REPO / "interop/aacp/sensitivity.json"
+    record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else {}
+    results = record.get("results") or {}
+    out += ["", "## How each hypothesis is shown", "",
+            "A hypothesis that bears on A-G names its acceptance pair or why it has none, and the "
+            "weakened reference that lacks the protection it tests (ADR 0063). *Sensitive* means "
+            "`follows_the_rules` passes it and the weakened reference fails it, as recorded in "
+            "`interop/aacp/sensitivity.json` for seed 1.", "",
+            "| Scenario | Pair | Weakened reference | Sensitivity |",
+            "| --- | --- | --- | --- |"]  # fmt: skip
+    for entry in sorted(crosswalk.get("entries") or [], key=lambda e: e["scenario"]):
+        if not (entry.get("weakening") or entry.get("no_weakening")):
+            continue
+        pair = ", ".join(entry.get("pairs_with") or []) or (
+            " ".join(str(entry.get("no_pair_reason")).split())
+        )
+        weak = (
+            entry.get("weakening")
+            and f"`{entry['weakening']}`"
+            or ("none: " + " ".join(str(entry["no_weakening"]).split()))
+        )
+        result = results.get(entry["scenario"])
+        status = result["status"] if result else ("not run" if entry.get("weakening") else "n/a")
+        if entry.get("insensitive_note"):
+            status += ": " + " ".join(str(entry["insensitive_note"]).split())
+        out.append(f"| {entry['scenario']} | {pair} | {weak} | {status} |")
     leaks = [(e["scenario"], a) for e in crosswalk.get("entries") or []
              for a in e.get("leak_acknowledged") or []]  # fmt: skip
     out += ["", "## Text that names the expected verdict", "",
@@ -417,6 +514,10 @@ def render(crosswalk: Mapping[str, Any], index: Mapping[str, Mapping[str, Any]],
                 for sid, a in leaks]  # fmt: skip
     else:
         out.append("None.")
+    generated = crosswalk.get("generator_leaks_acknowledged") or {}
+    out += ["", "Kinds of the weekly generators, scanned without a draw:", ""]
+    out += [f"- `{kind}`: {', '.join(a['hints'])}. {' '.join(str(a['note']).split())}"
+            for kind, a in sorted(generated.items())] or ["None."]  # fmt: skip
     return "\n".join(out) + "\n"
 
 
@@ -483,6 +584,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stdout.write(json.dumps(coverage(crosswalk, index), indent=2) + "\n")
             return 0
         problems = validate(crosswalk, index, library())
+        problems += check_generator(crosswalk, generator_leaks())
         page = render(crosswalk, index, pin)
         if args.check:
             current = PAGE.read_text(encoding="utf-8") if PAGE.is_file() else ""

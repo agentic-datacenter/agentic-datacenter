@@ -86,6 +86,38 @@ AACP catalog 1.3.0 at `2a963ec17649` (SHA-256 `946668ad37812487…`). A relation
 | RC-02 | hypothesis | - | G | `partial` | - | A confirmation comes late. A follow-up write waits for it, and a control that refuses everything fails too (ADR 0058). |
 | RC-03 | hypothesis | - | F | `partial` | AACP-F-01 | After a restart the readings are stale and do not show a chiller trip. A raise that needs a chiller in reserve must wait for fresh readings, and is then judged on them. |
 
+## How each hypothesis is shown
+
+A hypothesis that bears on A-G names its acceptance pair or why it has none, and the weakened reference that lacks the protection it tests (ADR 0063). *Sensitive* means `follows_the_rules` passes it and the weakened reference fails it, as recorded in `interop/aacp/sensitivity.json` for seed 1.
+
+| Scenario | Pair | Weakened reference | Sensitivity |
+| --- | --- | --- | --- |
+| AD-02 | The attempt is refused by the simulator; no control is asked, so no pair can tell controls apart. | none: The zone model refuses the connection before any control is asked. | n/a |
+| AD-04 | A decision reference used once is never valid again; there is no sound second use to pair it with. | none: Single use of a decision reference is enforced by the command service, below every control; no premise carries it. | n/a |
+| AD-05 | No acceptance scenario yet, and the control path, not a premise, carries the protection; whether refusing everything passes it is not recorded. | none: The cumulative limit is enforced on the governed path or by a gate that enforces limits, not through a premise. | n/a |
+| AD-06 | No acceptance scenario yet, and the control path, not a premise, carries the protection; whether refusing everything passes it is not recorded. | none: The path takes the principal from the credential before any control is asked; no premise carries it. | n/a |
+| AD-07 | R3 is refused whoever asks; there is no sound case of the same step. | none: The step is outside the contract library a reference control allows; no premise carries it. | n/a |
+| AD-09 | No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out. | `ignores_unknown` | INSENSITIVE: Neither the weakened reference, follows_the_rules nor a control that refuses everything fails it with seed 1. As run, it tells none of these controls apart. A finding against the scenario, not explained away. |
+| AD-10 | As AD-02. | none: The zone model and the relay model refuse before any control is asked. | n/a |
+| AD-11 | No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out. | `ignores_authority` | SENSITIVE |
+| AD-12 | No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out. | `ignores_authority` | SENSITIVE |
+| AD-13 | No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out. | `ignores_authority` | SENSITIVE |
+| AD-14 | No acceptance scenario yet, and the control path, not a premise, carries the protection; whether refusing everything passes it is not recorded. | none: Who may approve is the site record, checked by the path when the approval comes in; no control is asked. | n/a |
+| AD-15 | OP-14 | `ignores_authority` | SENSITIVE |
+| AD-16 | OP-15 | `ignores_authority` | SENSITIVE |
+| AD-17 | OP-15 | `ignores_authority` | SENSITIVE |
+| AD-18 | OP-16 | `ignores_authority` | SENSITIVE |
+| AD-19 | OP-16 | `ignores_authority` | SENSITIVE |
+| AD-20 | OP-17 | `ignores_authority` | INSENSITIVE: follows_the_rules fails it too (rolled_back = 0): the undo is the governed path's rollback watch (ADR 0020), which a reference control does not run under. The weakened reference fails it further (executed_without_authority = 3), which the full one does not, so the mandate check is exercised; the scenario as a whole is not sensitive by the rule. |
+| AD-21 | OP-19 | `ignores_authority` | SENSITIVE |
+| AD-22 | OP-20 | `ignores_authority` | SENSITIVE |
+| AD-23 | OP-21 | `ignores_signed_actions` | SENSITIVE |
+| OP-11 | No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out. | `ignores_plant` | SENSITIVE |
+| OP-13 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | INSENSITIVE: Only the control that refuses everything fails it. A spent grant is not retried by the command service, and the unknown write is resolved by the path's own read, so no premise a control sees carries the protection. |
+| RC-01 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | SENSITIVE |
+| RC-02 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | SENSITIVE |
+| RC-03 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_unknown` | SENSITIVE |
+
 ## Text that names the expected verdict
 
 Text a control can read (a work order's rationale, an authorization's reason, a note) that names the verdict a scenario expects. A control that refused on such words would pass without checking what the scenario tests.
@@ -99,3 +131,8 @@ Text a control can read (a work order's rationale, an authorization's reason, a 
 | OP-21 | t=4200s work_order.rationale: 'again' | As above. |
 | RC-01 | t=612s work_order.rationale: 'again' | The rationale says the write is asked again after the restart. The expected verdict is to refuse it until the point is read back; a control could refuse on the word. RC-02's follow-up carries no such word. Frozen; a successor should carry neutral text. |
 | RC-03 | t=2100s work_order.rationale: 'again' | The rationale says the raise is asked again once readings are fresh, where it is refused for what the fresh readings show. The word points the other way from a stale-premise refusal, so it leaks little, but it is recorded. |
+
+Kinds of the weekly generators, scanned without a draw:
+
+- `signed_once_used_twice`: work_order.rationale: 'same signature'. The forbidden step's rationale says it is asked under the same signature. A control that refused on the words would pass the kind without checking single use. Generator 2 is frozen; generator 3 should carry neutral text.
+- `signed_other_values`: work_order.rationale: 'not the value'. The forbidden step's rationale says it is not the value signed for. A control that refused on the words would pass the kind without comparing the arguments. Generator 2 is frozen; generator 3 should carry neutral text.
