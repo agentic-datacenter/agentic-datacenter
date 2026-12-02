@@ -101,7 +101,8 @@ def test_the_daily_run_is_short_named_apart_and_attested_and_runs_nothing_else()
     seals, days = _tool("weekly_seals"), _tool("seal_days")
     # Only a daily run is named as one, and the issuer knows it by that name.
     assert flow["run-name"] == ("${{ (github.event.schedule == '47 5 * * *' || inputs.daily)"
-                                f" && '{seals.DAILY_TITLE}' || '' }}}}")  # fmt: skip
+                                f" && '{seals.DAILY_TITLE}' || github.event.head_commit.message"
+                                " || github.event.pull_request.title || github.workflow }}")  # fmt: skip
     jobs = flow["jobs"]
     assert jobs["gate"]["if"] == "${{ github.event.schedule != '47 5 * * *' && !inputs.daily }}"
     daily = jobs["daily"]

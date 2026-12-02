@@ -40,7 +40,8 @@
 name: agentic-datacenter
 # A daily run is named so, and only it: it is never the run that counts for the week's
 # seal, only for its day. Every other run keeps the name GitHub gives it.
-run-name: ${{ (github.event.schedule == '47 5 * * *' || inputs.daily) && 'agentic-datacenter daily' || '' }}
+# A daily run is named so, and every other run as GitHub would name it.
+run-name: ${{ (github.event.schedule == '47 5 * * *' || inputs.daily) && 'agentic-datacenter daily' || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
 
 on:
   pull_request:
