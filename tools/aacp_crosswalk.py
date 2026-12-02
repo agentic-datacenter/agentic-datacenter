@@ -482,6 +482,8 @@ def publish(
     if unmapped:
         raise Problem(f"the card has scenarios the crosswalk does not map: {', '.join(unmapped)}")
     head = (_git("rev-parse", "HEAD") or "UNKNOWN").strip()
+    # Read before anything is written: a package written into the checkout is not a change.
+    clean = _git("status", "--porcelain") == ""
     prof = profile(crosswalk, {
         "subject": gate,
         "subject_revision": f"as run on the card {card_path.name} (sha256 {sha256(card_path)})",
@@ -512,7 +514,7 @@ def publish(
                         "sha256": sha256(v)} for k, v in sources.items()},  # fmt: skip
         "producer_commit": head,
         # A package made from a tree with changes is not reproducible from the commit alone.
-        "producer_tree_clean": _git("status", "--porcelain") == "",
+        "producer_tree_clean": clean,
         "review_protocol": "AACP docs/FEDERATION-REVIEW-PROTOCOL.md; a reviewer writes the "
                            "assessment, never this package",
         "regenerate": f"python tools/aacp_crosswalk.py publish "
