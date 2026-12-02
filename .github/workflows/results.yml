@@ -24,7 +24,7 @@ jobs:
   fetch:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 30
+    timeout-minutes: 90 # a season's Track D card is read and checked more than once
     # To push a branch of its own and open its pull request, to start the required checks
     # on it, and to tell a registration once why a result was not taken. Never main.
     permissions:
@@ -41,9 +41,27 @@ jobs:
           echo "afada88676dfccea384e6cc28ae990b3e31bbc55f9d75c4697f902c757fa462b  /tmp/gh.tgz" | sha256sum -c -
           tar -xzf /tmp/gh.tgz -C /tmp && install /tmp/gh_2.82.1_linux_amd64/bin/gh /usr/local/bin/gh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: uv sync --frozen
+      - id: sync
+        run: uv sync --frozen
+      - name: List the registrations of a season that has closed, once
+        # Proposed the day its registration closes; once merged, each registered system's
+        # own workflow makes the season's Track D at the version listed (ADR 0069).
+        run: uv run python tools/season_registrations.py --closed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          ADC_SEALS_TOKEN: ${{ secrets.ADC_SEALS_TOKEN }}
       - name: Read, check and propose each system's newest result
+        if: always() && steps.sync.outcome == 'success'
         run: uv run python tools/fetch_results.py sync
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          ADC_SEALS_TOKEN: ${{ secrets.ADC_SEALS_TOKEN }}
+      - name: Read, check and propose each season's Track D, once
+        # The first run of a system's own workflow that made it counts (ADR 0069).
+        if: always() && steps.sync.outcome == 'success'
+        run: uv run python tools/track_d.py sync
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}

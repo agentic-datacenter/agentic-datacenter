@@ -274,21 +274,24 @@ def sync(repo: Path = REPO, dry_run: bool = False) -> list[str]:
     for path, entry in entries(repo / "docs/bench/participants"):
         try:
             found = candidates(entry)
-        except OSError as exc:
+        except Exception as exc:  # noqa: BLE001 - one entry never stops the others
             done.append(f"{entry['id']}: its runs could not be read: {type(exc).__name__}")
             continue
         if not found:
             continue
         try:
             pull, problems = take(path, entry, found[0], repo, dry_run)
-        except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
+        except Exception as exc:  # noqa: BLE001
             # One result that cannot be read is refused by itself; the others are still
             # read (audit round 2, R7).
             pull, problems = None, [f"its result cannot be read: {type(exc).__name__}: {exc}"]
         if problems:
             done.append(f"{entry['id']}: run {found[0]['run']['id']} not taken: {problems}")
             if not dry_run:
-                _tell(entry, int(found[0]["run"]["id"]), problems)
+                try:
+                    _tell(entry, int(found[0]["run"]["id"]), problems)
+                except Exception as exc:  # noqa: BLE001 - the others are still read
+                    done.append(f"{entry['id']}: its issue could not be told: {exc}")
         else:
             done.append(f"{entry['id']}: run {found[0]['run']['id']} proposed: {pull}")
     return done

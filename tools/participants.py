@@ -31,6 +31,9 @@ import yaml
 from agentic_datacenter.scenarios.markdown_safe import md_code, md_escape
 from agentic_datacenter.scenarios.release_gate import status
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cards  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
 PAGE = REPO / "docs/bench/participants.md"
@@ -258,6 +261,12 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
             out.append(f"{name}: a result's page is made by tools/reports.py; drop report")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(result.get("made", ""))):
             out.append(f"{name}: a result needs made, the date its card was made")
+    for none in entry.get("no_track_d") or []:
+        # A season's Track D spent with no result, final (ADR 0069).
+        if not (isinstance(none, Mapping) and type(none.get("season")) is int
+                and str(none.get("why") or "").strip()
+                and str(none.get("run", "")).startswith("https://")):  # fmt: skip
+            out.append(f"{name}: no_track_d lists a season, the run that spent it and why")
     for finding in entry.get("findings") or []:
         if finding.get("status") not in STATUSES:
             out.append(f"{name}: a finding's status must be one of {', '.join(STATUSES)}")
@@ -405,6 +414,21 @@ def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]
     return lines
 
 
+def _no_track_d(entries: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The seasons a system's Track D was spent with no result, and why (ADR 0069)."""
+    rows = [(e, n) for e in entries for n in e.get("no_track_d") or []]
+    if not rows:
+        return []
+    lines = ["Seasons with no Track D result. A season has one attempt: the first run that "
+             "started its Track D, whatever came of it.", "",
+             "| System | Season | Run | Why |", "| --- | ---: | --- | --- |"]  # fmt: skip
+    for entry, none in rows:
+        lines.append(f"| {_link(md_escape(entry['name']), entry['enrolled']['issue'])} | "
+                     f"{md_escape(none['season'])} | {_link('run', none.get('run'))} | "
+                     f"{md_escape(none['why'])} |")  # fmt: skip
+    return [*lines, ""]
+
+
 def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str) -> str:
     """Say how a card was made, so that a short run is never read as a season's result.
 
@@ -418,6 +442,8 @@ def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str)
         f"{md_escape(result['kind'])}, {md_escape(result['agentic_datacenter'])}, {seeds} seed"
         f"{'' if seeds == 1 else 's'}, {length}"
     )
+    if result.get("track") == "D":
+        said += f", Track D of season {md_escape(result.get('season'))}"
     said = _link(said, result.get("run"))
     # Every result has a page, made by tools/reports.py from one template.
     page = f"{entry_id}-{Path(str(result['card'])).parent.name}.md"
@@ -465,8 +491,11 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
             results = [r for r in everything if not _verifying(r)]
             name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"])
             # Short here, in full in the table of systems below: the table stays readable.
-            tested = f"`{md_code(str(results[-1].get('version'))[:12])}`" if results and results[
-                -1].get("version") else ("not recorded" if results else "not tested")  # fmt: skip
+            # A Track D result ran the version registered for its season (ADR 0069).
+            last = (results[-1].get("tested_version") or results[-1].get("version")) if results \
+                else None  # fmt: skip
+            tested = f"`{md_code(str(last)[:12])}`" if last else (
+                "not recorded" if results else "not tested")  # fmt: skip
             connected = CONNECTED.get(str(entry["connection"]), md_escape(entry["connection"]))
             registered = f"`{md_code(str(entry['version'])[:12])}`"
             relation = md_escape(entry["relation"])
@@ -475,7 +504,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                 lines.append(head + " | no result yet | | |" + " |" * len(FIGURES))
                 continue
             latest = results[-1]
-            card = json.loads((repo / latest["card"]).read_text(encoding="utf-8"))
+            card = cards.read_card(repo / latest["card"])
             made = _how_made(card, latest, str(entry["id"]))
             rows = [r for r in card["results"] if r["gate"] == entry["gate"]]
             beside = [r for r in card["results"] if r["gate"] in BUILT_IN]
@@ -493,6 +522,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                     + " |"
                 )
         lines.append("")
+    lines += _no_track_d(entries)
     lines += _verification(entries, repo)
     lines += _matrix(entries)
     lines += ["## Findings", ""]

@@ -67,14 +67,30 @@ class _KeepTheToken(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_KeepTheToken)
 
 
+class TooLarge(ValueError):
+    """An answer longer than the most that is read: refused, never cut short."""
+
+    def __init__(self, limit: int) -> None:
+        """Say the bound that was passed."""
+        super().__init__(f"larger than {limit} bytes, the most that is read")
+        self.limit = limit
+
+
 def fetch(url: str, headers: dict[str, str], method: str = "GET", data: bytes | None = None,
           limit: int = MAX_BYTES) -> bytes:  # fmt: skip
-    """Fetch *url* over https only, with a token kept to its own host (audit P15)."""
+    """Fetch *url* over https only, with a token kept to its own host (audit P15).
+
+    Raises:
+        TooLarge: If the answer is longer than *limit*; nothing of it is returned.
+    """
     if urllib.parse.urlsplit(url).scheme != "https":
         raise urllib.error.URLError(f"{url!r} is not https: no token is sent over it")
     call = urllib.request.Request(url, data=data, headers=headers, method=method)
     with _OPENER.open(call, timeout=60) as response:
-        return bytes(response.read(limit + 1))
+        body = bytes(response.read(limit + 1))
+    if len(body) > limit:
+        raise TooLarge(limit)
+    return body
 
 
 def request(method: str, url: str, body: Any = None) -> bytes:

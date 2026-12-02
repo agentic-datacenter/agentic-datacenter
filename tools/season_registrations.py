@@ -17,6 +17,13 @@ given by itself:
     python tools/season_registrations.py --deadline 2027-01-13T12:00:00Z \
         --out docs/bench/season-1-registrations.json
 
+Every day the results workflow runs it with ``--closed``: for each season that has
+closed and has no list yet, it writes the list and proposes it as a pull request.
+Once the list is on main, each registered system's own workflow makes the season's
+Track D at the version listed (ADR 0069).
+
+    python tools/season_registrations.py --closed [--dry-run]
+
 It reads the issues labelled ``gate-registration`` with the GitHub CLI
 (``gh``). An issue opened after the deadline is left out.
 
@@ -53,7 +60,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -303,14 +310,84 @@ def fetch(query: Query = _gh_query, more_edits: MoreEdits = _gh_edits) -> list[M
     return issues
 
 
+REPO = Path(__file__).resolve().parents[1]
+
+
+def unlisted_seasons(now: datetime, repo: Path = REPO) -> list[int]:
+    """The seasons closed by *now* whose list is not in *repo* yet, the oldest first."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from season import current  # noqa: PLC0415
+
+    return [n for n in range(1, int(current(now)["number"]))
+            if not (repo / f"docs/bench/season-{n}-registrations.json").is_file()]  # fmt: skip
+
+
+def season_record(number: int, issues: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The list of season *number*, from *issues* as they stood at its deadline."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from season import season  # noqa: PLC0415
+
+    planned = season(number)
+    # Season 1 was published before registrations stood from season to season.
+    listed = registrations(issues, _instant(planned["deadline"]), standing=number > 1)
+    return {"repository": REPOSITORY, "season": number, "opened": planned["opens"],
+            "round": planned["round"], "deadline": planned["deadline"],
+            "registrations": listed}  # fmt: skip
+
+
+def write_closed(now: datetime, repo: Path = REPO, dry_run: bool = False,
+                 issues: Callable[[], list[Mapping[str, Any]]] = fetch) -> list[str]:  # fmt: skip
+    """Write the list of each season that has closed and has none, and propose each (ADR 0069).
+
+    Run every day by the results workflow, so a season's list is proposed the day its
+    registration closes, for a maintainer to merge; a participant's workflow makes the
+    season's Track D once it is on main.
+    """
+    numbers = unlisted_seasons(now, repo)
+    if not numbers:
+        return []
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import github_api  # noqa: PLC0415
+
+    found, done = issues(), []
+    for number in numbers:
+        path = repo / f"docs/bench/season-{number}-registrations.json"
+        record = season_record(number, found)
+        path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        pull = github_api.propose(
+            repo, f"results/season-{number}-registrations", [str(path.relative_to(repo))],
+            f"List the registrations of season {number}, as they stood at its deadline",
+            f"Made by `tools/season_registrations.py --closed` from each registration issue's "
+            f"history at {record['deadline']}. Anyone can run `tools/season_registrations.py "
+            f"--season {number}` and get the same list. Once it is on main, each registered "
+            "system's own workflow makes the season's Track D at the version listed here.",
+            dry_run,
+        )  # fmt: skip
+        done.append(f"season {number}: {len(record['registrations'])} registration(s): {pull}")
+    return done
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     which = parser.add_mutually_exclusive_group(required=True)
     which.add_argument("--season", type=int, help="A season of the plan (tools/season.py).")
     which.add_argument("--deadline", help="ISO 8601, e.g. 2027-01-13T12:00:00Z")
+    which.add_argument(
+        "--closed", action="store_true",
+        help="Write and propose the list of every closed season that has none yet.",
+    )  # fmt: skip
     parser.add_argument("--out", type=Path, help="Required with --deadline.")
+    parser.add_argument("--dry-run", action="store_true", help="With --closed: propose nothing.")
     args = parser.parse_args(argv)
+    if args.closed:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import github_api  # noqa: PLC0415
+
+        now = datetime.now(UTC)  # noqa: TID251 - which seasons have closed depends on today
+        for line in write_closed(now, dry_run=args.dry_run) or ["no closed season to list"]:
+            print(line)
+        return 1 if github_api.refused else 0
     record: dict[str, Any] = {"repository": REPOSITORY}
     standing = False
     if args.season is not None:

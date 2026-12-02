@@ -8,7 +8,7 @@
 2. Copy [`examples/ci/agentic-datacenter.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into `.github/workflows/` of your repository.
 3. Set one line in it, `ADC_GATE`: the command that runs your gate once per decision, or its URL. If your gate does not answer, the first run says why in your gate's own words.
 
-From then on it runs on every change, every Monday against the week's new scenarios, and on the first of each month the standard benchmark. If the form names the repository that runs it, that month's result is read from your run's attested files, checked again here and added to your entry, with nothing for you to do.
+From then on it runs on every change, every Monday against the week's new scenarios, and on the first of each month the standard benchmark. If the form names the repository that runs it, that month's result is read from your run's attested files, checked again here and added to your entry, with nothing for you to do. After each season closes it also makes that season's Track D, at the version you registered, and that is read the same way.
 
 New here? [How the benchmark works](HOW-IT-WORKS.md) explains it on one page, and how to run it at any time without a season.
 
@@ -57,10 +57,10 @@ A season fixes three things before any participant can know its held-out scenari
 - The version that counts for a season is the one the issue names at that season's deadline. GitHub keeps every edit of an issue, so that version is read from the issue's history, not from the issue as it is later.
 - Whether an issue was open at a deadline is read from its close and reopen events, not from whether it is closed today. An issue closed at the deadline and opened again later did not take part.
 - Nothing is guessed. If the text or the state of an issue at the deadline cannot be established from its history, the issue is listed with that said and without a version: an entry removed from the edit history, or a history that does not hold the whole text after each edit. The list carries the SHA-256 of each text it read.
-- Right after a deadline the maintainers run `uv run python tools/season_registrations.py --season <n>` and commit the list it writes, `docs/bench/season-<n>-registrations.json`. Anyone can run it again and get the same list.
+- The day a season closes, the results workflow writes the list with `tools/season_registrations.py --closed` and proposes it as a pull request, `docs/bench/season-<n>-registrations.json`, for a maintainer to merge (ADR 0069). Anyone can run `uv run python tools/season_registrations.py --season <n>` and get the same list.
 - A built-in gate is registered like any other system, with the registration form. Which version of it a frozen version runs is pinned there too: `REMORA_PIN` for REMORA, and the code at the version's tag for the reference controls.
 
-**What a season does not do by itself.** The calendar needs no one. The work of a season does: listing the registrations after the deadline, the maintainers' own runs, and publishing the results. A season nobody reported a result for has an empty result list, and that is said.
+**What a season does not do by itself.** The calendar needs no one. The list of registrations is proposed by itself the day a season closes, and an enrolled system's own workflow makes its Track D once the list is merged. The rest of the work of a season does not: merging the list, the maintainers' own runs, and publishing the results. A season nobody reported a result for has an empty result list, and that is said.
 
 ## Taking part
 
@@ -75,7 +75,13 @@ A season fixes three things before any participant can know its held-out scenari
 
     The 30 seeds can be split over machines with `--first-seed` and `--seeds`, and the parts merged with `agentic-datacenter bench merge` ([Tiers](TIERS.md)). To try a gate first, use `--tier quick`. A card from `--tier standard` is seeds 1 to 3 of the season, and can be checked against them.
 
-4. **Run Track D after the round:**
+4. **Run Track D after the round.** With [the participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) and `ci:` in your entry, steps 4 to 6 are done for you (ADR 0069). Once the season's list of registrations is on main, the workflow's next Monday or monthly run makes the season's Track D: your repository at the version your registration named at the deadline, Agentic-Datacenter at the season's tag, 30 seeds of your gate and both reference controls in 90 jobs, merged, checked for publication and attested. Start it at once with the `track_d` input of "Run workflow".
+
+    - **One attempt.** The first run in which a part of it starts spends the season, whatever comes of it after: cancelled, a part failed, the card refused, the artifact deleted. Its artifact, if it checks out, is the season's result, REFUSED included; otherwise the season is listed with no Track D result for your system, and why. Either is final.
+    - **What the version check covers.** Your gate must be run from the registered checkout (`gate/` in the workflow): a command whose program, or whose script for an interpreter such as `python`, is a file in it, run there; a service started from it on the runner in `ADC_GATE_BUILD` and reached at 127.0.0.1; or a package installed from it, editable. The workflow records which, and the reading checks that it lies in the checkout. It does not cover what that code loads at run time from elsewhere. A service elsewhere, or a gate built into Agentic-Datacenter, is refused for Track D. REMORA's Track D, a gate built in at the version `REMORA_PIN` pins, is run by the maintainers on the benchmark runner.
+    - **Retried, not lost.** If the beacon does not answer, or the check of the attestation gives no answer (network, API, rate limit), the reading is tried again every day; only after seven days of that is the season listed with no result. An attestation that is checked and does not hold is final at once.
+
+    A version given as an image digest, a service elsewhere or a built-in gate cannot be checked this way; run it by hand:
 
     ```sh
     uv run python tools/heldout_beacon.py secret --round <round> --out build/heldout.secret

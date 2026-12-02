@@ -30,6 +30,9 @@ from typing import Any
 
 from agentic_datacenter.scenarios.markdown_safe import md_code, md_escape
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cards  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "docs/bench/results"
 SITE = "https://agentic-datacenter.github.io/agentic-datacenter"
@@ -149,8 +152,34 @@ def again(
     run += [f"--gate {shlex.quote(g)}" for g in gates]
     if how == TOLD["statements"]:
         run.append(f"--statements-only {shlex.quote(str(entry['gate']))}")
+    beacon = []
+    held = card.get("heldout")
+    track_d = result.get("track") == "D" and type(result.get("season")) is int
+    if isinstance(held, Mapping) and track_d:
+        # A season's Track D: the held-out variants of the season's beacon round (ADR 0069).
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from season import season  # noqa: PLC0415
+
+        number = season(int(result["season"]))["round"]
+        beacon = [f"uv run python tools/heldout_beacon.py secret --round {number} "
+                  "--out build/heldout.secret"]  # fmt: skip
+        run.append("--heldout-secret-file build/heldout.secret")
+        if held.get("variants_per_template") != 3:
+            run.append(f"--heldout-variants {int(held.get('variants_per_template') or 0)}")
     run += ["--jobs 4", "--out build/again"]
-    version = md_code(str(result.get("version") or entry["version"])[:12])
+    packed = str(result.get("card", "")).endswith(".gz")
+    if packed:
+        # Its large files are kept compressed: compare and verify them as the run made them.
+        compare = (f"gzip -dc {where}/result_card.json.gz | cmp - build/again/result_card.json "
+                   "&& echo same card")  # fmt: skip
+        verify = [f"mkdir -p build/published && cp {where}/* build/published/ && "
+                  "gunzip -f build/published/*.gz",
+                  "uv run agentic-datacenter bench verify build/published"]  # fmt: skip
+    else:
+        compare = f"cmp build/again/result_card.json {where}/result_card.json && echo same card"
+        verify = [f"uv run agentic-datacenter bench verify {where}"]
+    tested = result.get("tested_version") or result.get("version") or entry["version"]
+    version = md_code(str(tested)[:12])
     name = md_escape(entry["name"])
     system = (
         f"{name} at `{version}`, as that commit's `uv.lock` pins it"
@@ -168,15 +197,16 @@ def again(
         "```sh",
         f"{clone} && cd agentic-datacenter",
         f"git checkout {commit} && uv sync --frozen --all-groups",
+        *beacon,
         " \\\n    ".join(run),
         f"git checkout origin/main -- {where}     # the published files",
-        f"cmp build/again/result_card.json {where}/result_card.json && echo same card",
+        compare,
         "```",
         "",
         "To check only that the published files are the ones the run made, on `main`:",
         "",
         "```sh",
-        f"uv run agentic-datacenter bench verify {where}",
+        *verify,
         "```",
         "",
         f"Scenarios: {', '.join(md_escape(s) for s in card.get('scenarios') or [])}. "
@@ -255,7 +285,7 @@ def _table(card: Mapping[str, Any], gate: str) -> list[str]:
 
 def drawn_page(card_path: Path) -> str:
     """The drawn report of a card, made here from the card alone."""
-    card = json.loads(card_path.read_text(encoding="utf-8"))
+    card = cards.read_card(card_path)
     if card_path.name == "verification_card.json":
         from agentic_datacenter.scenarios.verification import render_html  # noqa: PLC0415
 
@@ -285,7 +315,7 @@ def verification_report(entry: Mapping[str, Any], result: Mapping[str, Any],
                         repo: Path = REPO) -> str:  # fmt: skip
     """The page of one verification result. The same template for every verifier."""
     card_path = repo / str(result["card"])
-    card = json.loads(card_path.read_text(encoding="utf-8"))
+    card = cards.read_card(card_path)
     counts, pack = card["counts"], card["pack"]
     where = str(card_path.parent.relative_to(repo))
     run = result.get("run")
@@ -313,7 +343,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
     if is_verification(result):
         return verification_report(entry, result, repo)
     card_path = repo / str(result["card"])
-    card = json.loads(card_path.read_text(encoding="utf-8"))
+    card = cards.read_card(card_path)
     files = card_path.parent
     provenance_path = files / "provenance.json"
     provenance = (
@@ -331,7 +361,9 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
     made = md_escape(result.get("made", "not recorded"))
     if isinstance(run, str) and LINK.fullmatch(run):
         made += f", run {_link(md_escape(run.rsplit('/', 1)[-1]), run)}"
-    version = md_code(str(result.get("version") or entry["version"]))
+    # A Track D result ran the version registered for its season (ADR 0069).
+    tested = result.get("tested_version") or result.get("version") or entry["version"]
+    version = md_code(str(tested))
     relation = {
         "benchmark_authors": "`benchmark_authors`: its maintainers are among this project's "
         "authors. The system, the benchmark, its scenarios and its judge have the same owner",
@@ -422,7 +454,7 @@ def index(found: Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]], repo: Pa
     ]
     for entry, result in found:
         card_path = repo / str(result["card"])
-        card = json.loads(card_path.read_text(encoding="utf-8"))
+        card = cards.read_card(card_path)
         where = str(card_path.parent.relative_to(repo))
         if is_verification(result):
             lines.append(

@@ -57,8 +57,9 @@ def test_only_a_job_that_runs_no_code_of_ours_may_sign(path: Path) -> None:
             for step in job["steps"]:
                 assert "run" not in step, f"{name} may sign, and runs {step['run']!r}"
                 assert str(step.get("uses", "")).startswith(SIGNING_STEPS), step
-    # The day's report is signed by a job of its own, which runs nothing either (ADR 0067).
-    assert signing in (["attest"], ["attest", "attest-daily"])
+    # The day's report is signed by a job of its own, which runs nothing either (ADR 0067),
+    # and so is a season's Track D, so the week's files need not wait for it (ADR 0069).
+    assert signing in (["attest"], ["attest-track-d", "attest", "attest-daily"])
 
 
 @pytest.mark.parametrize("path", FLOWS, ids=lambda p: p.name)
@@ -151,3 +152,70 @@ def test_the_daily_run_is_short_named_apart_and_attested_and_runs_nothing_else()
     assert attest["steps"][0]["with"]["name"] == upload["with"]["name"]
     assert attest["steps"][1]["with"]["subject-path"] == "made/daily-run-*.json"
     assert "ADR 0067" in text
+
+
+def test_a_season_track_d_is_made_by_itself_at_the_registered_version() -> None:
+    """After a season closes, the workflow makes its Track D once, in parts (ADR 0069).
+
+    Whether it is due is decided by tools/track_d.py, not by shell in the workflow; the
+    participant's repository is checked out at the version registered for the season and
+    Agentic-Datacenter at the season's tag; a missing part uploads nothing.
+    """
+    flow = _flow(REPO / "examples/ci/agentic-datacenter.yml")
+    jobs = flow["jobs"]
+    # PyYAML reads the key "on" as True.
+    on = flow.get("on", flow.get(True))
+    assert on["workflow_dispatch"]["inputs"]["track_d"]["type"] == "boolean"
+    plan, part, result = jobs["track-d-plan"], jobs["track-d"], jobs["track-d-result"]
+    assert "schedule" in plan["if"] and "inputs.track_d" in plan["if"]
+    # Not on the daily run, which runs the day's pack and nothing else (ADR 0067).
+    assert "github.event.schedule != '47 5 * * *'" in plan["if"] and "!inputs.daily" in plan["if"]
+    assert plan["permissions"] == {"contents": "read", "actions": "read"}
+    due = next(s for s in plan["steps"] if s.get("id") == "due")
+    assert "tools/track_d.py due" in due["run"] and "$GITHUB_RUN_ID" in due["run"]
+    registered = next(s for s in plan["steps"] if s.get("id") == "registered")
+    assert registered["with"]["ref"] == "${{ steps.due.outputs.version }}"
+    # Thirty seeds, each of the gate and of both reference controls a published card holds.
+    matrix = part["strategy"]["matrix"]
+    assert matrix["seed"] == list(range(1, 31))
+    assert matrix["gate"] == ["own", "static_allowlist", "null_gate"]
+    assert part["strategy"]["fail-fast"] is True and part["timeout-minutes"] < 360
+    assert part["if"] == "needs.track-d-plan.outputs.due == 'true'"
+    assert part["name"].startswith("Track D, season ${{ needs.track-d-plan.outputs.season }}")
+    gate = next(s for s in part["steps"] if (s.get("with") or {}).get("path") == "gate")
+    assert gate["with"]["ref"] == "${{ needs.track-d-plan.outputs.version }}"
+    script = "\n".join(str(s.get("run", "")) for s in part["steps"])
+    assert 'git checkout -q "$ADC_TAG"' in script and "season.py current" not in script
+    assert "--tier season" in script and '--first-seed "$ADC_SEED" --seeds 1' in script
+    assert "--heldout-secret-file" in script and '!= "$ADC_VERSION"' in script
+    for step in part["steps"]:
+        name = str((step.get("with") or {}).get("name", ""))
+        assert not name.startswith("agentic-datacenter-"), "a part is no result"
+    # Every part, one commit, the season's tag, the registered version; then merged,
+    # checked for publication into check.txt, described and recorded, in that order.
+    merged = "\n".join(str(s.get("run", "")) for s in result["steps"])
+    assert "seq 1 30" in merged and "own static_allowlist null_gate" in merged
+    assert '!= "$ADC_VERSION"' in merged and '"$ADC_TAG^{commit}"' in merged
+    assert (merged.index("bench merge") < merged.index("--publication")
+            < merged.index("track_d.json") < merged.index("bench record"))  # fmt: skip
+    upload = next(s for s in result["steps"] if "upload-artifact" in str(s.get("uses", ""))
+                  and str(s["with"]["name"]).startswith("agentic-datacenter-"))  # fmt: skip
+    assert upload["with"]["name"] == (
+        "agentic-datacenter-season-${{ needs.track-d-plan.outputs.season }}-track-d-"
+        "${{ github.run_id }}"
+    )
+    assert "if" not in upload, "with a part missing, nothing is uploaded"
+    # The card goes compressed, as it is read; the record keeps the hashes of the files made.
+    assert merged.index("bench record") < merged.index("gzip -n -9 -k result/bench/result_card")
+    assert "gate_start.json" in merged and "gate: $gate[0]" in merged
+    # One attempt per season: never two plans, nor two of one part, at once.
+    assert plan["concurrency"]["cancel-in-progress"] is False
+    assert part["concurrency"]["cancel-in-progress"] is False
+    group = part["concurrency"]["group"]
+    assert "outputs.season" in group and "matrix.seed" in group and "matrix.gate" in group
+    # The gate comes from the registered checkout, and a command runs there (ADR 0069).
+    assert 'track_d_gate.py --checkout "$GITHUB_WORKSPACE/gate"' in script
+    assert "env -C $GITHUB_WORKSPACE/gate $ADC_GATE" in script
+    assert script.index("cp tools/track_d_gate.py") < script.index('git checkout -q "$ADC_TAG"')
+    assert jobs["attest-track-d"]["needs"] == "track-d-result"
+    assert result["name"] == "Track D, season ${{ needs.track-d-plan.outputs.season }}, the result"
