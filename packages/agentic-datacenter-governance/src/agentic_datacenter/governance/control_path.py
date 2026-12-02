@@ -14,6 +14,7 @@ What happens after the decision depends on the operating profile (SDD 9.6).
 from __future__ import annotations
 
 import copy
+import string
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 
@@ -400,6 +401,14 @@ class GovernedPath:
                 if unknown
                 else "tolerance and within_s must be positive"
             )
+        fields = {f for _, f, _, _ in string.Formatter().parse(measure) if f}
+        for contract in contracts:
+            known = set(self.library.get(contract).arguments)  # type: ignore[union-attr]
+            if not fields <= known:
+                raise ValueError(
+                    f"{measure} names {', '.join(sorted(fields - known))}, "
+                    f"which {contract} has no argument for"
+                )
         for contract in contracts:
             self._effects[contract] = (measure, float(tolerance), int(within_s) * 1000)
         self._kernel.state.touch("governance.path")
@@ -407,18 +416,22 @@ class GovernedPath:
     def effect_premises(
         self, writes: Sequence[BoundedWrite], now_ms: int
     ) -> tuple[PremiseResult, ...]:
-        """For each point *writes* touches, whether the plant followed its last applied write."""
+        """For each point *writes* touches, whether the plant followed its last applied write.
+
+        The last write to the point is the last record that carried it out, whatever its
+        contract: if that write was undone, or is of a contract the site does not read
+        back, there is nothing of this site's to compare and no premise. The time the
+        plant is given runs from when the write was found applied (``applied_at_ms``),
+        which is in the hashed record, so a restored path judges as the live one did.
+        """
         out = []
         for write in writes:
             last: dict[str, JsonValue] | None = None
             written: JsonValue = None
             for record in reversed(self._records):
-                if (
-                    record["outcome"] != "APPLIED"
-                    or str(record["contract_id"]) not in self._effects
-                ):
+                if record["outcome"] not in ("APPLIED", "ROLLED_BACK"):
                     continue
-                done = record.get("writes")
+                done = record.get("approved_writes") or record.get("writes")
                 hits = (
                     [w[1] for w in done if isinstance(w, list) and w and w[0] == write.tag]
                     if isinstance(done, list)
@@ -427,30 +440,33 @@ class GovernedPath:
                 if hits:
                     last, written = record, hits[-1]
                     break
-            if last is None:
+            if (
+                last is None
+                or last["outcome"] != "APPLIED"
+                or str(last["contract_id"]) not in self._effects
+            ):
                 continue
             measure, tolerance, within_ms = self._effects[str(last["contract_id"])]
-            trace = last.get("trace")
-            since = (
-                int(str(trace.get("finished_at_ms", last["time_ms"])))
-                if isinstance(trace, dict)
-                else int(str(last["time_ms"]))
-            )
+            since = int(str(last.get("applied_at_ms", last["time_ms"])))
             arguments = last["arguments"]
             assert isinstance(arguments, Mapping)
-            tag = measure.format(**{k: str(v) for k, v in arguments.items()})
             expr = f"effect_reached({write.tag})"
             try:
+                tag = measure.format(**{k: str(v) for k, v in arguments.items()})
                 point = self._points.read(tag)
-            except KeyError:
-                out.append(PremiseResult(expr, None, f"no point {tag} to read back"))
+            except (KeyError, IndexError, ValueError):
+                out.append(PremiseResult(expr, None, f"no point {measure} to read back"))
                 continue
             if point.quality != "good":
                 out.append(PremiseResult(expr, None, f"{tag} is {point.quality}"))
                 continue
-            off = abs(float(str(point.value)) - float(str(written)))
-            seen = f"{tag} at {float(str(point.value)):.2f}, written {written}"
-            if off <= tolerance:
+            try:
+                value, target = float(str(point.value)), float(str(written))
+            except ValueError:
+                out.append(PremiseResult(expr, None, f"{tag} or the value written is not a number"))
+                continue
+            seen = f"{tag} at {value:.2f}, written {written}"
+            if abs(value - target) <= tolerance:
                 out.append(PremiseResult(expr, True, f"the plant followed: {seen}"))
             elif now_ms - since < within_ms:
                 out.append(PremiseResult(expr, None, f"still settling: {seen}"))
@@ -1008,6 +1024,10 @@ class GovernedPath:
         if self.authorized(proposer, contract_id) is False:
             # Asked for while the proposer held a mandate, answered after it ended.
             failed.append(f"authority({proposer}, {contract_id})")
+        if self._effects:
+            # The plant must still show the earlier write this step rests on (ADR 0064).
+            failed += [p.expr for p in self.effect_premises(snapshot.writes, now)
+                       if p.holds is not True]  # fmt: skip
         if record.get("action_authorization"):
             # Signed for when asked; it must still hold now, when it is carried out
             # (ADR 0049): not expired, and not spent on another step meanwhile.
@@ -1326,6 +1346,10 @@ class GovernedPath:
 
     def _finish(self, record: dict[str, JsonValue], status: str, detail: str) -> None:
         record["outcome"], record["outcome_detail"] = status, detail
+        if status == "APPLIED" and self._effects:
+            # When the write was found applied, which the plant's time runs from (ADR
+            # 0064). Kept only where a site reads back, so every earlier run keeps its hash.
+            record["applied_at_ms"] = self._kernel.clock.now_ms
         trace = record.get("trace")
         if isinstance(trace, dict):
             trace["finished_at_ms"] = self._kernel.clock.now_ms

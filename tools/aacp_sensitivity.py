@@ -38,6 +38,26 @@ WEAKENINGS = (
     "ignores_unknown", "ignores_plant",
 )  # fmt: skip
 STATUSES = ("SENSITIVE", "INSENSITIVE")
+#: The code a result depends on besides its scenario: the references, the path that works
+#: out the premises, and the harness. A change to any of them makes every result stale.
+CODE = tuple(
+    REPO / "packages" / rel
+    for rel in (
+        "agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/fairness.py",
+        "agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/harness.py",
+        "agentic-datacenter-governance/src/agentic_datacenter/governance/control_path.py",
+        "agentic-datacenter-governance/src/agentic_datacenter/governance/premises.py",
+        "agentic-datacenter-governance/src/agentic_datacenter/governance/bindings/static_allowlist.py",
+    )
+)
+
+
+def code_sha256() -> str:
+    """One SHA-256 over the code every result depends on."""
+    digest = hashlib.sha256()
+    for path in CODE:
+        digest.update(path.relative_to(REPO).as_posix().encode() + b"\0" + path.read_bytes())
+    return digest.hexdigest()
 
 
 def _sha256(path: Path) -> str:
@@ -67,6 +87,7 @@ def _run_one(sid: str, weakening: str) -> dict[str, Any]:
     return {
         "scenario": sid,
         "scenario_sha256": _sha256(LIBRARY / f"{sid}.yaml"),
+        "code_sha256": code_sha256(),
         "weakening": weakening,
         "seeds": [1],
         "follows_the_rules_failed": result.follows,
@@ -111,6 +132,7 @@ def check(crosswalk: Mapping[str, Any], record: Mapping[str, Any],
         problems.append("the record's schema must be adc-aacp-sensitivity-v1")
     entries = {str(e["scenario"]): e for e in crosswalk.get("entries") or []}
     results = record.get("results") or {}
+    code = code_sha256()
     for sid, weakening in sorted(targets(crosswalk).items()):
         if weakening not in WEAKENINGS:
             problems.append(f"{sid}: no weakening {weakening!r}")
@@ -123,6 +145,8 @@ def check(crosswalk: Mapping[str, Any], record: Mapping[str, Any],
             problems.append(f"{sid}: the result is for {result.get('weakening')}, not {weakening}")
         if result.get("scenario_sha256") != _sha256(library / f"{sid}.yaml"):
             problems.append(f"{sid}: the result is stale, the scenario changed since it was run")
+        if result.get("code_sha256") != code:
+            problems.append(f"{sid}: the result is stale, the code it ran on changed since")
         status = result.get("status")
         if status not in STATUSES:
             problems.append(f"{sid}: status {status!r}")

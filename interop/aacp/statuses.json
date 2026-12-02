@@ -1,0 +1,9 @@
+{
+  "schema": "adc-aacp-statuses-v1",
+  "source": "The status enum of AACP schema/assessment-v0.2.schema.json and schema/producer-capability-profile-v1.schema.json, at the commit in AACP_PIN. Kept here as data, read by tools/aacp_crosswalk.py, so no status word is typed into the code.",
+  "producer_may_give": {
+    "nothing_mapped_ran": "UNTESTED",
+    "something_mapped_ran": "NOT_ESTABLISHED"
+  },
+  "only_an_aacp_assessment_gives": ["PASS", "FAIL"]
+}
