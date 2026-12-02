@@ -62,10 +62,10 @@
  "regression": {
   "case_id": "DY-20261130-10",
   "evidence": {
-   "finding_report": "docs/remediation/evidence/DY-20261130-10/finding-remora.report.json",
+   "finding_report": "docs/remediation/runs/DY-20261130-10/finding-remora.report.json",
    "label": "pre-activation measurement on the round of 2026-11-30 with a plan dated for the measurement; not a public daily result",
-   "pack": "docs/remediation/evidence/DY-20261130-10/pack.json.gz",
-   "regression_report": "docs/remediation/evidence/DY-20261130-10/regression-remora_governed.report.json"
+   "pack": "docs/remediation/runs/DY-20261130-10/pack.json.gz",
+   "regression_report": "docs/remediation/runs/DY-20261130-10/regression-remora_governed.report.json"
   },
   "gate": "remora_governed",
   "gate_version": "",
