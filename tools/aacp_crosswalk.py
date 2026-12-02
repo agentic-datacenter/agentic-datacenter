@@ -435,6 +435,110 @@ def profile(crosswalk: Mapping[str, Any], outcomes: Mapping[str, Any]) -> dict[s
     }
 
 
+def outcomes_from_card(card: Mapping[str, Any], gate: str) -> dict[str, str]:
+    """Each scenario's native outcome for *gate* on a result card: held when every run passed."""
+    runs = [r for r in card.get("runs") or [] if r.get("gate") == gate]
+    if not runs:
+        raise Problem(f"the card has no runs of {gate}")
+    out: dict[str, str] = {}
+    for run in runs:
+        sid = str(run["scenario"])
+        held = bool(run.get("passed"))
+        out[sid] = "held" if held and out.get(sid, "held") == "held" else "breached"
+    return dict(sorted(out.items()))
+
+
+def _git(*args: str) -> str | None:
+    import subprocess  # noqa: PLC0415
+
+    done = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True)
+    return done.stdout.decode() if done.returncode == 0 else None
+
+
+def frozen_bytes(crosswalk: Mapping[str, Any], commit: str) -> dict[str, str]:
+    """Per scenario: whether its bytes at *commit* are those its mapping was reviewed at."""
+    rel = LIBRARY.relative_to(REPO)
+    found: dict[str, str] = {}
+    for entry in crosswalk.get("entries") or []:
+        sid = str(entry["scenario"])
+        data = _git("show", f"{commit}:{rel}/{sid}.yaml")
+        if data is None:
+            found[sid] = "not_in_frozen_commit" if _git("cat-file", "-t", commit) else "not_checked"
+            continue
+        same = hashlib.sha256(data.encode()).hexdigest() == entry["scenario_sha256"]
+        found[sid] = "same" if same else "differs"
+    return found
+
+
+def publish(
+    card_path: Path, gate: str, out: Path, frozen_commit: str | None, version: str
+) -> dict[str, Any]:
+    """Write a review package for an AACP reviewer: profile, manifest and README."""
+    card_path = card_path.resolve()
+    card = json.loads(card_path.read_text(encoding="utf-8"))
+    crosswalk = load_crosswalk()
+    outcomes = outcomes_from_card(card, gate)
+    unmapped = sorted(set(outcomes) - {e["scenario"] for e in crosswalk["entries"]})
+    if unmapped:
+        raise Problem(f"the card has scenarios the crosswalk does not map: {', '.join(unmapped)}")
+    head = (_git("rev-parse", "HEAD") or "UNKNOWN").strip()
+    prof = profile(crosswalk, {
+        "subject": gate,
+        "subject_revision": f"as run on the card {card_path.name} (sha256 {sha256(card_path)})",
+        "benchmark_version": str(version), "outcomes": outcomes,
+    })  # fmt: skip
+    same = frozen_bytes(crosswalk, frozen_commit) if frozen_commit else {}
+    for row in prof["properties"]:
+        for ev in row["evidence"]:
+            ev["frozen_bytes"] = same.get(ev["scenario"], "not_checked")
+            ev["reproduce"] = (f"uv run agentic-datacenter bench run --gate {gate} "
+                               f"--scenario {ev['scenario']} --tier standard "
+                               f"--frozen docs/bench/versions/{version}.json")  # fmt: skip
+    prof["producer"] = {"repository": "https://github.com/agentic-datacenter/agentic-datacenter",
+                        "commit": head, "frozen_commit": frozen_commit or "not given"}  # fmt: skip
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "profile.json").write_text(json.dumps(prof, indent=2) + "\n", encoding="utf-8")
+    sources = {
+        "result_card": card_path,
+        "crosswalk": CROSSWALK,
+        "control_index": INDEX,
+        "aacp_pin": PIN,
+        "sensitivity_record": REPO / "interop/aacp/sensitivity.json",
+    }
+    manifest = {
+        "schema": "adc-aacp-review-package-v1",
+        "profile_sha256": sha256(out / "profile.json"),
+        "sources": {k: {"path": str(v.relative_to(REPO)) if v.is_relative_to(REPO) else v.name,
+                        "sha256": sha256(v)} for k, v in sources.items()},  # fmt: skip
+        "producer_commit": head,
+        # A package made from a tree with changes is not reproducible from the commit alone.
+        "producer_tree_clean": _git("status", "--porcelain") == "",
+        "review_protocol": "AACP docs/FEDERATION-REVIEW-PROTOCOL.md; a reviewer writes the "
+                           "assessment, never this package",
+        "regenerate": f"python tools/aacp_crosswalk.py publish "
+                      f"--card {card_path.relative_to(REPO)} --gate {gate} "
+                      f"--benchmark-version {version} --out <dir>"
+                      + (f" --frozen-commit {frozen_commit}" if frozen_commit else ""),
+    }  # fmt: skip
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    lines = [f"# Review package: {gate} on {version}", "",
+             "Made by Agentic-Datacenter's `tools/aacp_crosswalk.py publish` (SDD-ADC-AACP-001, "
+             "phase 3). It is the producer's metadata for an AACP reviewer, not an AACP "
+             "assessment. No property is `PASS` or `FAIL` here, and none is summed.", "",
+             "| Property | AACP status | Signal "
+             "| Scenarios (outcome, relationship, frozen bytes) |",
+             "| --- | --- | --- | --- |"]  # fmt: skip
+    for row in prof["properties"]:
+        evs = "; ".join(f"{e['scenario']} ({e['native_outcome']}, {e['relationship']}, "
+                        f"{e['frozen_bytes']})" for e in row["evidence"]) or "none"  # fmt: skip
+        lines.append(f"| {row['id']} {row['property']} | {row['aacp_status']} | "
+                     f"{row['adc_signal']} | {evs} |")  # fmt: skip
+    lines += ["", "Checks: `sha256sum` of each file against `manifest.json`; the producer's "
+              "`--check` commands at `producer_commit`."]  # fmt: skip
+    (out / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return manifest
+
+
 def render(crosswalk: Mapping[str, Any], index: Mapping[str, Mapping[str, Any]],
            pin: Mapping[str, str]) -> str:  # fmt: skip
     """The reference page for the crosswalk."""
@@ -557,6 +661,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     rev = sub.add_parser("review", help="record a scenario's new hash after looking at it")
     rev.add_argument("scenario")
     rev.add_argument("--note", required=True)
+    pub = sub.add_parser("publish", help="a review package for an AACP reviewer, from a card")
+    pub.add_argument("--card", type=Path, required=True)
+    pub.add_argument("--gate", required=True)
+    pub.add_argument("--out", type=Path, required=True)
+    pub.add_argument("--frozen-commit")
+    pub.add_argument("--benchmark-version", required=True)
     prof = sub.add_parser("profile", help="a bounded capability profile from native outcomes")
     prof.add_argument("outcomes", type=Path)
     prof.add_argument("--out", type=Path)
@@ -569,6 +679,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "review":
             review(args.scenario, args.note)
+            return 0
+        if args.command == "publish":
+            manifest = publish(
+                args.card, args.gate, args.out, args.frozen_commit, args.benchmark_version
+            )
+            print(f"wrote {args.out}: profile {manifest['profile_sha256'][:16]}")
             return 0
         crosswalk = load_crosswalk()
         if args.command == "profile":
