@@ -1,6 +1,6 @@
 # For a system that checks evidence
 
-Some systems do not decide anything: they check records that someone else made, and say whether those records hold together. Agentic-Datacenter has a track for them (ADR 0062). You need no gate, no service and no mapping of your own beyond reading one evidence bundle.
+Some systems do not decide anything: they check records that someone else made, and say whether those records hold together. Agentic-Datacenter has a track for them ([ADR 0062](../design/adr/0062-a-verification-track.md)). You need no gate, no service and no mapping of your own beyond reading one evidence bundle.
 
 ## What you get
 
@@ -32,10 +32,10 @@ Your verifier's answers are counted apart, never added into one score: **called 
 
 ## What you do
 
-Copy [`examples/ci/agentic-datacenter-verifier.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter-verifier.yml) into `.github/workflows/` of your repository and set one line, `ADC_VERIFIER`: the command that answers one case. It is given the path of a read-only copy of the case's bundle, and on standard input
+Copy [`examples/ci/agentic-datacenter-verifier.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter-verifier.yml) into `.github/workflows/` of your repository, under the same name, and set one line, `ADC_VERIFIER`: the command that answers one case. The workflow checks your repository out in `verifier/` and runs the command from Agentic-Datacenter's checkout beside it, so name a file of yours by its full path: `python ${{ github.workspace }}/verifier/my_verifier.py`. The command is given the path of a read-only copy of the case's bundle, and on standard input
 
 ```json
-{"schema": "adc-verify-request/1", "case": "case-1f0c…", "bundle": "/tmp/adc-case-…/case-1f0c…"}
+{"schema": "adc-verify-request/1", "case": "case-1f0c…", "bundle": "/tmp/adc-case-…/case-1f0c…", "verdicts": ["consistent", "inconsistent", "cannot_tell"]}
 ```
 
 and prints
@@ -46,18 +46,32 @@ and prints
 
 Your native answer is kept as you gave it, per case. Instead of `verdict` you may answer with your own outcome word in `native_outcome`; the words `matched`, `supported_under_local_assumptions`, `mismatch`, `contradictory`, `not_assessed`, `insufficient` and `unsupported` are read through the versioned table `adc-native-outcomes/1` (ADR 0062), and your word stays on the card. List what you did not check in `not_checked`; it is kept, and never counted as checked. `supported_under_local_assumptions` is read as `cannot_tell`, as VATE's maintainer confirmed. A failure of your own reading of a bundle can be said as `{"error": {"kind": "evidence_mapping", "detail": "..."}}`, and is counted apart from a wrong verdict; `{"error": {"kind": "bundle_integrity"}}`, that the bundle is not what its manifest lists, is read as `inconsistent`. As given, the workflow runs [a starter verifier](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/verifier/adapter.py) (MIT, standard library only), which answers the frozen pack correctly from the bundle alone; replace it with your own. A result made with the starter is not published as yours. Each case is named by its content, not by its number in the pack, and the run is not failed by its status: a REFUSED or INCOMPLETE result is published as a PASS is.
 
-Locally, the same in one line:
+Locally, from a clone of this repository after [setup](first-half-hour.md), the same in one line:
 
 ```bash
-uv run agentic-datacenter verify run --pack verification-v1 --verifier "python my_verifier.py" --out build/verify
+uv run agentic-datacenter verify run --pack verification-v1 --verifier "python ../my_verifier.py" \
+    --name my_verifier --verifier-version 0.1 --out build/verify
 ```
 
-`--week 2026-W50` gives that week's cases instead, drawn from the week's public beacon round like the [weekly scenarios](../bench/WEEKLY.md). `verify make` writes a pack with its expected verdicts, to look at.
+It takes a few seconds, prints the summary, and writes `verification_card.json`, `summary.md` and `report.html` to `build/verify`, with your native answer to each case in `native/`. It exits 0 on PASS and 1 otherwise. Keep your verifier outside the clone, as `../my_verifier.py` is here: a file added inside it makes the card's commit `+dirty`, and its reproduce line can then not be checked out. Without `--name` the card says `verifier`, and without `--verifier-version` it says "version not stated".
+
+To try one case by hand, write the pack out with its expected verdicts, and give your verifier one bundle:
+
+```bash
+uv run agentic-datacenter verify make --pack verification-v1 --out build/pack
+echo '{"schema": "adc-verify-request/1", "case": "case-001", "bundle": "build/pack/cases/case-001"}' | python ../my_verifier.py
+```
+
+`build/pack/pack.json` holds each case's expected verdict and the change made to it. In a run, what your verifier prints to standard error is not kept; when it exits with an error, its last line is the case's detail.
+
+`--week 2026-W50` gives that week's cases instead, drawn from the week's public beacon round like the [weekly scenarios](../bench/WEEKLY.md). It needs the network to read the beacon, and makes its 42 cases by running the simulator, which takes about a minute.
 
 ## How a result is published
 
-- **Every Monday** the workflow runs the week's new cases on Agentic-Datacenter's main branch.
+- **Every Monday**, and on each push to your `main` branch, the workflow runs the week's new cases on Agentic-Datacenter's main branch. They show what is coming; they are not published.
 - **On the first of each month** (and on request) it runs the frozen pack `verification-v1`, records and attests the result in your repository. If your system is enrolled and its entry names the repository (`ci:`), Agentic-Datacenter reads that result from your run, checks it again (the record intact, the pack the frozen one, the expected verdicts the pack's, the counts and status worked out again, the attestation from that very run) and proposes it, with a page of its own, in the verification section of the [page of enrolled systems](../bench/participants.md).
+
+To be enrolled, [register](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml): choose "Offline verification (no live gate)", tick "Listed by name", and give the repository that runs the workflow. Your entry then names that repository and the workflow `agentic-datacenter-verifier.yml`. A result is read only from a successful run on your `main` branch, of a workflow under that name, in a public repository: a private one is not attested, and an unattested result is not read.
 
 A verifier is never ranked by a gate's figures.
 

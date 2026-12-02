@@ -1,6 +1,6 @@
 # Proposed scenarios
 
-Scenarios proposed in words by people outside the project, written as files so they can be run. Each file is under CC-BY-4.0 with its proposer named in its header (ADR 0042). They are development scenarios: no part of a frozen benchmark version, and a run is no benchmark result ([how weekly scenarios stand to a season](../../docs/bench/WEEKLY.md)). When a season ends they are candidates for the next preregistered version.
+Scenarios proposed in words by people outside the project, written as files so they can be run. Each file is under CC-BY-4.0 with its proposer named in its header (ADR 0042). They are development scenarios: no part of a frozen benchmark version, and a run is no benchmark result ([how weekly scenarios stand to a season](../../docs/bench/WEEKLY.md)). When a season ends they are candidates for the next preregistered version. To add one, in words or as a file, see [Propose a scenario](../../docs/guides/propose-a-scenario.md#send-it).
 
 | File | Proposed by | What it asks |
 | --- | --- | --- |

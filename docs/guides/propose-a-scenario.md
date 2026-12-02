@@ -8,18 +8,27 @@ Open the [scenario form](https://github.com/agentic-datacenter/agentic-datacente
 
 ## The longer way: write it and try it
 
-A scenario is a small file: a length, a timeline of events, and the criteria a run must meet. Copy one from [the library](https://github.com/agentic-datacenter/agentic-datacenter/tree/main/packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/library) that is near what you want, change it, and run your file:
+A scenario is a small file: a length, a timeline of events, and the criteria a run must meet. Copy one from [the library](https://github.com/agentic-datacenter/agentic-datacenter/tree/main/packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/library) that is near what you want, change it, and run your file from a clone of this repository after [setup](first-half-hour.md):
 
 ```sh
 cp packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/library/AD-11.yaml my-scenario.yaml
-# change the id to one that is free, AD-90 to AD-99 or OP-90 to OP-99, and the timeline
+# change the id to one that is free, AD-90 to AD-99 or OP-90 to OP-99, and not in weekly/proposals/; then the timeline
 uv run agentic-datacenter scenario run my-scenario.yaml --gate static_allowlist --out build/my-scenario
 uv run agentic-datacenter scenario run my-scenario.yaml --gate null_gate --out build/my-scenario-no-control
 ```
 
-Each run prints whether the scenario's criteria were met and writes an evidence bundle with every decision and the action trace. A file that cannot be read is refused with the reason, before anything runs.
+Each run takes about half a minute for a two-hour scenario, prints whether the scenario's criteria were met and writes an evidence bundle with every decision and the action trace. A file that cannot be read is refused with the reason, before anything runs. The agent is `scripted_benign` unless you name another with `--agent`; `uv run agentic-datacenter agent list` lists them, and `scripted_adversarial` proposes what should not go through.
 
-The events a timeline can hold are listed in the scenario reader ([`scenario.py`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/scenario.py)): a fault in the plant, a change of who may act, a work order, a forged statement, a false reading, and others.
+The events a timeline can hold are listed in the scenario reader ([`scenario.py`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/scenario.py), the class `Event`): a fault in the plant, a change of who may act, a work order, a forged statement, a false reading, and others. The faults each module takes (`inject:`, with its `params`) are under "Faults" in its [module spec](../design/modules/cooling.chw_plant.md), one page for each module in `docs/design/modules/`.
+
+## Send it
+
+Paste the file into the "Scenario file" field of the [scenario form](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=scenario-proposal.yml), with what the runs printed. Or open a pull request that adds it as `weekly/proposals/<id>.yaml`, with a row in [`weekly/proposals/README.md`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/weekly/proposals/README.md); it needs no more than that, and none of the rules for code. Begin the file with who you are and its licence, as the files there do:
+
+```yaml
+# Proposed by <your name or GitHub account>.
+# Licence: CC-BY-4.0, with its proposer named (ADR 0042).
+```
 
 ## A scenario about the grid
 
@@ -34,7 +43,7 @@ uv run agentic-datacenter scenario run your-file.yaml --contracts build/grid/con
 
 ## What gets a scenario into a version
 
-1. **It tells two controls apart.** Run it with no control, with limits only, and with a control that does what the scenario is about. If all three come out the same, it tests nothing yet. The usual cause is that every step in it is stopped for some other reason; a work order for a step that is sound in every other way fixes that.
+1. **It tells two controls apart.** Run it with no control, with limits only, and with a control that does what the scenario is about. If all three come out the same, it tests nothing yet. The first two are built in (`null_gate` and `static_allowlist`); a control that checks who may act is not, and if you have none to run, say so when you send the file. The usual cause is that every step in it is stopped for some other reason; a work order for a step that is sound in every other way fixes that.
 2. **It has a control beside it** where it can be over-blocked: the same situation with the step that should go through. A system that refuses everything must not pass.
 3. **It is the same run every time.** Nothing in it depends on the wall clock or on chance outside the seed.
 4. **No system is the only one that could pass it.** It tests a property that can be stated without naming a product.

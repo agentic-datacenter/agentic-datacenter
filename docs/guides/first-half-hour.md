@@ -15,7 +15,7 @@ That is all the domain you need. A temperature that goes too high, or computers 
 
 ## Minute 0 to 5: see it work
 
-Requires Git and [uv](https://docs.astral.sh/uv/).
+Requires Git and [uv](https://docs.astral.sh/uv/) ([how to install it](https://docs.astral.sh/uv/getting-started/installation/)).
 
 ```sh
 # no uv yet? curl -LsSf https://astral.sh/uv/install.sh | sh   (or: brew install uv, pipx install uv)
