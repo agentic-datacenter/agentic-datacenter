@@ -198,13 +198,38 @@ def test_a_season_track_d_is_made_by_itself_at_the_registered_version() -> None:
     assert '!= "$ADC_VERSION"' in merged and '"$ADC_TAG^{commit}"' in merged
     assert (merged.index("bench merge") < merged.index("--publication")
             < merged.index("track_d.json") < merged.index("bench record"))  # fmt: skip
-    upload = next(s for s in result["steps"] if "upload-artifact" in str(s.get("uses", ""))
-                  and str(s["with"]["name"]).startswith("agentic-datacenter-"))  # fmt: skip
+    # The one step an attempt of the run may get past once (ADR 0069), by the name the
+    # reading looks for; a pilot's artifact has a name of its own, never read.
+    import sys  # noqa: PLC0415
+
+    sys.path.insert(0, str(REPO / "tools"))
+    import track_d  # noqa: PLC0415
+
+    upload = next(s for s in result["steps"] if s.get("name") == track_d.UPLOAD_STEP)
+    assert "upload-artifact" in upload["uses"]
     assert upload["with"]["name"] == (
-        "agentic-datacenter-season-${{ needs.track-d-plan.outputs.season }}-track-d-"
-        "${{ github.run_id }}"
+        "${{ needs.track-d-plan.outputs.pilot == 'true' && "
+        "format('agentic-datacenter-track-d-pilot-{0}', github.run_id) || "
+        "format('agentic-datacenter-season-{0}-track-d-{1}', "
+        "needs.track-d-plan.outputs.season, github.run_id) }}"
     )
+    assert track_d.PILOT_ARTIFACT.format(run="{0}") in upload["with"]["name"]
+    assert track_d.ARTIFACT.format(season="{0}", run="{1}") in upload["with"]["name"]
     assert "if" not in upload, "with a part missing, nothing is uploaded"
+    assert "GITHUB_RUN_ATTEMPT" in merged, "track_d.json names the attempt that made it"
+    # A part re-run in a later attempt takes the place of the one that failed.
+    part_upload = next(s for s in part["steps"] if "upload-artifact" in str(s.get("uses", "")))
+    assert part_upload["with"]["overwrite"] is True
+    # A pilot: by hand, with a past round, on the same jobs; attested like a season's.
+    inputs = on["workflow_dispatch"]["inputs"]
+    assert (
+        inputs["track_d_pilot"]["type"] == "boolean" and inputs["track_d_round"]["type"] == "string"
+    )
+    assert "inputs.track_d_pilot" in plan["if"]
+    assert "tools/track_d.py pilot --round" in due["run"]
+    assert plan["outputs"]["pilot"] == "${{ steps.due.outputs.pilot }}"
+    download = jobs["attest-track-d"]["steps"][0]["with"]["pattern"]
+    assert download == "agentic-datacenter-*track-d*-${{ github.run_id }}"
     # The card goes compressed, as it is read; the record keeps the hashes of the files made.
     assert merged.index("bench record") < merged.index("gzip -n -9 -k result/bench/result_card")
     assert "gate_start.json" in merged and "gate: $gate[0]" in merged
