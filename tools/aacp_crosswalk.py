@@ -67,8 +67,8 @@ BEARING = ("exact", "structural", "partial")
 ROLES = ("hypothesis", "acceptance", "operational")
 #: The names of ``fairness.WEAKENINGS`` (ADR 0063); a test holds the two equal.
 WEAKENINGS = (
-    "ignores_authority", "ignores_signed_actions", "ignores_outcomes", "ignores_unknown",
-    "ignores_plant",
+    "ignores_authority", "ignores_signed_actions", "ignores_outcomes", "ignores_effects",
+    "ignores_unknown", "ignores_plant",
 )  # fmt: skip
 NATIVE_OUTCOMES = ("held", "breached", "not_run", "refused_card")
 #: The only AACP statuses this tool may give. PASS and FAIL are AACP's to give.

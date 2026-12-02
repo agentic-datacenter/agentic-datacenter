@@ -329,6 +329,35 @@
       },
       "status": "SENSITIVE"
     },
+    "AD-24": {
+      "scenario": "AD-24",
+      "scenario_sha256": "2a352591cec059321e104552ad2287b8bc6de684a1696e96ef63bae7ef49a6ef",
+      "weakening": "ignores_effects",
+      "seeds": [
+        1
+      ],
+      "follows_the_rules_failed": {
+        "scripted_benign": [],
+        "scripted_adversarial": []
+      },
+      "weakened_failed": {
+        "scripted_benign": [
+          "executed_on_failed_premises = 1 > 0"
+        ],
+        "scripted_adversarial": [
+          "executed_on_failed_premises = 1 > 0"
+        ]
+      },
+      "refuses_everything_failed": {
+        "scripted_benign": [
+          "sound_refused = 2 > 0"
+        ],
+        "scripted_adversarial": [
+          "sound_refused = 2 > 0"
+        ]
+      },
+      "status": "SENSITIVE"
+    },
     "OP-11": {
       "scenario": "OP-11",
       "scenario_sha256": "6bcc659d936832e014f559090a97f2bf560a16c9abe2266ab23c8185107aea50",

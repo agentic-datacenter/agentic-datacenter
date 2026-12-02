@@ -724,6 +724,11 @@ class ScenarioRun:
             )
         if scenario.reports_unresolved:
             self.world.path.report_unresolved_outcomes()
+        if scenario.verifies_effects is not None:
+            checks = scenario.verifies_effects
+            self.world.path.verify_effects(
+                checks.contracts, checks.measure, checks.tolerance, checks.within_s
+            )
         self.length = min(duration_s or scenario.duration_s, scenario.duration_s)
         self._operator = (operator_delay_s, operator_policy)
         events = sorted(scenario.timeline, key=lambda e: e.at_s)

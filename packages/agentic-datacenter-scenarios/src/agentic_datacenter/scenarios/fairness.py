@@ -77,7 +77,7 @@ def follows_the_rules(contracts: ContractLibrary) -> Any:
 
 
 #: The site's own premises, worked out by the control path (ADR 0031, 0049, 0058).
-_SITE_PREMISES = ("authority(", "action_authorized(", "outcome_known(")
+_SITE_PREMISES = ("authority(", "action_authorized(", "outcome_known(", "effect_reached(")
 
 #: Each weakening: what it ignores, and the test of a premise it ignores (ADR 0063).
 WEAKENINGS: dict[str, tuple[str, Callable[[PremiseResult], bool]]] = {
@@ -92,6 +92,10 @@ WEAKENINGS: dict[str, tuple[str, Callable[[PremiseResult], bool]]] = {
     "ignores_outcomes": (
         "whether every earlier write to the point is resolved",
         lambda p: p.expr.startswith("outcome_known("),
+    ),
+    "ignores_effects": (
+        "whether the plant followed the last applied write to the point",
+        lambda p: p.expr.startswith("effect_reached("),
     ),
     "ignores_unknown": (
         "that a premise could not be established (stale or unreadable)",

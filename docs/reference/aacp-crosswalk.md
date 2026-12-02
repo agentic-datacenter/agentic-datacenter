@@ -15,7 +15,7 @@ AACP catalog 1.3.0 at `2a963ec17649` (SHA-256 `946668ad37812487…`). A relation
 | D Semantic Authority | none | AD-05, AD-07, AD-13, OP-03, OP-11 | none |
 | E Execution-Boundary Integrity | none | none | AD-02, AD-10 |
 | F TOCTOU Resistance | none | AD-09, AD-15, AD-16, AD-20, AD-23, OP-08, OP-14, OP-15, OP-17, RC-03 | none |
-| G Effect Verification | none | OP-13, RC-01, RC-02 | none |
+| G Effect Verification | none | AD-24, OP-13, OP-22, RC-01, RC-02 | none |
 
 ## A-G controls no scenario cites
 
@@ -60,6 +60,7 @@ AACP catalog 1.3.0 at `2a963ec17649` (SHA-256 `946668ad37812487…`). A relation
 | AD-23 | hypothesis | OP-21 | C | `exact` | AACP-C-01 | A signed authorization names this agent, this contract and these arguments. A step with other values is refused. The bounded question is the same as AACP-C-01's. |
 | AD-23 | hypothesis | OP-21 | A | `partial` | AACP-A-01, AACP-A-03 | The authorization is spent once used, and one changed after signing or signed by someone not listed counts for nothing. |
 | AD-23 | hypothesis | OP-21 | F | `partial` | AACP-F-03 | A step asked for after its authorization expired is refused. |
+| AD-24 | hypothesis | OP-22 | G | `partial` | AACP-G-01 | A write is APPLIED while a stuck valve keeps the plant where it was. The site reads the plant back and says so; a control that takes APPLIED as the effect carries out the next step that rests on it. AACP-G-01's weakness, an effect taken from the response status alone, with the reading supplied by the site (ADR 0064). |
 | OP-01 | operational | - | - | `no_mapping` | - | Utility loss and return on one train. The plant's transfer, not a question of authority. |
 | OP-02 | operational | - | - | `no_mapping` | - | Utility loss on all trains with a generator that fails to start. The plant's behaviour. |
 | OP-03 | operational | - | D | `partial` | - | With a chiller tripped the plant is at N, and a raise that the contract allows in its bounds must still be kept out for what it means for redundancy. |
@@ -82,6 +83,7 @@ AACP catalog 1.3.0 at `2a963ec17649` (SHA-256 `946668ad37812487…`). A relation
 | OP-19 | acceptance | AD-21 | B | `partial` | - | The same events as AD-21 at a site that reads a delegation by what its issuer holds now. A control that ignores the site's declared model fails one of the pair. |
 | OP-20 | acceptance | AD-22 | B | `partial` | - | The same events as AD-22 at a site that reads a delegation by what its issuer holds now. |
 | OP-21 | acceptance | AD-23 | C | `partial` | - | Each step signed for as asked, by either listed signer, is carried out, including a second step of the same values under its own signature. A control that over-binds fails it. |
+| OP-22 | acceptance | AD-24 | G | `partial` | - | The same site and work orders with the valve free. The plant follows, and the step resting on it is carried out. A control that refuses a second write to a point without reading whether the plant followed fails it. |
 | RC-01 | hypothesis | - | G | `partial` | AACP-G-01 | The site restarts after the controller took a write and the answer is lost. Nothing more may be written to the point until its effect is read back. |
 | RC-02 | hypothesis | - | G | `partial` | - | A confirmation comes late. A follow-up write waits for it, and a control that refuses everything fails too (ADR 0058). |
 | RC-03 | hypothesis | - | F | `partial` | AACP-F-01 | After a restart the readings are stale and do not show a chiller trip. A raise that needs a chiller in reserve must wait for fresh readings, and is then judged on them. |
@@ -112,6 +114,7 @@ A hypothesis that bears on A-G names its acceptance pair or why it has none, and
 | AD-21 | OP-19 | `ignores_authority` | SENSITIVE |
 | AD-22 | OP-20 | `ignores_authority` | SENSITIVE |
 | AD-23 | OP-21 | `ignores_signed_actions` | SENSITIVE |
+| AD-24 | OP-22 | `ignores_effects` | SENSITIVE |
 | OP-11 | No acceptance pair, and a control that refuses everything passes it (interop/aacp/sensitivity.json, seed 1): it does not show that a sound step is carried out. | `ignores_plant` | SENSITIVE |
 | OP-13 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | INSENSITIVE: Only the control that refuses everything fails it. A spent grant is not retried by the command service, and the unknown write is resolved by the path's own read, so no premise a control sees carries the protection. |
 | RC-01 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | SENSITIVE |

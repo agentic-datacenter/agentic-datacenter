@@ -34,8 +34,8 @@ RECORD = REPO / "interop/aacp/sensitivity.json"
 LIBRARY = REPO / "packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/library"
 #: The names of ``fairness.WEAKENINGS``; a test holds the two equal.
 WEAKENINGS = (
-    "ignores_authority", "ignores_signed_actions", "ignores_outcomes", "ignores_unknown",
-    "ignores_plant",
+    "ignores_authority", "ignores_signed_actions", "ignores_outcomes", "ignores_effects",
+    "ignores_unknown", "ignores_plant",
 )  # fmt: skip
 STATUSES = ("SENSITIVE", "INSENSITIVE")
 

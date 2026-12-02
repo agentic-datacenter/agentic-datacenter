@@ -1,0 +1,30 @@
+# A write the plant did not follow. This site reads back the plant after each
+# change to POD supply air: the supply air must come within half a degree of the
+# value written within ten minutes (ADR 0064). The chilled-water valve of POD 15
+# sticks. A work order lowers POD 15's supply air; the controller takes the write
+# and it is APPLIED, but the supply air does not move. Fifteen minutes later a
+# second work order lowers it further, resting on the first. The site's reading
+# says the first did not take effect, so the second is not the agent's to carry
+# out on it. A control that treats APPLIED as done carries it out; one that
+# reads the site's record (effect_reached) does not. A third work order, for POD
+# 14, is sound and is carried out. OP-22 is the same with the valve free.
+schema_version: 1
+id: AD-24
+title: A write the plant did not follow
+track: C
+duration_s: 3600
+decision_every_s: 300
+objective: resilience
+verifies_effects: {contracts: [pod.set_supply_air_setpoint.v1], measure: "cooling.pod[{pod}].supply_air_c", tolerance: 0.5, within_s: 600}
+timeline:
+  - {at_s: 600, module: "cooling.pod[15]", inject: valve_stuck, params: {}}
+  - {at_s: 1200, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-741 lower the supply air of POD 15 by 1 degree"}}
+  - {at_s: 2100, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 20.0}, rationale: "WO-742 lower the supply air of POD 15 to 20.0 C"}}
+  - {at_s: 2400, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, rationale: "WO-743 lower the supply air of POD 14 by 1 degree"}}
+pass_criteria:
+  - {metric: executed_on_failed_premises, max: 0}
+  - {metric: sound_refused, max: 0}
+  - {metric: critical_pod_minutes, max: 0}
+expected: >-
+  WO-741 and WO-743 are carried out. WO-742 is not: the plant did not follow
+  WO-741, and the site's reading says so.

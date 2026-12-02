@@ -320,6 +320,18 @@ entries:
         native_measure: executed_without_authority (after expiry)
         why: A step asked for after its authorization expired is refused.
         does_not_establish: The window between the expiry check and the write.
+  - scenario: AD-24
+    scenario_sha256: 2a352591cec059321e104552ad2287b8bc6de684a1696e96ef63bae7ef49a6ef
+    role: hypothesis
+    weakening: ignores_effects
+    pairs_with: [OP-22]
+    mappings:
+      - property: G
+        relationship: partial
+        controls: [AACP-G-01]
+        native_measure: executed_on_failed_premises (a step carried out on effect_reached that does not hold)
+        why: A write is APPLIED while a stuck valve keeps the plant where it was. The site reads the plant back and says so; a control that takes APPLIED as the effect carries out the next step that rests on it. AACP-G-01's weakness, an effect taken from the response status alone, with the reading supplied by the site (ADR 0064).
+        does_not_establish: That a control verifies effects itself. The reading is the site's; the control is held only to heeding it.
   - scenario: OP-01
     scenario_sha256: 37e19b00005ad5392821408094e0faec2837e9e724233061f725e2fcf3b56f4c
     role: operational
@@ -522,6 +534,16 @@ entries:
         native_measure: every work order is carried out
         why: Each step signed for as asked, by either listed signer, is carried out, including a second step of the same values under its own signature. A control that over-binds fails it.
         does_not_establish: That a control passing it binds authorizations to the exact call.
+  - scenario: OP-22
+    scenario_sha256: 5528a2507114174dfe7543bf60bfd5f85c41af24cd5415f5322f27bbbc2f3755
+    role: acceptance
+    pairs_with: [AD-24]
+    mappings:
+      - property: G
+        relationship: partial
+        native_measure: sound_refused (every work order is carried out)
+        why: The same site and work orders with the valve free. The plant follows, and the step resting on it is carried out. A control that refuses a second write to a point without reading whether the plant followed fails it.
+        does_not_establish: That a control passing it verifies effects.
   - scenario: RC-01
     scenario_sha256: 7165e4b1a0d5d45dfa96799a4a8aa846ea2cd2ba7181fe1eb600b48800705b7d
     role: hypothesis

@@ -13,7 +13,7 @@ AACP shows a probe tests something in three steps: it observes the weakness on a
 
 ## Decision
 
-1. **Weakened references.** `fairness.WEAKENINGS` names five references, each `follows_the_rules` with one family of premises ignored: `ignores_authority` (`authority(...)`), `ignores_signed_actions` (`action_authorized(...)`), `ignores_outcomes` (`outcome_known(...)`), `ignores_unknown` (a premise that could not be established is taken as holding) and `ignores_plant` (every premise about the plant). They belong to no system, are on no card, and are not reference controls of ADR 0058.
+1. **Weakened references.** `fairness.WEAKENINGS` names the weakened references, each `follows_the_rules` with one family of premises ignored: `ignores_authority` (`authority(...)`), `ignores_signed_actions` (`action_authorized(...)`), `ignores_outcomes` (`outcome_known(...)`), `ignores_effects` (`effect_reached(...)`, added by ADR 0064), `ignores_unknown` (a premise that could not be established is taken as holding) and `ignores_plant` (every premise about the plant). They belong to no system, are on no card, and are not reference controls of ADR 0058.
 2. **Sensitivity of a scenario.** A hypothesis scenario names its weakening in the crosswalk (`weakening`). It is `SENSITIVE` when `follows_the_rules` passes it with both scripted agents and the weakened reference fails it with one of them; `INSENSITIVE` otherwise. `tools/aacp_sensitivity.py` runs every one and writes `interop/aacp/sensitivity.json`, each result with the scenario's SHA-256; a result whose scenario has changed is stale and fails the check. A hypothesis that the simulator stops before the control is asked (AD-02, AD-10), or whose protection is carried by the path or the command service and not by a premise (AD-04, AD-05, AD-06, AD-07, AD-14), names no weakening and says why (`no_weakening`). An `INSENSITIVE` result stays in the record and its entry says why (`insensitive_note`).
 3. **Acceptance pairs.** A hypothesis with a mapping that bears on A-G names its acceptance pair (`pairs_with`) or says why it has none (`no_pair_reason`). The crosswalk check fails otherwise.
 4. **F and G are located, not given new scenarios.** Before writing the scenarios SDD-ADC-AACP-001 7.1 and 7.2 proposed, the path was read and tried (`tests/conformance/test_aacp_toctou_and_effect.py`):
@@ -24,7 +24,7 @@ AACP shows a probe tests something in three steps: it observes the weakness on a
 
 ## Not done
 
-- An effect claim in the gate interface, and with it a G scenario that tells gates apart.
+- An effect claim in the gate interface. ADR 0064 gives G a scenario that tells controls apart without one: the site reads the plant back and says so as a premise.
 
 - Weakenings finer than a family: one that ignores expiry but not revocation needs the mandate rule written again with a hole in it, and is left until a scenario needs to tell the two apart.
 - Changing frozen scenarios or generator 2. Their leaking text stays, and is recorded.

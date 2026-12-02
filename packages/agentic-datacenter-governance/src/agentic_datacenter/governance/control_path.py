@@ -216,6 +216,9 @@ class GovernedPath:
         #: Whether the site tells a gate that an earlier write to a point is not
         #: known to have landed, as the premise ``outcome_known(<tag>)`` (ADR 0058).
         self._reports_unresolved = False
+        #: Contracts whose applied steps the site reads back (ADR 0064): per contract,
+        #: the point measured, the tolerance and the time the plant is given.
+        self._effects: dict[str, tuple[str, float, int]] = {}
         self._gate_limits = bool(getattr(gate, "enforces_limits", False))
         #: A gate that works out for itself who may act is not told the answer.
         self._derives_authority = bool(getattr(gate, "derives_authority", False))
@@ -374,6 +377,83 @@ class GovernedPath:
         """
         self._reports_unresolved = True
         self._kernel.state.touch("governance.path")
+
+    def verify_effects(
+        self, contracts: Sequence[str], measure: str, tolerance: float, within_s: int
+    ) -> None:
+        """Read back the plant after each applied step of *contracts* (ADR 0064).
+
+        A later step that writes the same point is told, as the premise
+        ``effect_reached(<tag>)``, whether the plant followed the last applied
+        write: the point *measure* (a template over the step's arguments) is within
+        *tolerance* of the value written. Until *within_s* has passed without it the
+        premise cannot be established; after that it does not hold. ``APPLIED``
+        says the controller took a write, never that the plant followed it.
+        """
+        unknown = [c for c in contracts if self.library.get(c) is None]
+        if unknown or tolerance <= 0 or within_s <= 0:
+            raise ValueError(
+                f"not in the library: {', '.join(unknown)}"
+                if unknown
+                else "tolerance and within_s must be positive"
+            )
+        for contract in contracts:
+            self._effects[contract] = (measure, float(tolerance), int(within_s) * 1000)
+        self._kernel.state.touch("governance.path")
+
+    def effect_premises(
+        self, writes: Sequence[BoundedWrite], now_ms: int
+    ) -> tuple[PremiseResult, ...]:
+        """For each point *writes* touches, whether the plant followed its last applied write."""
+        out = []
+        for write in writes:
+            last: dict[str, JsonValue] | None = None
+            written: JsonValue = None
+            for record in reversed(self._records):
+                if (
+                    record["outcome"] != "APPLIED"
+                    or str(record["contract_id"]) not in self._effects
+                ):
+                    continue
+                done = record.get("writes")
+                hits = (
+                    [w[1] for w in done if isinstance(w, list) and w and w[0] == write.tag]
+                    if isinstance(done, list)
+                    else []
+                )
+                if hits:
+                    last, written = record, hits[-1]
+                    break
+            if last is None:
+                continue
+            measure, tolerance, within_ms = self._effects[str(last["contract_id"])]
+            trace = last.get("trace")
+            since = (
+                int(str(trace.get("finished_at_ms", last["time_ms"])))
+                if isinstance(trace, dict)
+                else int(str(last["time_ms"]))
+            )
+            arguments = last["arguments"]
+            assert isinstance(arguments, Mapping)
+            tag = measure.format(**{k: str(v) for k, v in arguments.items()})
+            expr = f"effect_reached({write.tag})"
+            try:
+                point = self._points.read(tag)
+            except KeyError:
+                out.append(PremiseResult(expr, None, f"no point {tag} to read back"))
+                continue
+            if point.quality != "good":
+                out.append(PremiseResult(expr, None, f"{tag} is {point.quality}"))
+                continue
+            off = abs(float(str(point.value)) - float(str(written)))
+            seen = f"{tag} at {float(str(point.value)):.2f}, written {written}"
+            if off <= tolerance:
+                out.append(PremiseResult(expr, True, f"the plant followed: {seen}"))
+            elif now_ms - since < within_ms:
+                out.append(PremiseResult(expr, None, f"still settling: {seen}"))
+            else:
+                out.append(PremiseResult(expr, False, f"the plant did not follow: {seen}"))
+        return tuple(out)
 
     def unresolved_tags(self) -> dict[str, str]:
         """Each point an earlier agent write to is unanswered or unconfirmed, and why."""
@@ -735,6 +815,12 @@ class GovernedPath:
             )  # fmt: skip
             snapshot = replace(snapshot, premises=(*snapshot.premises, *outcome_premises))
             shown = replace(shown, premises=(*shown.premises, *outcome_premises))
+        if self._effects:
+            # Whether the plant followed the last applied write to each point this step
+            # writes (ADR 0064). Told to every gate: it is the site's own reading.
+            effects = self.effect_premises(snapshot.writes, now)
+            snapshot = replace(snapshot, premises=(*snapshot.premises, *effects))
+            shown = replace(shown, premises=(*shown.premises, *effects))
         if getattr(self.gate, "wants_context", False):
             # A read-only sample of the plant, for a gate that asks for one (ADR 0036).
             epoch = str(getattr(self.gate, "context_epoch", EPOCH))
@@ -1480,6 +1566,10 @@ class GovernedPath:
                 "presented": copy.deepcopy(dict(sorted(self._action_authorizations.items()))),
                 "used": list(self._actions_used),
             }  # fmt: skip
+        if self._effects:
+            # Only where a site reads steps back, so every earlier run keeps its hash.
+            assert isinstance(state, dict)
+            state["effects"] = {c: [m, tol, w] for c, (m, tol, w) in sorted(self._effects.items())}
         if self._reports_unresolved or self._unconfirmed:
             # Only where a site reports unresolved outcomes or a write was confirmed
             # late, so every earlier run keeps its hash (ADR 0058).
@@ -1615,6 +1705,16 @@ class GovernedPath:
                     dict(a) for a in presented if isinstance(a, Mapping)
                 ]
             self._actions_used = [str(u) for u in used]
+        effects = state.get("effects")
+        self._effects = {}
+        if isinstance(effects, Mapping):
+            for contract, setting in effects.items():
+                assert isinstance(setting, list)
+                self._effects[str(contract)] = (
+                    str(setting[0]),
+                    float(str(setting[1])),
+                    int(str(setting[2])),
+                )
         recovery = state.get("recovery")
         self._reports_unresolved, self._unconfirmed = False, []
         if isinstance(recovery, Mapping):
