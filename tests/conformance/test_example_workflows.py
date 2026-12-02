@@ -76,3 +76,30 @@ def test_a_result_is_made_on_the_frozen_version_of_the_open_season(path: Path) -
     run = str(looked_up[0]["run"])
     assert 'git checkout -q "$version"' in run and "uv sync --frozen" in run
     assert looked_up[0]["if"] in ("matrix.track == 'stable'", "env.ADC_RESULT == 'yes'")
+
+
+def test_a_result_is_made_in_parts_that_each_fit_a_hosted_runner() -> None:
+    """A month's result runs one seed per job and is merged into one card, or not uploaded.
+
+    The standard benchmark with both reference controls takes longer than a hosted job
+    may run (six hours); one seed of it takes a third of that.
+    """
+    flow = _flow(REPO / "examples/ci/agentic-datacenter.yml")
+    gate, result = flow["jobs"]["gate"], flow["jobs"]["result"]
+    parts = str(gate["strategy"]["matrix"]["part"])
+    assert "'[1, 2, 3]'" in parts and "17 2 1 * *" in parts
+    assert {"track": "canary", "part": 2} in gate["strategy"]["matrix"]["exclude"]
+    bench = next(str(s["run"]) for s in gate["steps"] if "bench run" in str(s.get("run", "")))
+    assert "--first-seed $ADC_PART --seeds 1" in bench and "tier=standard" in bench
+    for name in (s.get("with", {}).get("name", "") for s in gate["steps"]):
+        assert not str(name).startswith("agentic-datacenter-stable-result"), "a part is no result"
+    # The parts are checked to be all there and of one commit, then merged and recorded.
+    script = "\n".join(str(s.get("run", "")) for s in result["steps"])
+    assert "for part in 1 2 3" in script and "code_commit" in script
+    assert 'git checkout -q "$ADC_COMMIT"' in script
+    assert script.index("bench merge") < script.index("check.txt") < script.index("bench record")
+    upload = next(s for s in result["steps"] if "upload-artifact" in str(s.get("uses", "")))
+    assert upload["with"]["name"] == "agentic-datacenter-stable-result-${{ github.run_id }}"
+    assert "if" not in upload, "with a part missing, no result is uploaded"
+    assert "id-token" not in (result.get("permissions") or {})
+    assert flow["jobs"]["attest"]["needs"] == ["gate", "result"]
