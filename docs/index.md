@@ -21,7 +21,7 @@ Open `build/first-run/index.html` to compare the same chiller trip with and with
 2. **[Register](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml):** three fields, nothing to install. Your system is named only if you tick the box.
 3. **Keep testing:** copy [one workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into your repository and set one line.
 
-After Season 1, seasons of four weeks follow one another, so registration is always open. Every season runs on the frozen `benchmark-v1.9`, and [the calendar](bench/PUBLIC_TEST.md#seasons) gives each deadline. A system that decides nothing, and only finds, records or verifies, takes part too: [which way in](guides/which-way-in.md).
+After Season 1, seasons of four weeks follow one another, so registration is always open. Season 1 runs on the frozen `benchmark-v1.9`, every later season on `benchmark-v1.10`, and [the calendar](bench/PUBLIC_TEST.md#seasons) gives each deadline. A system that decides nothing, and only finds, records or verifies, takes part too: [which way in](guides/which-way-in.md).
 
 Running it to develop, test, evaluate or benchmark your system is free under the [Business Source License 1.1](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/LICENSE). The examples, the wire format and the rule for signed mandates are MIT, and your adapter and your system stay yours. A scenario file you write for the library is CC-BY-4.0, with your name in its header.
 
