@@ -22,6 +22,10 @@ Whoever runs Agentic-Datacenter on a measured dataset of their own gives the att
 
 `docs/media/agentic_datacenter_visual.mp4` and `docs/media/agentic_datacenter_visual.webp` were made by the owner of this repository, based on this project, and are under the licence of this repository. They show a rendered, illustrative facility, not a real site.
 
+## Vocabularies read at a pinned commit
+
+**Agent Authority Conformance Profiles (AACP)**, `https://github.com/darklordVirtual/agent-authority-conformance`, Apache-2.0. Read at the commit in `AACP_PIN` by `tools/aacp_crosswalk.py import`. The file `interop/aacp/controls-v1.3.0.index.json` holds the id, property and title of each control in its catalog 1.3.0, with the commit and SHA-256 they were taken from; no probe contract, normative basis or other text is copied. The names of the properties A-G and the relationship vocabulary of its native claim mapping are used in `interop/aacp/crosswalk.yaml` (SDD-ADC-AACP-001).
+
 ## Services used at run time
 
 | Service | Used by | What is taken from it |
