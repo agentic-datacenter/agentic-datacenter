@@ -297,3 +297,34 @@ def test_a_version_that_is_not_pinned_is_listed_with_its_problem_and_without_a_v
         (entry,) = tool.registrations([_issue(31, "2026-11-20T10:00:00Z", _body(given, raw=True),
                                               [])], DEADLINE)  # fmt: skip
         assert "version" not in entry and "not a 40-character commit SHA" in entry["problem"]
+
+
+# --- a system is named only with its consent ----------------------------------------
+
+LISTING = (
+    "\n### Listed by name (optional)\n\n"
+    "- [{}] List this system by name in docs/bench/participants.md\n"
+)
+
+
+def test_a_registration_that_did_not_tick_listed_by_name_is_counted_but_not_named() -> None:
+    unticked = _issue(1, "2026-12-01T10:00:00Z", _body("abc") + LISTING.format(" "), [])
+    no_field = _issue(2, "2026-12-01T10:00:00Z", _body("def"), [])
+    for entry in _tool().registrations([unticked, no_field], DEADLINE):
+        assert entry["listed"] is False
+        assert entry["version"] and entry["text_sha256"], "still checkable"
+        for key in ("gate", "project_url", "attached", "opened_by", "url"):
+            assert key not in entry, key
+
+
+def test_a_registration_that_ticked_listed_by_name_is_named() -> None:
+    ticked = _issue(3, "2026-12-01T10:00:00Z", _body("ghi") + LISTING.format("x"), [])
+    (entry,) = _tool().registrations([ticked], DEADLINE)
+    assert entry["listed"] is True and entry["gate"] == "My Gate"
+    assert entry["opened_by"] == "someone" and entry["url"].endswith("/3")
+
+
+def test_a_registration_whose_text_cannot_be_read_is_not_named() -> None:
+    issue = _issue(4, "2026-12-01T10:00:00Z", "edited", [("2026-12-01T11:00:00Z", "other")])
+    (entry,) = _tool().registrations([issue], DEADLINE)
+    assert entry["listed"] is False and "opened_by" not in entry and "url" not in entry
