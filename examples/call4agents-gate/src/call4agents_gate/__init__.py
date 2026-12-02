@@ -25,7 +25,7 @@ step Agentic-Datacenter allows through it:
   read here.
 
 Install it with ``call4agents==0.8.0`` beside Agentic-Datacenter, and run it as
-``--gate call4agents``. See README.md.
+``--gate call4agents_example``. See README.md.
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ _NEXT: contextvars.ContextVar[Callable[[], Any]] = contextvars.ContextVar("next"
 class Call4AgentsGate:
     """Decides from the site's record; carries out through Call4Agents."""
 
-    name = "call4agents"
+    name = "call4agents_example"
     #: GOVERNED: the gate releases the writes it allowed (control_path.execute).
     profile = "GOVERNED"
     #: It checks signed authorizations of exact steps itself (ADR 0049).
