@@ -400,10 +400,18 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     every = [f for part in covered for f in part]
     assert sorted(every) == files and len(every) == len(set(every)), "each file in one part"
     assert paths["bench"] == ["tests/bench"]
-    assert paths["rest"] == ["packages", "tests", "--ignore=tests/scenario", "--ignore=tests/bench"]
+    assert paths["rest"] == ["packages", "tests", "--ignore=tests/scenario", "--ignore=tests/bench",
+                             "--ignore=tests/conformance"]  # fmt: skip
+    # tests/conformance is run once, by the conformance job, with the same install as the
+    # parts, and it records which requirement each test verifies.
+    conformance = flow["jobs"]["conformance"]
+    ran = " ".join(str(s.get("run", "")) for s in conformance["steps"])
+    assert "uv sync --frozen --all-groups" in ran
+    assert "--req-report build/requirements-conformance.json tests/conformance" in ran
     # A skipped job counts as a passed check, so the last job always runs and asks.
-    assert trace["needs"] == "suite" and trace["if"] == "always()"
+    assert trace["needs"] == ["suite", "conformance"] and trace["if"] == "always()"
     runs = [str(s.get("run", "")) for s in trace["steps"]]
     assert any('test "${SUITE:-success}" = "success"' in r for r in runs)
+    assert any('test "${CONFORMANCE:-success}" = "success"' in r for r in runs)
     checked = next(r for r in runs if "tools/traceability.py" in r)
-    assert all(f"build/requirements-{part}.json" in checked for part in parts)
+    assert all(f"build/requirements-{part}.json" in checked for part in [*parts, "conformance"])
