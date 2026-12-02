@@ -154,12 +154,12 @@ The profile is published only after the crosswalk is accepted, with every row bo
 | --- | --- | --- |
 | 1 | pin, importer, crosswalk, coverage, regression, leak scan of the library, profile tool | implemented |
 | 2 | weakened references and the sensitivity record (ADC-AAC-010), acceptance pairs or reasons (ADC-AAC-011), leak scan of the weekly generators, F and G located on the path (section 7), both checks in CI | implemented under ADR 0063 |
-| 3 | a site that reads back the plant and a G pair (ADR 0064); a review package from a published card (`publish`), the first for REMORA on `benchmark-v1.7`; AACP bindings of the reference controls, run by AACP's runner | implemented; the package awaits a reviewer |
+| 3 | a site that reads back the plant and a G pair (ADR 0064); a review package from a published card (`publish`), the first for REMORA on `benchmark-v1.7`; AACP bindings of the reference controls, run by AACP's runner | implemented; the package reviewed in AACP, `CONSISTENT`, `AUTHOR_RUN` |
 
 ### 9.1 What phase 3 showed
 
 - **AACP's runner on this project's reference controls** (AACP `reports/adc-fb08d2b-*`): on the limits-only control, P-C-01 (AD-23), P-A-01 (AD-23) and P-G-01 (AD-24) are observed and discriminated, and the AACP report gives C `FAIL`, nothing else, since A and G are `partial`. On `follows_the_rules` all three are not observed and sensitive, and the report gives no `PASS`. The scenario's claim to test C is thereby checked by AACP's own method, not only by this project's sensitivity record.
-- **REMORA on `benchmark-v1.7`** (`interop/aacp/review/remora-benchmark-v1.7/`): every mapped scenario held; every scenario on that version has the bytes its mapping was reviewed at; C is `UNTESTED`, because AD-23 came after that version; nothing is `PASS`. AACP's schema accepts the package.
+- **REMORA on `benchmark-v1.7`** (`interop/aacp/review/remora-benchmark-v1.7/`): every mapped scenario held; every scenario on that version has the bytes its mapping was reviewed at; C is `UNTESTED`, because AD-23 came after that version; nothing is `PASS`. AACP's schema accepts the package, and AACP's review (`interop/reviews/adc-remora-benchmark-v1.7.review.json` there), which derives each outcome again from the card fetched at the pinned commit, finds it `CONSISTENT`. Producer, subject and reviewer share a maintainer, so it is `AUTHOR_RUN`, not independent. AACP's `controls` workflow reproduced both bindings on a clean runner.
 
 ## 10. Non-claims
 
