@@ -33,7 +33,7 @@ Testing and evaluation are free under the licence. A gate connected over HTTP or
 ## What you do not get
 
 - **No certification, and no claim of safety in production.** The facility is generic and not calibrated against a real data center.
-- **A result no better than the scenarios.** No season has reported a result yet. The only published results are of REMORA, the authors' own system, on `benchmark-v1.7`, made before any season and counted for none. No run has been reproduced on a second machine.
+- **A result no better than the scenarios.** No season has reported a result yet. The only published results are of REMORA, the authors' own system, on `benchmark-v1.7`, kept as they are and counted for no season. No run has been reproduced on a second machine.
 - **No compliance.** A card can document testing, for example as input to a risk-management file. It is not conformity with any regulation.
 
 ## The risk, said plainly

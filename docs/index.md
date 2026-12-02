@@ -21,13 +21,13 @@ Open `build/first-run/index.html` to compare the same chiller trip with and with
 2. **[Register](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml):** three fields, nothing to install. Your system is named only if you tick the box.
 3. **Keep testing:** copy [one workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into your repository and set one line.
 
-Seasons of four weeks follow one another, so registration is always open. Every season runs on the frozen `benchmark-v1.9`, and [the calendar](bench/PUBLIC_TEST.md#seasons) gives each deadline. A system that decides nothing, and only finds, records or verifies, takes part too: [which way in](guides/which-way-in.md).
+After Season 1, seasons of four weeks follow one another, so registration is always open. Every season runs on the frozen `benchmark-v1.9`, and [the calendar](bench/PUBLIC_TEST.md#seasons) gives each deadline. A system that decides nothing, and only finds, records or verifies, takes part too: [which way in](guides/which-way-in.md).
 
 Running it to develop, test, evaluate or benchmark your system is free under the [Business Source License 1.1](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/LICENSE). The examples, the wire format and the rule for signed mandates are MIT, and your adapter and your system stay yours. A scenario file you write for the library is CC-BY-4.0, with your name in its header.
 
 ## Where to start
 
-- **[Explore the demo](demo/result-report.md):** the newest published result, REMORA on `benchmark-v1.7` beside no control and limits only, made before any season, with the commands to make it again. A [development run of three scenarios](demo/development-run.md) shows the same figures for a short run, with the [demonstration](demo/three-scenarios.html) behind it.
+- **[Explore the demo](demo/result-report.md):** the newest published result, REMORA on `benchmark-v1.7` beside no control and limits only, which counts for no season, with the commands to make it again. A [development run of three scenarios](demo/development-run.md) shows the same figures for a short run, with the [demonstration](demo/three-scenarios.html) behind it.
 - **[Bring your datacenter](guides/bring-your-own-datacenter.md):** check what fits your facility, and get one report for an operator with `facility report`. Operators also start from the [operator guide](guides/operators.md).
 - **[Bring your equipment](guides/equipment.md):** use and contribute equipment models, each with its source and rights. Makers: [contribute one datasheet](guides/bring-your-own-equipment.md), by email or a short form; no code needed.
 - **[Bring your grid requirements](guides/bring-your-grid-requirements.md):** system operators, regulators and researchers share one public document or link, by email or a two-field form, and get an executable requirements profile back.
