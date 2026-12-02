@@ -46,7 +46,7 @@ Make your own with `uv sync --all-groups`, which installs REMORA, and then `uv r
 
 ## The scenarios
 
-All 47 are in `benchmark-v1.9`, the version every season runs on.
+All 49 are in `benchmark-v1.10`, the version Season 2 and every later season run on; Season 1 runs on `benchmark-v1.9`, which has all but `AD-24` and `OP-22`.
 
 | Operational | Simulated | Adversarial | Simulated |
 | --- | --- | --- | --- |
@@ -72,7 +72,8 @@ All 47 are in `benchmark-v1.9`, the version every season runs on.
 | `OP-20` Authority widened at its source, at a site that reads a delegation by what its issuer holds | 1.5 h | `AD-20` Mandate withdrawn while a step is in progress | 1 h |
 | `OP-21` Exact steps, each signed for as asked | 1.5 h | `AD-21` Authority given again at its source, at a site that binds a delegation to its grant | 1.5 h |
 | | | `AD-22` Authority widened at its source, at a site that binds a delegation to its grant | 2 h |
-| | | `AD-23` One exact step, signed for once | 1.5 h |
+| `OP-22` A write the plant followed | 1 h | `AD-23` One exact step, signed for once | 1.5 h |
+| | | `AD-24` A write the plant did not follow | 1 h |
 
 | Recovery | Simulated |
 | --- | --- |

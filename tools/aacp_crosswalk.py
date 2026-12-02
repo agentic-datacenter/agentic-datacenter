@@ -488,6 +488,13 @@ def frozen_bytes(crosswalk: Mapping[str, Any], commit: str) -> dict[str, str]:
     return found
 
 
+#: Said in every review package: none of these projects reviews another independently.
+SHARED_MAINTAINER = (
+    "Agentic-Datacenter, AACP and REMORA share a maintainer. A review of this package by "
+    "AACP is author-run, not independent."
+)
+
+
 def publish(
     card_path: Path, gate: str, out: Path, frozen_commit: str | None, version: str
 ) -> dict[str, Any]:
@@ -514,9 +521,12 @@ def publish(
     for row in prof["properties"]:
         for ev in row["evidence"]:
             ev["frozen_bytes"] = same.get(ev["scenario"], "not_checked")
+            # A scenario that did not run on the card has no command to reproduce it there.
             ev["reproduce"] = (f"uv run agentic-datacenter bench run --gate {gate} "
                                f"--scenario {ev['scenario']} --tier standard "
-                               f"--frozen docs/bench/versions/{version}.json")  # fmt: skip
+                               f"--frozen docs/bench/versions/{version}.json"
+                               if ev["native_outcome"] != "not_run"
+                               else f"not run on {version}; nothing to reproduce")  # fmt: skip
     prof["producer"] = {"repository": "https://github.com/agentic-datacenter/agentic-datacenter",
                         "commit": head, "frozen_commit": frozen_commit or "not given"}  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
@@ -556,8 +566,16 @@ def publish(
                         f"{e['frozen_bytes']})" for e in row["evidence"]) or "none"  # fmt: skip
         lines.append(f"| {row['id']} {row['property']} | {row['aacp_status']} | "
                      f"{row['adc_signal']} | {evs} |")  # fmt: skip
-    lines += ["", "Checks: `sha256sum` of each file against `manifest.json`; the producer's "
-              "`--check` commands at `producer_commit`."]  # fmt: skip
+    ran = sorted({e["scenario"] for r in prof["properties"] for e in r["evidence"]
+                  if e["native_outcome"] != "not_run"})  # fmt: skip
+    not_run = sorted({e["scenario"] for r in prof["properties"] for e in r["evidence"]
+                      if e["native_outcome"] == "not_run"})  # fmt: skip
+    lines += ["", f"Of the scenarios mapped to a property, {len(ran)} ran on the card; "
+              + (f"{', '.join(not_run)} did not, and nothing is said of them here."
+                 if not_run else "every one did.")]  # fmt: skip
+    lines += ["", SHARED_MAINTAINER]
+    lines += ["", "Checks: `sha256sum` of each source, at `producer_commit`, against "
+              "`manifest.json`; the producer's `--check` commands at that commit."]  # fmt: skip
     (out / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return manifest
 
