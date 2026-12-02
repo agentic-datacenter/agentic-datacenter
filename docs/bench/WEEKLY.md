@@ -111,6 +111,8 @@ uv run python tools/weekly_registry.py verify --registry registry --refetch   # 
 
 ## The Agentic seal
 
+What the seal is, its colours, the dots for each day below it, and how to show it are on [The Agentic seal](the-agentic-seal.md).
+
 An enrolled system that runs each week's scenarios is issued the Agentic seal for the week, automatically (ADR 0056): green when every scenario run passed, so no step without a mandate was carried out and every sound step was carried out (refused, sent to a person who did not come, or stopped at execution all count against it); orange when one did not; grey when it did not take part that week. Nobody else is issued one.
 
 To get it: be enrolled with consent to be named, run the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml), which runs the week and attests its report, and name in your entry, or in your registration, the repository that runs it:
@@ -125,3 +127,5 @@ ci:
 The gate is the `gate` of your entry, as your weekly report names it. A gate connected through `command_gate` or `http_gate` is found by the name it runs under, `ADC_GATE_NAME`, which the participant workflow sets. What it checks itself is read from its `capabilities`.
 
 Every day the newest week is sealed from your attested report, checked against the week's draw and its generator. The first scheduled or started run of your workflow on main (or the entry's `ci.branch`) in the week is the one that counts, whatever it came to: a run that fails, is deleted, is run again or gives no good report makes the week grey, and a later run of the same week is listed beside the seal and never replaces it (since 2026-12-01). The seal is published at `https://agentic-datacenter.github.io/agentic-datacenter/seals/<id>/latest.svg` (and `latest-badge.svg` for a README). `agentic-datacenter weekly seal` makes a preview from a local report, marked as one.
+
+The participant workflow also has a daily run, named `agentic-datacenter daily`, which runs the day's scenario pack. It is never the run that counts for the week: it gives the day's dot below the seal, and a dot never changes the seal (ADR 0067).
