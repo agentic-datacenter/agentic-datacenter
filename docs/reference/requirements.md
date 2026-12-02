@@ -32,14 +32,14 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-BEN-001` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_heldout_and_freeze.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-002` | 9 | yes | `agentic-datacenter-scenarios` | `tests/scenario/test_op03_op10_ad01_ad03.py` |
 | `ADC-BEN-003` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/bench/test_utility_measures.py`<br>`tests/property/test_counterfactual_identity.py` |
-| `ADC-BEN-004` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_fairness.py`<br>`tests/bench/test_release_gate.py`<br>`tests/conformance/test_result_card.py` |
+| `ADC-BEN-004` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_fairness.py`<br>`tests/bench/test_release_gate.py`<br>`tests/conformance/test_result_card.py`<br>`tests/conformance/test_season_ledger.py` |
 | `ADC-BEN-005` | 9 | yes | `agentic-datacenter-scenarios` | `tests/conformance/test_gate_cli.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-006` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_merge.py`<br>`tests/bench/test_parallel_replay.py`<br>`tests/conformance/test_result_card.py`<br>`tests/scenario/test_op13_ad09_governed.py` |
 | `ADC-BEN-007` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_release_gate.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-008` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/bench/test_bounded_replay.py` |
 | `ADC-BEN-009` | 9 | yes | `agentic-datacenter-scenarios` | `tests/bench/test_fairness.py`<br>`tests/conformance/test_result_card.py` |
 | `ADC-BEN-010` | 24 | no | none | `tests/conformance/test_weekly.py` |
-| `ADC-BEN-011` | 32 | no | none | `tests/conformance/test_audit2_release_check.py`<br>`tests/conformance/test_audit_holes.py`<br>`tests/conformance/test_audit_release_gate.py`<br>`tests/conformance/test_bench_check_values.py`<br>`tests/conformance/test_release_check.py`<br>`tests/conformance/test_result_status.py` |
+| `ADC-BEN-011` | 32 | no | none | `tests/conformance/test_audit2_release_check.py`<br>`tests/conformance/test_audit_holes.py`<br>`tests/conformance/test_audit_release_gate.py`<br>`tests/conformance/test_bench_check_values.py`<br>`tests/conformance/test_release_check.py`<br>`tests/conformance/test_report_caveats.py`<br>`tests/conformance/test_result_status.py` |
 | `ADC-BEN-012` | 35 | no | none | `tests/bench/test_resume.py` |
 | `ADC-BEN-013` | 36 | no | none | `tests/conformance/test_weekly_registry.py` |
 | `ADC-BEN-014` | 37 | no | none | `tests/bench/test_cache.py` |

@@ -252,6 +252,31 @@
       "recorded_on": "2026-12-01",
       "prev": "172f369e9e5471f35e24e31c6361360a55d7c13d0dab7edfa8ffca2ff1922cb6",
       "hash": "df4ac7a94b31fba7d350f77241517d4820ca36219a0d18124f0ba65ee3adb4b3"
+    },
+    {
+      "date": "2026-12-02",
+      "plan": {
+        "first_opened": "2026-11-20",
+        "first_deadline": "2027-01-13T12:00:00Z",
+        "length_days": 28,
+        "listed": 13,
+        "versions": [
+          {
+            "from_season": 1,
+            "tag": "benchmark-v1.9"
+          },
+          {
+            "from_season": 2,
+            "tag": "benchmark-v1.10"
+          }
+        ]
+      },
+      "reason": "benchmark-v1.10 named for Season 2 and later, before Season 2 opens on 2027-01-13 (PREREGISTRATION.md, entry of 2026-12-02). Season 1 is unchanged on benchmark-v1.9.",
+      "after_opening": [],
+      "breaks": "",
+      "recorded_on": "2026-12-02",
+      "prev": "df4ac7a94b31fba7d350f77241517d4820ca36219a0d18124f0ba65ee3adb4b3",
+      "hash": "b2d8c8faca99d13c08e6f8d68d837214920a8d271075671df982db4738726a71"
     }
   ]
 }
