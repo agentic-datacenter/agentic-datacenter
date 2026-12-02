@@ -35,13 +35,13 @@
   "environment": "Linux x86_64, 4 CPUs, Python 3.12, uv sync --frozen --all-groups",
   "partitions": {
    "conformance": {
-    "passed": 1440,
-    "failed": 6,
+    "passed": 1441,
+    "failed": 5,
     "skipped": 2,
     "failed_tests": [
-     "tests/conformance/test_weekly_seals.py::test_only_an_attestation_by_the_very_run_on_main_counts (5 parameters): fails identically on the baseline commit d5961e9; not caused by this work, not changed by it (ADC-BEN-016)",
-     "tests/conformance/test_authorship.py::test_no_commit_names_an_ai_tool_as_author_committer_or_co_author: the branch's commits carry the session's git identity; see blockers"
-    ]
+     "tests/conformance/test_weekly_seals.py::test_only_an_attestation_by_the_very_run_on_main_counts (5 parameters): fails identically on the baseline commit d5961e9; not caused by this work, not changed by it (ADC-BEN-016)"
+    ],
+    "note": "test_authorship.py failed before the branch's commits were re-authored to the maintainer's identity at the maintainer's request; it passes on the re-authored branch"
    },
    "rest": {
     "passed": 1627,
@@ -207,7 +207,6 @@
   "live drand relay fetch: relays are not reachable from this sandbox; BLS verification is tested on a recorded round only"
  ],
  "blockers": [
-  "Commit authorship: the environment's git identity names an AI tool, which CONTRIBUTING and tests/conformance/test_authorship.py forbid. Rewriting the branch's authors needs a force-push, which was not done without the maintainer's decision.",
   "DF-STATE-02 (outstanding writes) cannot be shown at the gate interface; disabled with its blocker."
  ],
  "licence_changes": "py-ecc 8.0.0 (MIT) with eth-utils, eth-typing, eth-hash (MIT) and toolz, cytoolz (BSD-3-Clause) as the beacon group/extra; recorded in THIRD_PARTY_NOTICES.md and ADR 0063. No existing licence or attribution changed."
