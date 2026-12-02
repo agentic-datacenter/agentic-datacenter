@@ -68,6 +68,11 @@ Every result is checked again on every pull request, by `tools/check_results.py`
 ## What runs today, and what does not yet
 
 - **Entries from a registration** (`enroll`): the job makes the entry and pushes its branch. GitHub does not yet let this repository's jobs open a pull request (an organization setting), so a maintainer opens it from the link the job gives. Until that setting is changed, an entry is proposed by a person, not by the job alone.
+<<<<<<< HEAD
 - **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`). For each month, the first scheduled or started run on that branch with a result artifact is the one read, and a later run of the month never replaces it, so `ci:` is best added once the workflow makes a result that checks out. The artifact is read only up to 64 MiB: a larger one is refused before its files are read. No result has been read this way yet.
 - **A system that only verifies evidence** is never listed as a gate: its results are in the verification section, by counts (ADR 0062).
+=======
+- **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`), its monthly result on the first of the month. No result has been read this way yet.
+- **A system that only verifies evidence** is never listed as a gate: its results are in the verification section, by counts (ADR 0062). Its workflow is `agentic-datacenter-verifier.yml`; its monthly result on `verification-v1` is read like any other, and no seal is issued for its week yet, so its weekly runs are not judged as a gate's.
+>>>>>>> 87677a9 (Say what is read from a verifier's workflow, and that no result has been read from a run yet)
 
