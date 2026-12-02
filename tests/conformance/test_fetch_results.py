@@ -70,6 +70,8 @@ def _run(run_id: int, number: int, created: str = "2026-12-01T02:17:00Z",
 
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    # The runs here are made up from 2026-11-20; the date a run counts from has its own test.
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-11-01T00:00:00Z")
     shutil.copytree(REPO / "docs/bench/versions", tmp_path / "docs/bench/versions")
     (tmp_path / "docs/bench/participants").mkdir()
     entry = tmp_path / "docs/bench/participants/acme.yaml"
@@ -193,6 +195,23 @@ def test_the_first_result_run_of_the_month_counts_and_a_later_one_never_replaces
     assert fetch.candidates(yaml.safe_load(world["entry"].read_text())) == [], (
         "the month's run is listed: the later run is never read"
     )
+
+
+def test_no_result_run_before_the_workflow_could_make_one_counts(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before #187 no participant's result run fitted a hosted job, so none could count.
+
+    The month's run is then the first from 2026-12-03, a run started by hand as well.
+    """
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    first = _run(RUN - 1, 7)  # 1 December: refused by any check, and not the month's run
+    world["runs"] = [_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch"), first]
+    assert fetch.sync(world["root"]) == [f"acme: run {RUN} proposed: https://github.com/x/pull/9"]
+    result = yaml.safe_load(world["entry"].read_text())["results"][0]
+    assert result["counted"] == {"month": "2026-12", "run_number": 8, "result_runs_in_month": 1}
+    world["runs"] = [first]
+    assert fetch.candidates(yaml.safe_load(ENTRY.format(sha=SHA))) == []
 
 
 def test_a_run_of_another_branch_or_event_does_not_count(world: dict) -> None:

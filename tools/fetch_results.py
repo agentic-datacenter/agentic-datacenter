@@ -126,6 +126,10 @@ def _listed(entry: Mapping[str, Any], run: int) -> bool:
 
 #: The events of a run that may make a result to report (examples/ci).
 RESULT_EVENTS = ("schedule", "workflow_dispatch")
+#: No result run made before this counts. Until #187 split a month's result into jobs, the
+#: participant workflow could not make one within a hosted job's six hours, so no run
+#: before it could check out; the month's run is the first from here, for every system.
+RESULTS_FROM = "2026-12-03T00:00:00Z"
 #: Pages of 100 runs read at most.
 MAX_PAGES = 10
 
@@ -167,7 +171,8 @@ def candidates(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
     every = sorted(_all_runs(repository, workflow), key=lambda r: (_number(r), int(r["id"])))
     on = str(entry["ci"].get("branch") or "main")
     eligible = [r for r in every if r.get("head_branch") == on
-                and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"]  # fmt: skip
+                and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"
+                and str(r.get("created_at", "")) >= RESULTS_FROM]  # fmt: skip
     months = sorted({str(r.get("created_at", ""))[:7] for r in eligible}, reverse=True)
     for month in months:
         in_month = [r for r in eligible if str(r.get("created_at", ""))[:7] == month]
