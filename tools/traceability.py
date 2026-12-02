@@ -23,6 +23,9 @@ import yaml
 
 REQ = re.compile(r"ADC-([A-Z]{2,3})-(\d{3})")
 SDD = "docs/design/SDD-ADC-001.md"
+#: Design documents whose requirement ids are traced with SDD-ADC-001's; their stage is
+#: a row of its section 13 (ADR 0063).
+MORE_SDDS = ("docs/design/SDD-ADC-CSA-001.md",)
 
 
 def sdd_requirements(text: str) -> set[str]:
@@ -142,6 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     args = parser.parse_args(argv)
     text = (args.repo / SDD).read_text(encoding="utf-8")
+    defined = sdd_requirements(text)
+    for more in MORE_SDDS:
+        defined |= sdd_requirements((args.repo / more).read_text(encoding="utf-8"))
     root = tomllib.loads((args.repo / "pyproject.toml").read_text(encoding="utf-8"))
     stage = int(root["tool"]["agentic-datacenter"]["stage"])
     report: dict[str, dict[str, list[str]]] = {}
@@ -150,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
             for outcome, nodeids in outcomes.items():
                 report.setdefault(req_id, {}).setdefault(outcome, []).extend(nodeids)
     problems, notes = check(
-        sdd_requirements(text), stage_requirements(text), stage, report, claims(args.repo),
+        defined, stage_requirements(text), stage, report, claims(args.repo),
         frozenset(args.verified_elsewhere),
     )  # fmt: skip
     for note in notes:
