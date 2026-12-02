@@ -33,6 +33,9 @@ sys.path.insert(0, str(REPO / "tools"))
 import cards  # noqa: E402
 import track_d  # noqa: E402
 
+#: The real check of an attestation, before a test stands one in.
+ATTESTATION = track_d.check_results.attestation
+
 #: The commit the workflow ran from (HEAD), the entry's version, and the version registered
 #: for season 1, all different: Track D runs the registered one.
 HEAD = "b" * 40
@@ -272,14 +275,20 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         seen["checked"].append(dict(result))
         return list(seen.get("refuse", []))
 
-    def attestation(result: Any, repo: Path = root) -> list:
+    def attestation(result: Any, repo: Path = root, verify: Any = None) -> list:
         return [] if result["version"] == HEAD else ["not attested by that run"]
+
+    def secret_for(round_number: int) -> str:
+        if isinstance(seen.get("beacon"), Exception):
+            raise seen["beacon"]
+        return SECRET
 
     monkeypatch.setattr(track_d.github_api, "get", get)
     monkeypatch.setattr(track_d.github_api, "request", request)
     monkeypatch.setattr(track_d.github_api, "propose", propose)
     monkeypatch.setattr(track_d, "problems", problems)
     monkeypatch.setattr(track_d.check_results, "attestation", attestation)
+    monkeypatch.setattr(track_d.heldout_beacon, "secret_for", secret_for)
     monkeypatch.setattr(track_d.subprocess, "run", lambda *a, **k: None)
     monkeypatch.setattr(track_d, "closed", lambda now, plan=None: [track_d.seasons.season(1)])
     return seen
@@ -389,6 +398,83 @@ def test_an_attestation_of_another_run_refuses_it(world: dict) -> None:
     world["runs"] = [world["runs"][0], {**_run(RUN, 9), "head_sha": "f" * 40}]
     _sync(world)
     assert "not attested" in world["told"][0] and "no_track_d" in _listed(world)
+
+
+def _cert(run: int = RUN, commit: str = HEAD) -> list[dict[str, Any]]:
+    cert = {"runInvocationURI": f"https://github.com/acme/gate/actions/runs/{run}/attempts/1",
+            "sourceRepositoryDigest": commit}  # fmt: skip
+    return [{"verificationResult": {"signature": {"certificate": cert}}}]
+
+
+def _unavailable(path: Path, repository: str) -> list[dict[str, Any]]:
+    raise track_d.check_results.VerifyUnavailable("gh: HTTP 503, rate limit exceeded")
+
+
+@pytest.mark.parametrize(
+    ("verify", "final"),
+    [
+        (lambda path, repository: _cert(), False),  # verified: the result
+        (lambda path, repository: [], True),  # a clean answer that none holds
+        (lambda path, repository: _cert(run=1), True),  # made by another run
+        (lambda path, repository: _cert(commit="e" * 40), True),  # from another commit
+    ],
+)
+def test_an_attestation_that_does_not_hold_is_final_at_once(
+    world: dict, monkeypatch: pytest.MonkeyPatch, verify: Any, final: bool
+) -> None:
+    monkeypatch.setattr(track_d.check_results, "attestation", ATTESTATION)
+    monkeypatch.setattr(track_d, "VERIFY", verify)
+    _sync(world)
+    assert ("no_track_d" in _listed(world)) is final
+    assert bool(_listed(world)["results"]) is not final
+
+
+def test_an_attestation_check_that_gives_no_answer_is_tried_again_for_seven_days(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(track_d.check_results, "attestation", ATTESTATION)
+    monkeypatch.setattr(track_d, "VERIFY", _unavailable)
+    line = _sync(world)[0]
+    assert "read again" in line and "rate limit" in line
+    assert world["proposed"] == [] and world["told"] == [] and "no_track_d" not in _listed(world)
+    assert not (world["root"] / "results/acme/season-1-track-d").exists()
+    # Seven days after the run ended it is final, and says why.
+    late = AFTER + track_d.PATIENCE
+    track_d.sync(world["root"], now=late)
+    why = _listed(world)["no_track_d"][0]["why"]
+    assert "attestation could not be verified for 7 days" in why
+
+
+def test_a_beacon_that_does_not_answer_is_tried_again_for_seven_days(world: dict) -> None:
+    world["beacon"] = track_d.heldout_beacon.BeaconError("the relays disagree on the round")
+    assert "read again" in _sync(world)[0] and "no_track_d" not in _listed(world)
+    world["beacon"] = OSError("connection refused")
+    assert "read again" in _sync(world)[0] and world["told"] == []
+    track_d.sync(world["root"], now=AFTER + track_d.PATIENCE)
+    assert "beacon could not be read for 7 days" in _listed(world)["no_track_d"][0]["why"]
+
+
+def test_gh_gives_a_clean_none_or_no_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    check = track_d.check_results
+
+    def gh(code: int, err: str = "", out: str = "[]") -> Any:
+        return lambda *a, **k: SimpleNamespace(returncode=code, stderr=err, stdout=out)
+
+    monkeypatch.setattr(check.subprocess, "run", gh(1, "Error: no attestations found for x"))
+    assert check.gh_verify_strict(Path("p"), "acme/gate") == []
+    monkeypatch.setattr(check.subprocess, "run", gh(1, "Error: verification failed: wrong signer"))
+    assert check.gh_verify_strict(Path("p"), "acme/gate") == []
+    for err in ("HTTP 403: API rate limit exceeded", "dial tcp: i/o timeout", ""):
+        monkeypatch.setattr(check.subprocess, "run", gh(1, err))
+        with pytest.raises(check.VerifyUnavailable):
+            check.gh_verify_strict(Path("p"), "acme/gate")
+
+    def timeout(*a: Any, **k: Any) -> Any:
+        raise check.subprocess.TimeoutExpired("gh", 120)
+
+    monkeypatch.setattr(check.subprocess, "run", timeout)
+    with pytest.raises(check.VerifyUnavailable):
+        check.gh_verify_strict(Path("p"), "acme/gate")
 
 
 def test_an_error_in_reading_is_tried_again_not_recorded(world: dict) -> None:

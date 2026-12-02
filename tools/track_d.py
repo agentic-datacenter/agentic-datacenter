@@ -40,6 +40,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.parse
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -83,6 +84,14 @@ PLAIN_CAPS = {"result_card.json.gz": cards.MAX_PLAIN, "check.txt.gz": 64 * 2**20
 REQUIRED = ("result_card.json.gz", "provenance.json", "track_d.json")
 #: The key of an entry that lists the seasons with no Track D result, and why.
 NONE_KEY = "no_track_d"
+#: How long a beacon or an attestation check that gives no answer is tried again, from
+#: the end of the run, before the season is listed with no result for it.
+PATIENCE = timedelta(days=7)
+#: A beacon that gives no answer: tried again, not final (ADR 0069).
+BEACON_UNANSWERED = (heldout_beacon.BeaconError, OSError, urllib.error.URLError, ValueError,
+                     KeyError)  # fmt: skip
+#: How an attestation is verified: a gh that gives no answer raises.
+VERIFY = check_results.gh_verify_strict
 #: Runs are listed a week at a time: GitHub gives at most 1000 for one filtered listing.
 WINDOW = timedelta(days=7)
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -637,14 +646,23 @@ def record_none(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any],
     )  # fmt: skip
 
 
+def _ended(run: Mapping[str, Any]) -> datetime:
+    """When the run that spent the season ended, as near as GitHub says."""
+    return _instant(str(run.get("updated_at") or run.get("created_at")))
+
+
 def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: Path = REPO,
-         dry_run: bool = False, secret_for: SecretFor = heldout_beacon.secret_for,
-         ) -> tuple[str | None, list[str]]:  # fmt: skip
+         dry_run: bool = False, secret_for: SecretFor | None = None,
+         now: datetime | None = None) -> tuple[str | None, list[str]]:  # fmt: skip
     """Check one season's Track D; propose its result, or the season with none.
 
     Return the pull request and, when the season has no result, why. A reason found in
-    the files is final; an error in reading them (raised) is not, and is tried again.
+    the files is final; an error in reading them (raised) is not, and is tried again. So
+    is a beacon that does not answer, or a verification of the attestation that gives no
+    answer (not a clean "none holds"), until PATIENCE after the run ended: then the
+    season has no result, for that reason.
     """
+    secret_for = secret_for or heldout_beacon.secret_for
     run, artifact, number = found["run"], found["artifact"], found["season"]["number"]
     said = list(found.get("problems") or [])
     folder = repo / "results" / str(entry["id"]) / f"season-{number}-track-d"
@@ -679,12 +697,29 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
         "counted": dict(found["counted"]),
     }
     gate = str(entry["gate"])
-    said = (
-        check_results.claimed(str(entry["id"]), repo / "docs/bench/participants")
-        or check_results.offline(gate, result, repo)
-        or problems(entry, gate, result, repo, secret_for)
-        or check_results.attestation(result, repo)
-    )
+    late = _ended(run) + PATIENCE <= (now or datetime.now(UTC))  # noqa: TID251 - days waited
+    said = []
+    try:
+        secret = secret_for(int(found["season"]["round"]))
+    except BEACON_UNANSWERED as exc:
+        if not late:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise  # tried again on the next day
+        secret, said = "", [f"the beacon could not be read for {PATIENCE.days} days: {exc}"]
+    if not said:
+        said = (
+            check_results.claimed(str(entry["id"]), repo / "docs/bench/participants")
+            or check_results.offline(gate, result, repo)
+            or problems(entry, gate, result, repo, lambda _round: secret)
+        )
+    if not said:
+        try:
+            said = check_results.attestation(result, repo, VERIFY)
+        except check_results.VerifyUnavailable as exc:
+            if not late:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise  # tried again on the next day
+            said = [f"the attestation could not be verified for {PATIENCE.days} days: {exc}"]
     if said:
         shutil.rmtree(folder, ignore_errors=True)
         return record_none(path, entry, found, said, repo, dry_run), said
@@ -730,7 +765,7 @@ def sync(repo: Path = REPO, dry_run: bool = False, now: datetime | None = None) 
         for one in found:
             number, run = one["season"]["number"], int(one["run"]["id"])
             try:
-                pull, said = take(path, entry, one, repo, dry_run)
+                pull, said = take(path, entry, one, repo, dry_run, now=now)
                 if said and not dry_run:
                     _tell(entry, run, number, said)
             except Exception as exc:  # noqa: BLE001 - tried again on the next day

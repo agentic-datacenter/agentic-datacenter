@@ -495,6 +495,39 @@ def _gh_verify(path: Path, repository: str) -> list[dict[str, Any]]:
     return found if isinstance(found, list) else []
 
 
+class VerifyUnavailable(RuntimeError):
+    """The attestation could not be verified at all: not an answer that it does not hold."""
+
+
+#: What ``gh attestation verify`` says when it has checked and found no attestation that
+#: holds: a clean answer. Anything else that fails (network, API, rate limit, timeout, no
+#: ``gh``) is not an answer about the files.
+NO_ATTESTATION = ("no attestations found", "no attestation found", "verification failed",
+                  "failed to verify", "none of the", "http 404")  # fmt: skip
+
+
+def gh_verify_strict(path: Path, repository: str) -> list[dict[str, Any]]:
+    """As :func:`_gh_verify`, but raise VerifyUnavailable when gh gave no answer (ADR 0069)."""
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed program, arguments are a path and owner/name
+            ["gh", "attestation", "verify", str(path), "--repo", repository, "--format", "json"],  # noqa: S607
+            capture_output=True, text=True, check=False, timeout=120,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise VerifyUnavailable(f"gh attestation verify did not run: {exc}") from exc
+    if done.returncode == 0:
+        try:
+            found = json.loads(done.stdout or "[]")
+        except ValueError as exc:
+            raise VerifyUnavailable("gh attestation verify answered what is not JSON") from exc
+        return found if isinstance(found, list) else []
+    said = (done.stderr or "").strip()
+    if any(mark in said.lower() for mark in NO_ATTESTATION) and "rate limit" not in said.lower():
+        return []
+    last = said.splitlines()[-1] if said else f"exit status {done.returncode}"
+    raise VerifyUnavailable(f"gh attestation verify gave no answer: {last[:300]}")
+
+
 def attestation(
     result: Mapping[str, Any], repo: Path = REPO, verify: Verify = _gh_verify
 ) -> list[str]:
