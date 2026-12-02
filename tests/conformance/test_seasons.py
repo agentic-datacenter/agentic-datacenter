@@ -81,12 +81,13 @@ def test_a_season_is_always_open(tool: ModuleType) -> None:
 
 def test_a_season_uses_the_benchmark_version_frozen_when_it_opens(tool: ModuleType) -> None:
     plan = dict(tool.load())
+    # benchmark-v1.10 from Season 2 (PREREGISTRATION.md, 2026-12-02); Season 1 keeps v1.9.
     assert [tool.season(n, plan)["version"] for n in (1, 2, 9)] == [
-        "benchmark-v1.9", "benchmark-v1.9", "benchmark-v1.9",
+        "benchmark-v1.9", "benchmark-v1.10", "benchmark-v1.10",
     ]  # fmt: skip
     plan["versions"] = [*plan["versions"], {"from_season": 5, "tag": "benchmark-v2"}]
     assert [tool.season(n, plan)["version"] for n in (4, 5, 9)] == [
-        "benchmark-v1.9", "benchmark-v2", "benchmark-v2",
+        "benchmark-v1.10", "benchmark-v2", "benchmark-v2",
     ]  # fmt: skip
 
 
@@ -105,7 +106,7 @@ def test_the_command_says_which_season_is_open(
     assert tool.main(["current", "--at", "2027-01-20T08:00:00Z"]) == 0
     said = capsys.readouterr().out
     assert "Season 2" in said and "2027-02-10T12:00:00Z" in said
-    assert str(tool.season(2)["round"]) in said and "benchmark-v1.9" in said
+    assert str(tool.season(2)["round"]) in said and "benchmark-v1.10" in said
     assert tool.main(["calendar", "--check"]) == 0
 
 
@@ -159,5 +160,6 @@ def test_the_plan_is_a_small_file_anyone_can_read() -> None:
     assert plan["first_deadline"] == "2027-01-13T12:00:00Z"
     assert plan["versions"][0] == {"from_season": 1, "tag": "benchmark-v1.9"}
     # The versions it replaced keep their records; their tags are not moved.
-    for old in ("benchmark-v1.7", "benchmark-v1.8"):
+    assert plan["versions"][1] == {"from_season": 2, "tag": "benchmark-v1.10"}
+    for old in ("benchmark-v1.7", "benchmark-v1.8", "benchmark-v1.9"):
         assert (REPO / "docs/bench/versions" / f"{old}.json").is_file()
