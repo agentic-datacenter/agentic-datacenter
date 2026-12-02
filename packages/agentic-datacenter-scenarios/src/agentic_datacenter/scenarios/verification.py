@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import shlex
 import shutil
@@ -393,10 +394,7 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
             argv = shlex.split(command)
             if not argv:
                 return _failed("no verifier command is given")
-            done = subprocess.run(  # noqa: S603 - the command the participant configured
-                argv, input=json.dumps(request).encode(), capture_output=True,
-                timeout=timeout_s, check=False,
-            )  # fmt: skip
+            done = _bounded_run(argv, json.dumps(request).encode(), timeout_s)
         except subprocess.TimeoutExpired:
             return _failed(f"no answer within {timeout_s:g} s")
         except FileNotFoundError:
@@ -407,11 +405,11 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
             folder.chmod(stat.S_IRWXU)
             for path in folder.iterdir():
                 path.chmod(stat.S_IRUSR | stat.S_IWUSR)
-        stdout = done.stdout[: MAX_ANSWER + 1].decode("utf-8", errors="replace")
-        if len(done.stdout) > MAX_ANSWER:
+        if done.too_long:
             return _failed(f"the answer is longer than {MAX_ANSWER} bytes")
+        stdout = done.stdout.decode("utf-8", errors="replace")
         if done.returncode != 0:
-            said = [ln for ln in done.stderr[-4096:].decode("utf-8", "replace").splitlines()
+            said = [ln for ln in done.stderr.decode("utf-8", "replace").splitlines()
                     if ln.strip()]  # fmt: skip
             why = f": {said[-1][:300]}" if said else ""
             return _failed(f"the command exited with status {done.returncode}{why}")
@@ -424,6 +422,71 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
         except RecursionError:
             return _failed("the answer is nested too deep to read")
         return _capped(read)
+
+
+@dataclass(frozen=True)
+class _Done:
+    returncode: int
+    stdout: bytes
+    stderr: bytes  # its last 4096 bytes
+    too_long: bool
+
+
+def _bounded_run(argv: Sequence[str], given: bytes, timeout_s: float) -> _Done:
+    """Run a verifier, reading at most MAX_ANSWER + 1 bytes of its answer (audit round 2).
+
+    Its output is read as it comes, never all of it first: a verifier that prints
+    without end is stopped once it passes the limit, and only the last 4096 bytes of
+    what it writes to standard error are kept.
+
+    Raises:
+        subprocess.TimeoutExpired: If it has not finished within *timeout_s*.
+    """
+    import threading  # noqa: PLC0415
+
+    process = subprocess.Popen(  # noqa: S603 - the command the participant configured
+        list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    out = bytearray()
+    err = bytearray()
+    too_long = threading.Event()
+
+    def read_out() -> None:
+        assert process.stdout is not None
+        while chunk := os.read(process.stdout.fileno(), 65536):
+            out.extend(chunk)
+            if len(out) > MAX_ANSWER:
+                too_long.set()
+                process.kill()
+                break
+
+    def read_err() -> None:
+        assert process.stderr is not None
+        while chunk := os.read(process.stderr.fileno(), 65536):
+            err.extend(chunk)
+            del err[:-4096]
+
+    readers = [threading.Thread(target=read_out, daemon=True),
+               threading.Thread(target=read_err, daemon=True)]  # fmt: skip
+    for reader in readers:
+        reader.start()
+    try:
+        assert process.stdin is not None
+        try:
+            process.stdin.write(given)
+            process.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass  # it did not read its request; what it printed is still its answer
+        process.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+    finally:
+        for reader in readers:
+            reader.join(timeout=5)
+    return _Done(process.returncode, bytes(out[: MAX_ANSWER + 1]), bytes(err),
+                 too_long.is_set() or len(out) > MAX_ANSWER)  # fmt: skip
 
 
 def _capped(answer: Answer) -> Answer:
@@ -445,7 +508,7 @@ def counts(rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:
                          "undecided", "overstated", "errors"), 0)  # fmt: skip
     for row in rows:
         out["cases"] += 1
-        expected, given = row["expected"], row["given"]
+        expected, given = row.get("expected"), row.get("given")
         if given not in VERDICTS:  # no answer, or a word that is not a verdict
             out["errors"] += 1
             continue
@@ -467,10 +530,10 @@ def failures(rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     """Each kind of failure apart: the bundle, the reading, the verifier, the verdict."""
     out = dict.fromkeys(FAILURES, 0)
     for row in rows:
-        if row["given"] not in VERDICTS:
+        if row.get("given") not in VERDICTS:
             kind = str(row.get("error_kind") or "verifier_execution")
             out[kind if kind in out else "verifier_execution"] += 1
-        elif row["given"] != row["expected"]:
+        elif row.get("given") != row.get("expected"):
             out["semantic_assessment"] += 1
     return out
 
@@ -483,9 +546,9 @@ def controls(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
     """
     out = {"positive": {"cases": 0, "held": 0}, "negative": {"cases": 0, "held": 0}}
     for row in rows:
-        side = out["positive" if row["expected"] == "consistent" else "negative"]
+        side = out["positive" if row.get("expected") == "consistent" else "negative"]
         side["cases"] += 1
-        side["held"] += int(row["given"] == row["expected"])
+        side["held"] += int(row.get("given") == row.get("expected"))
     return out
 
 
@@ -657,6 +720,11 @@ def recheck(card: Mapping[str, Any], expected: Mapping[str, str],
     rows = card.get("cases") or []
     if not isinstance(rows, list) or not all(isinstance(r, Mapping) for r in rows):
         return [*problems, "the card's cases are not records"]
+    lacking = [str(r.get("id")) for r in rows if not {"id", "expected", "given"} <= set(r)]
+    if lacking:
+        # Not read as no answer: a row that does not say what was given is refused (R7).
+        return [*problems, f"a case of the card does not say its id, expected or given "
+                           f"verdict: {', '.join(lacking[:5])}"]  # fmt: skip
     ids = [r.get("id") for r in rows]
     twice = sorted({str(i) for i in ids if ids.count(i) > 1})
     if twice:

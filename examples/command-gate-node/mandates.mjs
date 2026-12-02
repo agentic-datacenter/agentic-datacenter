@@ -31,6 +31,44 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 
+/**
+ * Canonical JSON of a signed authorization, as Python's action_authorizations writes it:
+ * keys sorted, no whitespace, a whole number as an integer. What the two languages would
+ * write or sort differently is refused with an Error, so they never sign different bytes:
+ * an integer beyond 2**53 - 1 (JSON.parse has already moved it), a number that would be
+ * written with an exponent (below 1e-4, or from 1e21), a key with a character outside
+ * the Basic Multilingual Plane, and a lone surrogate in a key or a text. The shared vectors are docs/reference/canonical-vectors.json.
+ */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+export function canonicalSigned(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalSigned).join(",")}]`;
+  if (typeof value === "string" && LONE_SURROGATE.test(value)) {
+    // Python cannot write it as UTF-8, and JSON.stringify escapes it: refused by both.
+    throw new Error("a text in an authorization holds a lone surrogate");
+  }
+  if (value !== null && typeof value === "object") {
+    const keys = Object.keys(value);
+    for (const k of keys) {
+      if (LONE_SURROGATE.test(k)) throw new Error(`the key ${JSON.stringify(k)} holds a lone surrogate`);
+      if ([...k].some((c) => c.codePointAt(0) > 0xffff)) {
+        throw new Error(`the key ${JSON.stringify(k)} has a character outside the BMP`);
+      }
+    }
+    keys.sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalSigned(value[k])}`).join(",")}}`;
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("a number in an authorization is finite");
+    if (Number.isInteger(value)) {
+      if (!Number.isSafeInteger(value)) throw new Error(`${value} is beyond 2**53 - 1`);
+    } else if (Math.abs(value) < 1e-4 || Math.abs(value) >= 1e21) {
+      throw new Error(`${value} would be written with an exponent`);
+    }
+  }
+  return JSON.stringify(value);
+}
+
 /** The bytes that are signed and addressed: the body as canonical JSON. */
 export function signedBytes(statement) {
   const body = {};

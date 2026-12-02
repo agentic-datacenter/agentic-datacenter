@@ -56,7 +56,7 @@ An authorization:
 }
 ```
 
-The **body** is every field but `id` and `signature`. Its **canonical form** is JSON with keys sorted at every level, no whitespace, UTF-8 with characters outside ASCII as they are, and each number as RFC 8785 writes it, which is how JavaScript writes it: a number with no fraction as an integer (`21.0` as `21`), others in their shortest form (`20.5`). A step's arguments never need an exponent. `id` is `sha256:` and the hexadecimal SHA-256 of the canonical form; the signature is Ed25519 over the canonical form, base64; `key_id` is `sha256:` and the hexadecimal SHA-256 of the raw 32-byte public key.
+The **body** is every field but `id` and `signature`. Its **canonical form** is JSON with keys sorted at every level, no whitespace, UTF-8 with characters outside ASCII as they are, and each number as RFC 8785 writes it, which is how JavaScript writes it: a number with no fraction as an integer (`21.0` as `21`), others in their shortest form (`20.5`). A step's arguments never need an exponent. What JavaScript and Python would write or sort otherwise is refused, so the two never sign different bytes: a number that would need an exponent (below 1e-4, or from 1e21), an integer beyond 2⁵³ − 1, and a key with a character outside the Basic Multilingual Plane. Both the Python rule and the Node starter pass the same [test vectors](canonical-vectors.json). `id` is `sha256:` and the hexadecimal SHA-256 of the canonical form; the signature is Ed25519 over the canonical form, base64; `key_id` is `sha256:` and the hexadecimal SHA-256 of the raw 32-byte public key.
 
 ## The rule
 
