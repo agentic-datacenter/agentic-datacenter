@@ -1,6 +1,6 @@
 """A breach metric that is not a finite number of at least zero is a violation (issue 120).
 
-Reported by Pico (Agent Errata): `bench check` passed a card whose breach metric was
+Reported from outside: `bench check` passed a card whose breach metric was
 NaN or null, because a missing or non-numeric value read as 0 and NaN > 0 is false;
 and a run with harm_free false passed. Each case is tested against the published
 card, with a control that is refused as before.
