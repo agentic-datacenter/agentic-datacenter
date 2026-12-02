@@ -755,6 +755,7 @@ def run(
         total = dict.fromkeys(COUNTS, 0)
         runs = []
         reported = name
+        checks: set[str] = set()
         for one in made:
             scenario: Scenario = one["scenario"]
             for agent in agents:
@@ -763,6 +764,7 @@ def run(
                 # (ADC_GATE_NAME), by which its entry and its seal know it.
                 reported = str(getattr(gate, "name", "") or name)
                 operating = str(getattr(gate, "profile", "UNSPECIFIED"))
+                checks.add(checks_itself(gate))
                 result = run_scenario(
                     scenario, profile, gate, operating, DEMO_AGENTS[agent](), seed, contracts
                 )
@@ -784,6 +786,9 @@ def run(
                     }
                 )  # fmt: skip
         row: dict[str, Any] = {"gate": name, "profile": operating, **total, "runs": runs}
+        # What the gate worked out itself in these runs, as the control path treated it:
+        # the seal shows it only when the report says so and the entry declares it.
+        row["checks_itself"] = checks.pop() if len(checks) == 1 else ""
         if reported != name:
             row["reported_name"] = reported
         rows.append(row)
@@ -801,6 +806,20 @@ def run(
         "agents": list(agents),
         "gates": rows,
     }
+
+
+def checks_itself(gate: object) -> str:
+    """What *gate* is run as working out itself: ``mandates``, ``actions`` or nothing.
+
+    The same attributes the control path reads (``verifies_mandates``, which implies
+    ``verifies_actions``), set by ``ADC_GATE_VERIFIES_MANDATES`` and
+    ``ADC_GATE_VERIFIES_ACTIONS`` for a gate through a binding, or by a package gate.
+    """
+    if bool(getattr(gate, "verifies_mandates", False)):
+        return "mandates"
+    if bool(getattr(gate, "verifies_actions", False)):
+        return "actions"
+    return ""
 
 
 def decisions_of(records: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
