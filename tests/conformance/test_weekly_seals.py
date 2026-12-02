@@ -208,8 +208,16 @@ def test_it_is_judged_here_and_orange_when_a_run_failed(world: dict[str, Path]) 
      (verified(sha="d" * 40), "not attested")],
 )  # fmt: skip
 def test_only_an_attestation_by_the_very_run_on_main_counts(
-    world: dict[str, Path], verify: Any, why: str, capsys: pytest.CaptureFixture[str]
+    world: dict[str, Path],
+    verify: Any,
+    why: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # While the week runs, an unattested report waits; the current week is fixed here
+    # rather than read from the beacon, so the test needs no network and does not
+    # change meaning once WEEK is past.
+    monkeypatch.setattr(weekly, "this_week", lambda *a, **k: "2026-W49")
     assert _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"], verify) == []
     assert why in capsys.readouterr().out
     shown = list((world["registry"] / "seals" / "nti").glob("*.*"))

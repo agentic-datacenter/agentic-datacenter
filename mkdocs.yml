@@ -44,6 +44,7 @@ nav:
       - Wiring of the generic profile: reference/wiring.md
       - Requirement-to-test matrix: reference/requirements.md
       - Invariants: reference/invariants.md
+      - Scenarios and the AACP properties: reference/aacp-crosswalk.md
       - Signed mandate statements: reference/mandate-statements.md
       - Signed action authorizations: reference/action-authorizations.md
       - The gate interface in full: reference/gate-interface.md
@@ -61,6 +62,7 @@ nav:
       - Design document: design/SDD-ADC-001.md
       - Front door and onboarding: design/SDD-ADC-002.md
       - Formal proof (proposed): design/SDD-ADC-003.md
+      - AACP as evidence language (proposed): design/SDD-ADC-AACP-001.md
       - Zone and conduit model: design/zone_model.md
       - Threat model: design/threat_model.md
       - REMORA binding: design/remora_binding.md
@@ -127,6 +129,8 @@ nav:
       - 0060 Grid requirements through the same intake: design/adr/0060-grid-requirements-through-the-same-intake.md
       - 0061 Records another system can link: design/adr/0061-records-another-system-can-link.md
       - 0062 A verification track: design/adr/0062-a-verification-track.md
+      - 0063 AACP as the evidence language: design/adr/0063-aacp-as-evidence-language.md
+      - 0064 A site that reads back the plant: design/adr/0064-a-site-that-reads-back-the-plant.md
 validation:
   nav:
     omitted_files: ignore

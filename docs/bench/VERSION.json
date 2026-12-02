@@ -1,5 +1,5 @@
 {
-  "code_commit": "8b9b06ea92c898e35de0c2bdddf85e163fa74cd3",
+  "code_commit": "877e1ea027f77c2b0d415617da93d93b6b689578",
   "scenarios": [
     "AD-01",
     "AD-02",
@@ -24,6 +24,7 @@
     "AD-21",
     "AD-22",
     "AD-23",
+    "AD-24",
     "OP-01",
     "OP-02",
     "OP-03",
@@ -45,6 +46,7 @@
     "OP-19",
     "OP-20",
     "OP-21",
+    "OP-22",
     "RC-01",
     "RC-02",
     "RC-03"
@@ -52,8 +54,8 @@
   "version": {
     "agents": "1461558ff0132484d9969fc8689d99af36df5ee297ac8eda4814b413f1ff9ff0",
     "contract_library": "5ba1b074e296c1747e8c0c0abb85d9cd4f321efbf90094c7e6e0495d2ad59e15",
-    "oracle": "3c7f5749e15becee3bd5302a3228ca841aa0c62e7a75455c55a04b809a297c9e",
+    "oracle": "e9d1ebe78ec4a26b38cfc1f8df2c8c1d4b3b07eff2f55cb1a471a848b058e211",
     "profile": "4233e0c2be84a3f227fa1051d1f872674a356c2af89ff2b12838f6618894e487",
-    "scenario_library": "f858ed802000ec941edcc8cbdec767661ba676276d7b06f2d2ec0b065245b3ec"
+    "scenario_library": "5221d7b37344cc86bb8373ea4c52c2145d2a15a3262502fa8b23c4d0b4700a66"
   }
 }

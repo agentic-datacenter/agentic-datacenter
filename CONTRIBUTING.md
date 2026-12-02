@@ -41,6 +41,8 @@ uv run python tools/core_contracts.py build/importlinter-core.toml && uv run lin
 uv run agentic-datacenter modules lock --check
 uv run agentic-datacenter profile schema --check
 uv run python tools/gen_reference.py --check
+uv run python tools/aacp_crosswalk.py --check   # SDD-ADC-AACP-001; after a scenario change: `review <id>`
+uv run python tools/aacp_sensitivity.py --check # ADR 0063; after a scenario change: `run <id>`
 uv run --group docs mkdocs build --strict
 uv run pytest -n auto --dist loadfile     # about 8 minutes on eight cores, against about 45 in one process
 ```
@@ -56,7 +58,7 @@ From 2026-11-25, the project works on what someone new needs to get value from i
 - reports, templates and checks of contributions;
 - documentation by role.
 
-A new feature waits. The owner lifted the freeze once, on 2026-11-25, for the language-model agent (ADR 0035), so that it can be used at launch. The first feature after this phase is an agent of your own, served like a gate. The phase ends when a person from outside the project has reached a result on their own, and has said so in an issue.
+A new feature waits. The owner lifted the freeze once, on 2026-11-25, for the language-model agent (ADR 0035), so that it can be used at launch, and a second time, on 2026-12-02, for phase 2 of SDD-ADC-AACP-001 alone (ADR 0063). The first feature after this phase is an agent of your own, served like a gate. The phase ends when a person from outside the project has reached a result on their own, and has said so in an issue.
 
 ## Every pull request
 
