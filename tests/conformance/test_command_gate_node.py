@@ -148,7 +148,7 @@ def test_the_javascript_mandate_verifier_passes_the_shared_vectors(vectors: str)
 def test_a_starter_that_verifies_mandates_refuses_a_withdrawn_one_and_allows_a_held_one(
     starter: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A regression test for the gap PriorSeal found (issue 83): with the premise withheld,
+    """A regression test for the gap found in issue 83: with the premise withheld,
     a starter must work out standing from the statements, not let the step through."""
     assert NODE is not None
     command = _node() if starter == "node" else shlex.join([sys.executable, str(PY_ADAPTER)])
