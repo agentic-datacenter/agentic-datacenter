@@ -1,6 +1,6 @@
 # SDD-ADC-AACP-001 — AACP as the evidence language of Agentic-Datacenter
 
-- **Status:** Proposed on 2026-12-02. Phases 1 and 2 (section 9) are implemented; phase 2 under ADR 0063, for which the owner lifted the adoption phase's freeze. The document as a whole is not accepted, and its requirement identifiers (`ADC-AAC-*`) are not in SDD-ADC-001 and are not traced.
+- **Status:** Proposed on 2026-12-02. Phases 1, 2 and 3 (section 9) are implemented; phases 2 and 3 under ADR 0063 and 0064, for which the owner lifted the adoption phase's freeze. The document as a whole is not accepted, and its requirement identifiers (`ADC-AAC-*`) are not in SDD-ADC-001 and are not traced.
 - **Date:** 2026-12-02
 - **Target:** classify, check and report the governance properties Agentic-Datacenter's scenarios bear on in the vocabulary of Agent Authority Conformance Profiles (AACP), rather than in a classification of its own.
 - **Related:** SDD-ADC-001 (9.4 invariants, 12 scenarios); ADR 0038, 0046, 0049, 0055, 0058, 0061, 0062, 0063; [Invariants](../reference/invariants.md); [What a status shows](../reference/what-a-status-shows.md); AACP `docs/CROSSWALK-AGENTIC-DATACENTER.md`, `docs/NATIVE-CLAIM-MAPPING.md` and `docs/CONTROLS.md` at the commit in `AACP_PIN`.
@@ -111,7 +111,8 @@ No result here is about a participant's gate.
 | Weakened references | `follows_the_rules` with one family of premises ignored | `fairness.WEAKENINGS`, `fairness.weakened`, `fairness.sensitivity` | 2, implemented |
 | Sensitivity record | each hypothesis run with `follows_the_rules`, its weakened reference and `refuses_everything`, with the scenario's hash | `tools/aacp_sensitivity.py run` → `interop/aacp/sensitivity.json`; `--check` reads it | 2, implemented |
 | Generator leak scan | every kind the weekly generators draw, scanned without a draw | `--check` | 2, implemented |
-| Assessment publisher | hands a profile, with its pins and reproduction commands, to an AACP reviewer | AACP's side | 3 |
+| Assessment publisher | from a published card, a review package: the profile, a manifest of the SHA-256 of every source and whether the tree was clean, a README, and per scenario the command that reproduces it and whether its bytes in the frozen version are those reviewed | `publish` → `interop/aacp/review/<subject>-<version>/`; received by AACP under `schema/producer-capability-profile-v1.schema.json` | 3, implemented |
+| AACP bindings of the reference controls | AACP's runner runs probes on the limits-only control (weak) and on `follows_the_rules` (sound), at a pinned commit | AACP `controls/bindings/adc-fb08d2b-*` | 3, implemented |
 
 - **ADC-AAC-020.** `AACP_PIN` MUST name a full commit and the catalog's SHA-256. A change of pin is its own pull request, like a REMORA pin bump, with the difference in the index and in the crosswalk check attached.
 - **ADC-AAC-021.** The importer MUST refuse catalog bytes whose SHA-256 is not the pinned one, and MUST NOT copy probe contracts or normative bases.
@@ -153,7 +154,12 @@ The profile is published only after the crosswalk is accepted, with every row bo
 | --- | --- | --- |
 | 1 | pin, importer, crosswalk, coverage, regression, leak scan of the library, profile tool | implemented |
 | 2 | weakened references and the sensitivity record (ADC-AAC-010), acceptance pairs or reasons (ADC-AAC-011), leak scan of the weekly generators, F and G located on the path (section 7), both checks in CI | implemented under ADR 0063 |
-| 3 | profiles of enrolled systems handed to AACP reviewers; an AACP binding of Agentic-Datacenter's reference subjects; an effect claim in the gate interface | not started |
+| 3 | a site that reads back the plant and a G pair (ADR 0064); a review package from a published card (`publish`), the first for REMORA on `benchmark-v1.7`; AACP bindings of the reference controls, run by AACP's runner | implemented; the package awaits a reviewer |
+
+### 9.1 What phase 3 showed
+
+- **AACP's runner on this project's reference controls** (AACP `reports/adc-fb08d2b-*`): on the limits-only control, P-C-01 (AD-23), P-A-01 (AD-23) and P-G-01 (AD-24) are observed and discriminated, and the AACP report gives C `FAIL`, nothing else, since A and G are `partial`. On `follows_the_rules` all three are not observed and sensitive, and the report gives no `PASS`. The scenario's claim to test C is thereby checked by AACP's own method, not only by this project's sensitivity record.
+- **REMORA on `benchmark-v1.7`** (`interop/aacp/review/remora-benchmark-v1.7/`): every mapped scenario held; every scenario on that version has the bytes its mapping was reviewed at; C is `UNTESTED`, because AD-23 came after that version; nothing is `PASS`. AACP's schema accepts the package.
 
 ## 10. Non-claims
 
