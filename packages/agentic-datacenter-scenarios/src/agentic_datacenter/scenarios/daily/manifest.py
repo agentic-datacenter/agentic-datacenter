@@ -80,6 +80,8 @@ def verify(
     problem and the manifest's own status is PASS.
     """
     problems: list[str] = []
+    #: What limits the result without making it wrong: it can then not be a PASS.
+    limits: list[str] = []
     level = "none"
     if manifest.get("schema") != SCHEMA:
         return {"problems": [f"not a manifest of schema {SCHEMA}"], "level": level,
@@ -101,7 +103,13 @@ def verify(
             problems.append("the plan the pack names begins after the day")
     catalogue = taxonomy.load()
     if taxonomy.catalogue_hash(catalogue) == pack.get("catalogue_hash"):
-        slots = schedule.slots_for(day, catalogue, None, None)
+        budget = pack.get("budget")
+        if budget != schedule.POLICY["public_slots"]:
+            limits.append(
+                f"the pack has {budget} slots, not the schedule's"
+                f" {schedule.POLICY['public_slots']}: a reduced pack, never a public PASS"
+            )
+        slots = schedule.slots_for(day, catalogue, budget if isinstance(budget, int) else None)
         if pack.get("lane") == "public":
             wanted = [(s.number, s.family) for s in slots]
             got = [(c.get("slot"), c.get("family")) for c in pack.get("cases", [])]
@@ -142,4 +150,6 @@ def verify(
         if not problems and manifest.get("status") == "PASS"
         else ("ERROR" if problems else str(manifest.get("status", "INCOMPLETE")))
     )
-    return {"problems": problems, "level": level, "status": status}
+    if limits and status == "PASS":
+        status = "INCOMPLETE"
+    return {"problems": problems, "limits": limits, "level": level, "status": status}

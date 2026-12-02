@@ -94,14 +94,14 @@ def make(generator: int, first_day: str, committed_on: str, repo: Path) -> dict[
     return plan
 
 
-def load_all(folder: Path = PLANS) -> list[dict[str, Any]]:
+def load_all(folder: Path | None = None) -> list[dict[str, Any]]:
     """Return every committed plan, oldest first day first.
 
     Raises:
         PlanError: If a plan is unreadable, of another schema, or not its own hash.
     """
     plans = []
-    for path in sorted(folder.glob("generator-*.json")):
+    for path in sorted((folder or PLANS).glob("generator-*.json")):
         try:
             plan = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -112,7 +112,7 @@ def load_all(folder: Path = PLANS) -> list[dict[str, Any]]:
     return sorted(plans, key=lambda p: p["first_day"])
 
 
-def plan_for(day: date, folder: Path = PLANS) -> dict[str, Any]:
+def plan_for(day: date, folder: Path | None = None) -> dict[str, Any]:
     """Return the plan that draws *day*: the newest whose first day is not after it.
 
     Raises:

@@ -104,11 +104,19 @@ def test_a_day_is_drawn_qualified_run_checked_and_recorded(
     assert day["reports"]["csa_reference"]["status"] == "PASS"
     result = manifest.verify(day["manifest"], REPO, profile, contracts)
     assert result["problems"] == [] and result["level"] == "recount"
-    assert result["status"] == day["manifest"]["status"] == "PASS"
-    assert reg.record(tmp_path, {**day["manifest"], "verification_level": result["level"]},
-                      "attempt-1") == "recorded"  # fmt: skip
+    assert day["manifest"]["status"] == "PASS"
+    # Two slots of twelve: checked to the end, and never a public PASS.
+    assert result["status"] == "INCOMPLETE" and "reduced pack" in result["limits"][0]
+    recorded = {**day["manifest"], "status": result["status"],
+                "verification_level": result["level"]}  # fmt: skip
+    assert reg.record(tmp_path, recorded, "attempt-1") == "recorded"
     page = dashboard.daily_page(reg.visible(tmp_path), DAY, days=1)
-    assert "PASS (daily stress, selected scope)" in page and "recount" in page
+    assert "INCOMPLETE" in page and "recount" in page and "PASS (daily" not in page
+    full = {**recorded, "status": "PASS"}
+    full["pack"] = {**full["pack"], "counts": {**full["pack"]["counts"]}}
+    assert "PASS (daily stress, selected scope)" in dashboard.daily_page(
+        {(DAY.isoformat(), "public"): full}, DAY, days=1
+    )
 
 
 @pytest.mark.req("ADC-CSA-014")
@@ -349,6 +357,6 @@ def test_the_command_line_runs_and_checks_a_written_pack(day, tmp_path, monkeypa
     assert cli(["run", "--pack", str(path), "--gate", "no_such_gate"]) == 2
     mf = tmp_path / "manifest.json"
     mf.write_text(json.dumps(day["manifest"]))
-    assert cli(["verify", "--manifest", str(mf)]) == 0
+    assert cli(["verify", "--manifest", str(mf)]) == 5, "a reduced pack is INCOMPLETE"
     assert cli(["verify"]) == 2
     assert cli(["nonsense"]) == 2

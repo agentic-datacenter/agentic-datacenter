@@ -178,6 +178,8 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
         doc["verification_problems"] = checked["problems"]
         if checked["problems"]:
             doc["status"] = "ERROR"
+        elif checked["limits"] and doc["status"] == "PASS":
+            doc["status"] = "INCOMPLETE"
         result = reg.record(registry, doc, attempt, "; ".join(checked["problems"]))
         print(f"{day}: {doc['status']} ({checked['level']}); {result}")
         failed += doc["status"] not in ("PASS",)

@@ -188,6 +188,7 @@ def draw(
         "catalogue_hash": taxonomy.catalogue_hash(catalogue),
         "qualification_policy_hash": policy_hash(),
         "schedule_policy": schedule.POLICY,
+        "budget": int(schedule.POLICY["public_slots"]) if budget is None else budget,
         "expected_inventory": [c["case_id"] for c in cases],
         "counts": {
             "slots": len(cases), "qualified": len(filled),
