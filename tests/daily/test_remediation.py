@@ -228,6 +228,11 @@ def test_the_remora_finding_is_verified_by_the_committed_regression_run() -> Non
     rec = json.loads((REPO / f"docs/remediation/{rid}.json").read_text())
     assert remediation.check(rec) == [] and rec["state"] == "VERIFIED"
     paths = rec["regression"]["evidence"]
+    for key in ("pack", "finding_report", "regression_report"):
+        # Committed, not only present here: an ignored folder would pass locally alone.
+        tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch",
+                                  paths[key]], capture_output=True, check=False)  # fmt: skip
+        assert tracked.returncode == 0, f"{paths[key]} is not committed"
     pack = json.loads(gzip.decompress((REPO / paths["pack"]).read_bytes()))
     found = json.loads((REPO / paths["finding_report"]).read_text())
     again = json.loads((REPO / paths["regression_report"]).read_text())
