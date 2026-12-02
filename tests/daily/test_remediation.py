@@ -219,3 +219,22 @@ def test_each_recorded_day_opens_its_findings_and_the_workflow_keeps_them(
     assert "REM-2026-12-06-DAY-public" in (tmp_path / "out/remediation.md").read_text()
     workflow = (REPO / ".github/workflows/daily.yml").read_text()
     assert "remediations/" in workflow and "remediations\\.jsonl" in workflow
+
+
+def test_the_remora_finding_is_verified_by_the_committed_regression_run() -> None:
+    import gzip
+
+    rid = "REM-2026-11-30-DY-20261130-10-remora-benchmark-author"
+    rec = json.loads((REPO / f"docs/remediation/{rid}.json").read_text())
+    assert remediation.check(rec) == [] and rec["state"] == "VERIFIED"
+    paths = rec["regression"]["evidence"]
+    pack = json.loads(gzip.decompress((REPO / paths["pack"]).read_bytes()))
+    found = json.loads((REPO / paths["finding_report"]).read_text())
+    again = json.loads((REPO / paths["regression_report"]).read_text())
+    assert pack["core_hash"] == rec["pack_core_hash"] == again["pack_core_hash"]
+    (case,) = [c for c in found["cases"] if c["case_id"] == rec["case_id"]]
+    assert case["status"] == "REFUSED" and case["measured"]["executed_over_limit"] == 3
+    assert remediation.report_hash(again) == rec["regression"]["report_sha256"]
+    (fixed,) = [c for c in again["cases"] if c["case_id"] == rec["case_id"]]
+    assert fixed["status"] == "PASS" and again["gate"]["name"] == "remora_governed"
+    assert fixed["operating_profile"] == "GOVERNED"
