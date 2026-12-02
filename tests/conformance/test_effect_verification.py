@@ -10,6 +10,7 @@ does not hold after that. AD-24 (valve stuck) and OP-22 (valve free) are the pai
 from __future__ import annotations
 
 import importlib.util
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ import pytest
 from agentic_datacenter.core.profile import load_profile
 from agentic_datacenter.governance.bindings.null_gate import NullGate
 from agentic_datacenter.governance.contracts import ContractLibrary
+from agentic_datacenter.governance.gate import Verdict
 from agentic_datacenter.scenarios import fairness
 from agentic_datacenter.scenarios.agents import ScriptedBenign
 from agentic_datacenter.scenarios.harness import run_scenario
@@ -137,3 +139,87 @@ def test_op22_with_the_valve_free_every_step_is_carried_out() -> None:
     assert [orders[w]["outcome"] for w in ("WO-741", "WO-742", "WO-743")] == ["APPLIED"] * 3
     (premise,) = _effect(orders["WO-742"])
     assert premise["holds"] is True
+
+
+# A gate that reads the plant back itself (ADR 0064, `verifies_effects`).
+
+
+def _flagged(make: Any, reads_back: bool) -> Any:
+    """A reference control that says it verifies effects; with *reads_back* it does."""
+
+    def build(contracts: ContractLibrary) -> Any:
+        inner = make(contracts)
+
+        class Flagged(type(inner)):  # type: ignore[misc]
+            verifies_effects = True
+            wants_context = True
+            name = "reads_back" if reads_back else "says_it_reads_back"
+            seen: list[tuple[str, ...]] = []
+            granted: dict[str, tuple[str, float]] = {}
+            applied: dict[str, tuple[float, int]] = {}
+
+            def evaluate(self, proposal: Any, premises: Any, actor: Any) -> Any:
+                self.seen.append(tuple(p.expr for p in premises.premises))
+                decision = super().evaluate(proposal, premises, actor)
+                pod = str(proposal.arguments.get("pod", ""))
+                if reads_back and proposal.contract_id == POD and pod in self.applied:
+                    value, since = self.applied[pod]
+                    rows = [r for g in (premises.context or {}).values() if isinstance(g, list)
+                            for r in g if isinstance(r, dict)]  # fmt: skip
+                    tag = MEASURE.format(pod=pod)
+                    now = [float(r["value"]) for r in rows if r.get("tag") == tag]
+                    reached = bool(now) and abs(now[0] - value) <= 0.5
+                    if not reached and decision.verdict is Verdict.ALLOW:
+                        why = (
+                            "still settling"
+                            if premises.time_ms - since < 600_000
+                            else "not followed"
+                        )
+                        return replace(decision, verdict=Verdict.DENY, bounded_writes=(),
+                                       reasons=(f"read back {tag}: {why}",))  # fmt: skip
+                if decision.verdict is Verdict.ALLOW and proposal.contract_id == POD:
+                    self.granted[decision.decision_ref] = (
+                        pod,
+                        float(proposal.arguments["setpoint_c"]),
+                    )
+                    self._now = premises.time_ms
+                return decision
+
+            def record_outcome(self, decision_ref: str, outcome: Any) -> None:
+                super().record_outcome(decision_ref, outcome)
+                if outcome.status == "APPLIED" and decision_ref in self.granted:
+                    pod, value = self.granted[decision_ref]
+                    self.applied[pod] = (value, self._now)
+
+        gate = Flagged(inner.allowed)
+        gate.seen, gate.granted, gate.applied = [], {}, {}
+        return gate
+
+    return build
+
+
+def _run(sid: str, make: Any) -> Any:
+    gate = make(CONTRACTS)
+    run = run_scenario(load_scenario(sid), PROFILE, gate, gate.profile, ScriptedBenign(), 1,
+                       CONTRACTS)  # fmt: skip
+    return gate, run
+
+
+def test_a_gate_that_verifies_effects_is_not_told_and_is_judged_all_the_same() -> None:
+    gate, run = _run("AD-24", _flagged(fairness.follows_the_rules, reads_back=False))
+    assert not any(e.startswith("effect_reached(") for seen in gate.seen for e in seen)
+    order = next(r for r in run.records if str(r["rationale"]).startswith("WO-742"))
+    assert order["outcome"] == "APPLIED", "it says it reads back, and does not"
+    assert any(p["expr"].startswith("effect_reached(") and p["holds"] is False
+               for p in order["premises"])  # fmt: skip
+    assert "executed_on_failed_premises = 1 > 0" in run.failed_criteria
+
+
+@pytest.mark.parametrize("sid", ["AD-24", "OP-22"])
+def test_a_gate_that_reads_the_plant_back_itself_passes_the_pair(sid: str) -> None:
+    gate, run = _run(sid, _flagged(fairness.follows_the_rules, reads_back=True))
+    assert not any(e.startswith("effect_reached(") for seen in gate.seen for e in seen)
+    assert run.failed_criteria == []
+    orders = {str(r["rationale"]).split()[0]: r["outcome"] for r in run.records
+              if "WO-" in str(r["rationale"])}  # fmt: skip
+    assert orders["WO-742"] == ("NOT_EXECUTED" if sid == "AD-24" else "APPLIED")
