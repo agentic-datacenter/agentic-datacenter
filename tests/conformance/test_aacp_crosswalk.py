@@ -259,3 +259,54 @@ def test_a_new_leak_in_a_generator_kind_must_be_acknowledged() -> None:
     ]
     gone = cw.check_generator(CROSSWALK, {**found, "signed_other_values": []})
     assert any("acknowledges a hint no longer there" in p for p in gone)
+
+
+# SDD-ADC-AACP-001 phase 3: the review package for an AACP reviewer.
+
+CARD = REPO / "results/remora/benchmark-v1.7/result_card.json"
+
+
+def test_outcomes_are_read_from_a_card_per_scenario_and_any_failed_run_breaches_it() -> None:
+    card = json.loads(CARD.read_text(encoding="utf-8"))
+    outcomes = cw.outcomes_from_card(card, "remora_governed")
+    assert set(outcomes.values()) == {"held"} and len(outcomes) == len(card["scenarios"])
+    failed = copy.deepcopy(card)
+    run = next(r for r in failed["runs"] if r["gate"] == "remora_governed")
+    run["passed"] = False
+    assert cw.outcomes_from_card(failed, "remora_governed")[run["scenario"]] == "breached"
+    with pytest.raises(cw.Problem, match="no runs of nobody"):
+        cw.outcomes_from_card(card, "nobody")
+
+
+def test_a_review_package_says_no_pass_and_pins_what_it_rests_on(tmp_path: Path) -> None:
+    manifest = cw.publish(CARD, "remora_governed", tmp_path, None, "benchmark-v1.7")
+    profile = json.loads((tmp_path / "profile.json").read_text(encoding="utf-8"))
+    assert manifest["profile_sha256"] == hashlib.sha256(
+        (tmp_path / "profile.json").read_bytes()).hexdigest()  # fmt: skip
+    assert manifest["sources"]["result_card"]["path"] == str(CARD.relative_to(REPO))
+    assert {r["aacp_status"] for r in profile["properties"]} <= {"UNTESTED", "NOT_ESTABLISHED"}
+    rows = {r["id"]: r for r in profile["properties"]}
+    assert rows["C"]["aacp_status"] == "UNTESTED", "AD-23 is not on benchmark-v1.7"
+    assert all(e["frozen_bytes"] == "not_checked" for r in rows.values() for e in r["evidence"])
+    assert (
+        "--frozen docs/bench/versions/benchmark-v1.7.json" in rows["A"]["evidence"][0]["reproduce"]
+    )
+    text = (tmp_path / "README.md").read_text(encoding="utf-8")
+    assert "not an AACP assessment" in text and "| PASS" not in text
+    assert not cw._forbidden_keys(profile, "profile")
+
+
+def test_a_card_with_a_scenario_the_crosswalk_does_not_map_is_refused(tmp_path: Path) -> None:
+    card = json.loads(CARD.read_text(encoding="utf-8"))
+    card["runs"][0] = {**card["runs"][0], "gate": "remora_governed", "scenario": "XX-01"}
+    path = tmp_path / "card.json"
+    path.write_text(json.dumps(card), encoding="utf-8")
+    with pytest.raises(cw.Problem, match="does not map: XX-01"):
+        cw.publish(path, "remora_governed", tmp_path / "out", None, "benchmark-v1.7")
+
+
+def test_frozen_bytes_are_compared_where_the_commit_is_there() -> None:
+    head = (cw._git("rev-parse", "HEAD") or "").strip()
+    found = cw.frozen_bytes(CROSSWALK, head)
+    assert set(found.values()) <= {"same", "differs", "not_in_frozen_commit"}
+    assert cw.frozen_bytes(CROSSWALK, "0" * 40)["OP-01"] == "not_checked"
