@@ -328,3 +328,17 @@ def test_a_registration_whose_text_cannot_be_read_is_not_named() -> None:
     issue = _issue(4, "2026-12-01T10:00:00Z", "edited", [("2026-12-01T11:00:00Z", "other")])
     (entry,) = _tool().registrations([issue], DEADLINE)
     assert entry["listed"] is False and "opened_by" not in entry and "url" not in entry
+
+
+def test_a_registration_of_the_earlier_form_that_consented_in_words_is_named() -> None:
+    # REMORA's registration (issue 67) is of the form before the box, as tools/enroll.py reads it.
+    words = (
+        "\n### Listing\n\n"
+        "I agree that this system is listed by name in the table of enrolled systems.\n"
+    )
+    agreed = _issue(5, "2026-12-01T10:00:00Z", _body("jkl") + words, [])
+    (entry,) = _tool().registrations([agreed], DEADLINE)
+    assert entry["listed"] is True and entry["gate"] == "My Gate"
+    other = _issue(6, "2026-12-01T10:00:00Z", _body("mno") + "\n### Listing\n\n_No response_\n", [])
+    (entry,) = _tool().registrations([other], DEADLINE)
+    assert entry["listed"] is False and "gate" not in entry

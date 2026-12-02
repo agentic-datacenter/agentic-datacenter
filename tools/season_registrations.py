@@ -37,9 +37,11 @@ when what it was at the deadline cannot be established:
 The text at the deadline is listed with its SHA-256.
 
 A system is named only with its consent. Unless the box "Listed by name" was ticked in
-the text at the deadline, the entry keeps its issue number, version, the text's SHA-256
-and whether it was open, which is what makes the list checkable, and leaves out the
-gate's name, the project's address, who opened the issue and the issue's address.
+the text at the deadline, or a registration of the earlier form, which had no box,
+consented in its words under "Listing" (tools/enroll.py never reads one as withdrawn),
+the entry keeps its issue number, version, the text's SHA-256 and whether it was open,
+which is what makes the list checkable, and leaves out the gate's name, the project's
+address, who opened the issue and the issue's address.
 """
 
 from __future__ import annotations
@@ -67,6 +69,8 @@ FIELDS = {
 #: The field a registration consents to being named in, and what a ticked box looks like.
 LISTED = "Listed by name"
 TICKED = re.compile(r"^- \[[xX]\] ", re.M)
+#: The earlier form had no box: under the heading "Listing" a registration consented in words.
+EARLIER = ("Listing", "I agree that this system is listed by name")
 #: What is left out of the entry of a registration that did not consent to being named.
 NAMING = ("gate", "project_url", "attached", "opened_by", "url")
 #: A version a registration may give: a whole commit SHA, or an image digest, as the
@@ -190,13 +194,19 @@ def fields(body: str) -> dict[str, str]:
 
 
 def listed(text: str | None) -> bool:
-    """Whether the registration's text ticks "Listed by name"; without a text, no."""
+    """Whether the registration consents to being named; without a text, no.
+
+    The box "Listed by name" ticked, or, in the earlier form, its words of consent
+    under "Listing".
+    """
     if text is None:
         return False
     for section in re.split(r"(?m)^###\s+", text)[1:]:
         heading, _, value = section.partition("\n")
         if LISTED in heading:
             return bool(TICKED.search(value))
+        if heading.strip() == EARLIER[0] and EARLIER[1] in value:
+            return True
     return False
 
 
