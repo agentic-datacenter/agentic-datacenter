@@ -22,6 +22,6 @@
 
 ## Consequences
 
-- Qualification costs about 100 to 120 s of one CPU per candidate (11 to 13 runs of 60 to 90 simulated minutes). A public pack of 12 slots is about 6 minutes on four cores when each slot's first candidate qualifies. The deep validation of 1,000 candidates is about 30 CPU hours and runs sharded in its own workflow.
+- Qualification costs about 100 to 130 s of one CPU per candidate (11 to 13 runs of 60 to 90 simulated minutes). Measured before activation on the round of 2026-11-30 (4 cores, Python 3.12): the 12-slot public pack took 886 s to draw and qualify (17 candidates, 5 refused, every slot filled), the four reference controls 505 s, and `verify` to the recount level 509 s; about 32 minutes in all. The record job's 90-minute limit covers one day, not two; a missed day is caught up by the next run. The deep validation of 1,000 candidates is about 30 CPU hours and runs sharded in its own workflow.
 - A new family, a change to a family, or a change to the reference policy is a new generator version with a new plan.
 - Nothing of a participant runs in this repository's workflows; a participant runs the daily pack in its own CI with the example workflow.

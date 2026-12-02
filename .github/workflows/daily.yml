@@ -12,8 +12,8 @@ on:
   workflow_dispatch:
     inputs:
       max:
-        description: Days to run at most in this run
-        default: "2"
+        description: Days to run at most in this run (about 40 minutes each on four cores)
+        default: "1"
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
   record:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 90
+    timeout-minutes: 150
     # The only write: commits of records to the daily-registry branch.
     permissions:
       contents: write
@@ -59,11 +59,11 @@ jobs:
         # the step fails so that the run shows red; the records are kept by the next step.
         run: uv run python tools/daily.py catch-up --registry registry --max "$MAX" --jobs 4
         env:
-          MAX: ${{ inputs.max || '2' }}
+          MAX: ${{ inputs.max || '1' }}
       - name: Check every record again
         if: always() && steps.registry.outcome == 'success'
         run: |
-          if [ -d registry/days ]; then uv run python tools/daily.py verify-registry --registry registry; fi
+          if [ -d registry/days ]; then uv run python tools/daily.py verify-registry --registry registry --changed; fi
       - name: Keep what was recorded
         id: keep
         if: always() && steps.registry.outcome == 'success'

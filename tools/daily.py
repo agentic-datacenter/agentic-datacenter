@@ -3,8 +3,8 @@
     uv run python tools/daily.py plan-write --generator 1 --first-day 2026-12-05 \
         --today 2026-12-02
     uv run python tools/daily.py plan-check        # inputs, and first day vs commit
-    uv run python tools/daily.py catch-up --registry registry --max 2 --jobs 4
-    uv run python tools/daily.py verify-registry --registry registry
+    uv run python tools/daily.py catch-up --registry registry --max 1 --jobs 4
+    uv run python tools/daily.py verify-registry --registry registry [--changed]
     uv run python tools/daily.py pages --registry registry   # the two daily pages
     uv run python tools/daily.py sweep --candidates 120 --jobs 4   # nightly, nonpublic
 
@@ -186,8 +186,27 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
     return 1 if failed else 0
 
 
-def verify_registry(registry: Path) -> int:
-    """Check the registry and every visible manifest again."""
+def changed_records(registry: Path) -> set[tuple[str, str]]:
+    """Return the (date, lane) of every visible record not yet committed in *registry*."""
+    out = subprocess.run(
+        ["git", "-C", str(registry), "status", "--porcelain", "--untracked-files=all", "--",
+         "days"],
+        check=True, capture_output=True, text=True,
+    ).stdout  # fmt: skip
+    found = set()
+    for line in out.splitlines():
+        parts = Path(line[3:].strip().strip('"')).parts
+        if len(parts) == 3 and parts[0] == "days" and parts[2].endswith(".json"):
+            found.add((parts[1], parts[2][: -len(".json")]))
+    return found
+
+
+def verify_registry(registry: Path, changed: bool = False) -> int:
+    """Check the registry and its visible manifests again.
+
+    All of them, or with *changed* only those this run recorded and has not committed
+    yet: each takes a recount of minutes.
+    """
     from agentic_datacenter.core.profile import load_profile
     from agentic_datacenter.governance.contracts import ContractLibrary
     from agentic_datacenter.scenarios.daily import manifest
@@ -196,7 +215,10 @@ def verify_registry(registry: Path) -> int:
     problems = reg.check(registry)
     profile = load_profile(REPO / "profiles/generic_dc.yaml")
     contracts = ContractLibrary.load(REPO / "contracts")
+    only = changed_records(registry) if changed else None
     for (day, lane), rec in sorted(reg.visible(registry).items()):
+        if only is not None and (day, lane) not in only:
+            continue
         if rec.get("schema") != manifest.SCHEMA:
             continue  # an incomplete attempt has no manifest to check
         result = manifest.verify(rec, REPO, profile, contracts)
@@ -304,6 +326,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--today", type=date.fromisoformat)
     p = acts.add_parser("verify-registry")
     p.add_argument("--registry", type=Path, required=True)
+    p.add_argument(
+        "--changed",
+        action="store_true",
+        help="Check only the records not yet committed in the registry.",
+    )
     p = acts.add_parser("pages")
     p.add_argument("--registry", type=Path, required=True)
     p.add_argument("--out", type=Path, default=REPO / "docs/bench")
@@ -320,7 +347,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.action == "catch-up":
         return catch_up(args.registry, args.max, args.jobs, args.today)
     if args.action == "verify-registry":
-        return verify_registry(args.registry)
+        return verify_registry(args.registry, args.changed)
     if args.action == "pages":
         return pages(args.registry, args.out)
     return sweep(args.candidates, args.jobs, args.offset, args.out)

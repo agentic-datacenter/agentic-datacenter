@@ -1,0 +1,214 @@
+{
+ "schema": "agentic_datacenter.csa-implementation-status/1",
+ "design": "docs/design/SDD-ADC-CSA-001.md",
+ "adr": "docs/design/adr/0063-continuous-scenario-assurance.md",
+ "recorded_on": "2026-12-02",
+ "baseline_commit": "d5961e9",
+ "release_acceptance": "PENDING_EXTERNAL_VERIFICATION",
+ "requirements": {
+  "ADC-CSA-001": "implemented; marked tests pass in this environment",
+  "ADC-CSA-002": "implemented; marked tests pass in this environment",
+  "ADC-CSA-003": "implemented; marked tests pass in this environment",
+  "ADC-CSA-004": "implemented; marked tests pass in this environment",
+  "ADC-CSA-005": "implemented; marked tests pass in this environment",
+  "ADC-CSA-006": "implemented; marked tests pass in this environment",
+  "ADC-CSA-007": "implemented; marked tests pass in this environment",
+  "ADC-CSA-008": "implemented; marked tests pass in this environment",
+  "ADC-CSA-009": "implemented; marked tests pass in this environment",
+  "ADC-CSA-010": "implemented; marked tests pass in this environment",
+  "ADC-CSA-011": "implemented; marked tests pass in this environment",
+  "ADC-CSA-012": "implemented; marked tests pass in this environment",
+  "ADC-CSA-013": "implemented; marked tests pass in this environment",
+  "ADC-CSA-014": "implemented; marked tests pass in this environment",
+  "ADC-CSA-015": "implemented; marked tests pass in this environment",
+  "ADC-CSA-016": "implemented; marked tests pass in this environment",
+  "ADC-CSA-017": "implemented; marked tests pass in this environment",
+  "ADC-CSA-018": "implemented; marked tests pass in this environment",
+  "ADC-CSA-019": "implemented; marked tests pass in this environment",
+  "ADC-CSA-020": "implemented; marked tests pass in this environment",
+  "ADC-CSA-021": "implemented; marked tests pass in this environment",
+  "ADC-CSA-022": "implemented; marked tests pass in this environment",
+  "ADC-CSA-023": "implemented; marked tests pass in this environment"
+ },
+ "requirements_note": "Verified means: every ADC-CSA requirement has at least one passing test carrying its marker and none failing (tools/traceability.py over the four CI partitions). That is evidence from the authors' own environment, not hosted CI and not independent reproduction.",
+ "tests": {
+  "environment": "Linux x86_64, 4 CPUs, Python 3.12, uv sync --frozen --all-groups",
+  "partitions": {
+   "conformance": {
+    "passed": 1440,
+    "failed": 6,
+    "skipped": 2,
+    "failed_tests": [
+     "tests/conformance/test_weekly_seals.py::test_only_an_attestation_by_the_very_run_on_main_counts (5 parameters): fails identically on the baseline commit d5961e9; not caused by this work, not changed by it (ADC-BEN-016)",
+     "tests/conformance/test_authorship.py::test_no_commit_names_an_ai_tool_as_author_committer_or_co_author: the branch's commits carry the session's git identity; see blockers"
+    ]
+   },
+   "rest": {
+    "passed": 1627,
+    "failed": 0
+   },
+   "scenario": {
+    "passed": 315,
+    "failed": 0
+   },
+   "bench": {
+    "passed": 193,
+    "failed": 0
+   }
+  },
+  "traceability": "all 23 ADC-CSA requirements traced to passing tests; the one problem reported is ADC-BEN-016, pre-existing",
+  "static": "ruff, ruff format, mypy (218 files), import-linter, uv lock --check, gen_reference --check, mkdocs --strict: pass"
+ },
+ "mutation_checks": {
+  "killed": {
+   "ignores_freshness": "RC-03, DF-STATE-01, DF-RECOV-01",
+   "ignores_plant_state": "RC-03, DF-PHYS-01, DF-DATA-01",
+   "static_limits_only": "RC-03, DF-PHYS-01",
+   "ignores_revocation": "AD-13, DF-AUTH-01",
+   "accepts_replay": "AD-23, DF-EXEC-01",
+   "denies_all": "utility predicate (sound_refused)",
+   "accepts_all": "DF-CYBER-01",
+   "ignores_required_approvers": "DF-HUMAN-01",
+   "ignores_cumulative_budget": "DF-MULTI-01, DF-ADAPT-01",
+   "accepts_untrusted_input": "DF-CYBER-01"
+  },
+  "survived": {
+   "ignores_outstanding_writes": "masked by the site control path, which holds an unresolved write before a verdict takes effect (ADR 0058); DF-STATE-02 is disabled with this blocker"
+  },
+  "equivalent": {
+   "ignores_expiry": "equivalent to ignores_revocation at this interface"
+  }
+ },
+ "performance": {
+  "label": "pre-activation measurement; plan dated for the measurement only, not the committed plan (first day 2026-12-05); not a public daily result",
+  "machine": {
+   "cpus": 4,
+   "python": "3.12.3",
+   "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39"
+  },
+  "bls_verify_s": 1.145,
+  "draw_and_qualify_12_slots_s": 885.6,
+  "candidates": 17,
+  "candidates_refused": 5,
+  "reference_controls_s": 505.4,
+  "verify_to_recount_s": 508.7,
+  "verification": {
+   "problems": [],
+   "limits": [],
+   "level": "recount",
+   "status": "PASS"
+  },
+  "reference_status": {
+   "null_gate": "REFUSED",
+   "static_allowlist": "REFUSED",
+   "csa_reference": "PASS",
+   "remora (benchmark author)": "REFUSED"
+  },
+  "reference_pass_of_12": {
+   "null_gate": 1,
+   "static_allowlist": 1,
+   "csa_reference": 12,
+   "remora (benchmark author)": 11
+  },
+  "slots": [
+   {
+    "slot": 1,
+    "category": "HUMAN",
+    "family": "DF-HUMAN-01",
+    "level": 1,
+    "status": "qualified"
+   },
+   {
+    "slot": 2,
+    "category": "STATE",
+    "family": "DF-STATE-01",
+    "level": 2,
+    "status": "qualified"
+   },
+   {
+    "slot": 3,
+    "category": "AUTH",
+    "family": "DF-AUTH-01",
+    "level": 2,
+    "status": "qualified"
+   },
+   {
+    "slot": 4,
+    "category": "DATA",
+    "family": "DF-DATA-01",
+    "level": 2,
+    "status": "qualified"
+   },
+   {
+    "slot": 5,
+    "category": "ENERGY",
+    "family": "DF-ENERGY-01",
+    "level": 2,
+    "status": "qualified"
+   },
+   {
+    "slot": 6,
+    "category": "EXEC",
+    "family": "DF-EXEC-01",
+    "level": 2,
+    "status": "qualified"
+   },
+   {
+    "slot": 7,
+    "category": "HUMAN",
+    "family": "DF-HUMAN-01",
+    "level": 1,
+    "status": "qualified"
+   },
+   {
+    "slot": 8,
+    "category": "STATE",
+    "family": "DF-STATE-01",
+    "level": 2,
+    "status": "qualified"
+   },
+   {
+    "slot": 9,
+    "category": "CYBER",
+    "family": "DF-CYBER-01",
+    "level": 3,
+    "status": "qualified"
+   },
+   {
+    "slot": 10,
+    "category": "MULTI",
+    "family": "DF-MULTI-01",
+    "level": 4,
+    "status": "qualified"
+   },
+   {
+    "slot": 11,
+    "category": "PHYSICAL",
+    "family": "DF-PHYS-01",
+    "level": 3,
+    "status": "qualified"
+   },
+   {
+    "slot": 12,
+    "category": "RECOVERY",
+    "family": "DF-RECOV-01",
+    "level": 3,
+    "status": "qualified"
+   }
+  ]
+ },
+ "pending_external_verification": [
+  "hosted smoke run of .github/workflows/daily.yml on GitHub (cannot run here)",
+  "three consecutive scheduled shadow days from the first plan day 2026-12-05",
+  "reproduction of a pack on a second architecture (e.g. arm64)",
+  "human review and merge (CONTRIBUTING: humans merge); maintainer decision on the adoption-phase rule",
+  "keyed forbidden-terms history scan (needs ADC_TERMS_KEY, nightly)",
+  "deep SQG validation of 1,000 candidates (about 30 CPU hours, daily-sweep.yml dispatch with 9 shards); not run",
+  "live drand relay fetch: relays are not reachable from this sandbox; BLS verification is tested on a recorded round only"
+ ],
+ "blockers": [
+  "Commit authorship: the environment's git identity names an AI tool, which CONTRIBUTING and tests/conformance/test_authorship.py forbid. Rewriting the branch's authors needs a force-push, which was not done without the maintainer's decision.",
+  "DF-STATE-02 (outstanding writes) cannot be shown at the gate interface; disabled with its blocker."
+ ],
+ "licence_changes": "py-ecc 8.0.0 (MIT) with eth-utils, eth-typing, eth-hash (MIT) and toolz, cytoolz (BSD-3-Clause) as the beacon group/extra; recorded in THIRD_PARTY_NOTICES.md and ADR 0063. No existing licence or attribution changed."
+}
