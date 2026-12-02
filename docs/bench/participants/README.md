@@ -69,9 +69,13 @@ Every result is checked again on every pull request, by `tools/check_results.py`
 
 - **Entries from a registration** (`enroll`): the job makes the entry and pushes its branch. GitHub does not yet let this repository's jobs open a pull request (an organization setting), so a maintainer opens it from the link the job gives. Until that setting is changed, an entry is proposed by a person, not by the job alone.
 <<<<<<< HEAD
+<<<<<<< HEAD
 - **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`). For each month, the first scheduled or started run on that branch with a result artifact is the one read, and a later run of the month never replaces it, so `ci:` is best added once the workflow makes a result that checks out. The artifact is read only up to 64 MiB: a larger one is refused before its files are read. No result has been read this way yet.
 =======
 - **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`). One entry does so far, REMORA's (since 2026-12-02); no result has been read this way yet.
 >>>>>>> e8cce76 (Participants README: one entry names where its workflow runs, and verifies_actions is a capability)
+=======
+- **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`). REMORA's entry does, since 2026-12-02; no result has been read this way yet.
+>>>>>>> d4bc4ac (Participants README: name REMORA's entry as one that names its workflow, without a count)
 - **A system that only verifies evidence** is never listed as a gate: its results are in the verification section, by counts (ADR 0062).
 
