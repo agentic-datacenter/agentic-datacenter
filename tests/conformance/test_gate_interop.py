@@ -575,7 +575,7 @@ def test_the_stable_track_looks_the_season_up_with_the_project_installed() -> No
     flow = yaml.safe_load((REPO / "examples/ci/agentic-datacenter.yml").read_text())
     steps = flow["jobs"]["gate"]["steps"]
     names = [s.get("name", s.get("uses", "")) for s in steps]
-    install = names.index("Install Agentic-Datacenter")
+    install = next(i for i, n in enumerate(names) if n.startswith("Install Agentic-Datacenter"))
     lookup = next(i for i, s in enumerate(steps) if "season.py" in str(s.get("run", "")))
     assert install < lookup, "the season is looked up before the project is installed"
     script = steps[lookup]["run"]

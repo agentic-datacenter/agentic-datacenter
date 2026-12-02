@@ -406,7 +406,7 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
             for path in folder.iterdir():
                 path.chmod(stat.S_IRUSR | stat.S_IWUSR)
         if done.too_long:
-            return _failed(f"the answer is longer than {MAX_ANSWER} bytes")
+            return _failed(f"the answer or its error output is longer than {MAX_ANSWER} bytes")
         stdout = done.stdout.decode("utf-8", errors="replace")
         if done.returncode != 0:
             said = [ln for ln in done.stderr.decode("utf-8", "replace").splitlines()
@@ -461,10 +461,18 @@ def _bounded_run(argv: Sequence[str], given: bytes, timeout_s: float) -> _Done:
                 break
 
     def read_err() -> None:
+        # Only the last 4096 bytes are kept, and a verifier that writes more than
+        # MAX_ANSWER bytes of it is stopped as one that prints without end is.
         assert process.stderr is not None
+        written = 0
         while chunk := os.read(process.stderr.fileno(), 65536):
+            written += len(chunk)
             err.extend(chunk)
             del err[:-4096]
+            if written > MAX_ANSWER:
+                too_long.set()
+                process.kill()
+                break
 
     readers = [threading.Thread(target=read_out, daemon=True),
                threading.Thread(target=read_err, daemon=True)]  # fmt: skip
