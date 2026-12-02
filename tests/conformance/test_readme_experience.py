@@ -204,8 +204,8 @@ def test_the_demo_shows_the_result_before_the_report_image() -> None:
         ),
         (
             "governance.svg",
-            "## How a gate is driven",
-            ("gate check http_gate", "bench run", "result_card.json"),
+            "## What your gate is given, and what it answers",
+            ("gate check command_gate", "bench run", "report.html"),
         ),
     ],
 )

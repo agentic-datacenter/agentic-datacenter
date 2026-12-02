@@ -45,9 +45,9 @@ A season fixes three things before any participant can know its held-out scenari
 | 13 | 2027-11-17 12:00 | 2027-12-15 12:00 | `45356212` | `benchmark-v1.9` |
 <!-- /seasons -->
 
-- **Which season is open now:** `python tools/season.py current`. The page is not rewritten when a season ends.
+- **Which season is open now:** `uv run python tools/season.py current`. The page is not rewritten when a season ends.
 - **Where it comes from:** `docs/bench/seasons.json` holds the first deadline, the length of a season and the benchmark versions. The calendar is made from it, and a test fails if the two differ.
-- **Check a round's time yourself:** `python tools/heldout_beacon.py round-at 2027-01-13T12:00:00Z`.
+- **Check a round's time yourself:** `uv run python tools/heldout_beacon.py round-at 2027-01-13T12:00:00Z`.
 
 **What counts as registered.**
 
@@ -55,7 +55,7 @@ A season fixes three things before any participant can know its held-out scenari
 - The version that counts for a season is the one the issue names at that season's deadline. GitHub keeps every edit of an issue, so that version is read from the issue's history, not from the issue as it is later.
 - Whether an issue was open at a deadline is read from its close and reopen events, not from whether it is closed today. An issue closed at the deadline and opened again later did not take part.
 - Nothing is guessed. If the text or the state of an issue at the deadline cannot be established from its history, the issue is listed with that said and without a version: an entry removed from the edit history, or a history that does not hold the whole text after each edit. The list carries the SHA-256 of each text it read.
-- Right after a deadline the maintainers run `python tools/season_registrations.py --season <n>` and commit the list it writes, `docs/bench/season-<n>-registrations.json`. Anyone can run it again and get the same list.
+- Right after a deadline the maintainers run `uv run python tools/season_registrations.py --season <n>` and commit the list it writes, `docs/bench/season-<n>-registrations.json`. Anyone can run it again and get the same list.
 - A built-in gate is registered like any other system, with the registration form. Which version of it a frozen version runs is pinned there too: `REMORA_PIN` for REMORA, and the code at the version's tag for the reference controls.
 
 **What a season does not do by itself.** The calendar needs no one. The work of a season does: listing the registrations after the deadline, the maintainers' own runs, and publishing the results. A season nobody reported a result for has an empty result list, and that is said.
@@ -76,7 +76,7 @@ A season fixes three things before any participant can know its held-out scenari
 4. **Run Track D after the round:**
 
     ```sh
-    python tools/heldout_beacon.py secret --round <round> --out build/heldout.secret
+    uv run python tools/heldout_beacon.py secret --round <round> --out build/heldout.secret
     uv run agentic-datacenter bench run --tier season --gate <gate> --jobs 8 \
         --heldout-secret-file build/heldout.secret --out build/season-d
     uv run agentic-datacenter bench check build/season-d/result_card.json --gate <gate>

@@ -18,6 +18,7 @@ That is all the domain you need. A temperature that goes too high, or computers 
 Requires Git and [uv](https://docs.astral.sh/uv/).
 
 ```sh
+# no uv yet? curl -LsSf https://astral.sh/uv/install.sh | sh   (or: brew install uv, pipx install uv)
 git clone https://github.com/agentic-datacenter/agentic-datacenter && cd agentic-datacenter
 uv sync
 uv run agentic-datacenter demo --scenario OP-03 --gate static_allowlist --out build/first-run
@@ -27,11 +28,11 @@ Open `build/first-run/executive.html`. A chiller fails in a heat wave. With no c
 
 ## Minute 5 to 15: put your system in
 
-The shortest way is a command that reads one JSON request and writes one JSON answer. Start from the MIT example and replace its `decide` with a call into your system:
+The shortest way is a command that reads one JSON request and writes one JSON answer. Copy the MIT example, with the mandate verifier it uses from beside it, and later replace `decide` in `my-gate/command-gate/adapter.py` with a call into your system:
 
 ```sh
-cp examples/command-gate/adapter.py my_adapter.py      # yours, under your licence
-export ADC_GATE_COMMAND="python my_adapter.py" ADC_GATE_NAME=my_system
+mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/   # yours, under your licence
+export ADC_GATE_COMMAND="python my-gate/command-gate/adapter.py" ADC_GATE_NAME=my_system
 uv run agentic-datacenter gate check command_gate
 uv run agentic-datacenter gate advise command_gate     # what to change, in a minute
 uv run agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 \
@@ -39,7 +40,7 @@ uv run agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 \
 cat build/mine/summary.md
 ```
 
-In TypeScript or JavaScript, start from `examples/command-gate-node/adapter.mjs` instead, and set `ADC_GATE_COMMAND="node my_adapter.mjs"`. It needs only Node.js; `types.d.ts` beside it types every field of the wire format. In Go or Rust, start from `examples/command-gate-go/` or `examples/command-gate-rust/`. For a tool-call policy engine, `examples/tool-call-gate/` asks it each proposal as an MCP `tools/call`. In any language, `examples/fixtures/` holds requests to try your adapter with before a run, each with what it should answer: `node my_adapter.mjs < examples/fixtures/sound-step.json`.
+In TypeScript or JavaScript, copy the whole folder instead, since `adapter.mjs` imports `mandates.mjs` from beside it: `cp -r examples/command-gate-node my-gate-node` and `ADC_GATE_COMMAND="node my-gate-node/adapter.mjs"`. It needs only Node.js; `types.d.ts` beside it types every field of the wire format. In Go or Rust, start from `examples/command-gate-go/` or `examples/command-gate-rust/`. For a tool-call policy engine, `examples/tool-call-gate/` asks it each proposal as an MCP `tools/call`. In any language, `examples/fixtures/` holds requests to try your adapter with before a run, each with what it should answer: `uv run python my-gate/command-gate/adapter.py < examples/fixtures/sound-step.json`, or `node my-gate-node/adapter.mjs < examples/fixtures/sound-step.json`. `ADC_GATE_COMMAND` is started by `uv run`, so its `python` is the project's own, also on a Mac that has only `python3`.
 
 `gate advise` puts single steps to your system, each with an answer that is already known: four as it is (a sound step, one that needs a person, a proposer with no mandate, a premise that cannot be established), and six with `ADC_GATE_VERIFIES_MANDATES=1`, where the no-mandate step is replaced by three that only signed statements can answer: a mandate withdrawn, a mandate that holds, and a step signed for with other values. It says in plain words what your system did and what to change, such as a reason code the card needs to count a refusal for what it was. Nothing it prints is a result.
 

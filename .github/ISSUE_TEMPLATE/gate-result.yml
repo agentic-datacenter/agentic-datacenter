@@ -8,7 +8,8 @@ body:
       value: |
         Thank you for running your gate on Agentic-Datacenter. See docs/guides/bring-your-own-gate.md.
         A result card is a simulation result, not a claim about any facility.
-        A result shared here is published as **self-reported**: you ran it, not the maintainers. See "Verified and self-reported results" in docs/bench/PUBLIC_TEST.md.
+        A result shared here is published as **self-reported**: you ran it, not the maintainers. See "How far a result has been checked" in docs/bench/PUBLIC_TEST.md.
+        If your registration names the repository that runs the participant workflow, you need not use this form: each month's result is read from that run by itself, as **attested**.
   - type: input
     id: gate
     attributes:
@@ -20,7 +21,7 @@ body:
     id: agentic-datacenter
     attributes:
       label: Agentic-Datacenter version
-      description: The tag of the season's benchmark version (benchmark-v1.7 today) or the commit the card was made with.
+      description: The tag of the season's benchmark version, from the calendar in docs/bench/PUBLIC_TEST.md (`uv run python tools/season.py current` prints it), or the commit the card was made with.
     validations:
       required: true
   - type: textarea
