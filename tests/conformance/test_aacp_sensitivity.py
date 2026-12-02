@@ -132,3 +132,9 @@ def test_a_missing_result_and_a_result_without_a_weakening_are_refused() -> None
     problems = sens.check(CROSSWALK, record)
     assert any(p.startswith("RC-01: no sensitivity result") for p in problems)
     assert "OP-01: a result for a scenario that names no weakening" in problems
+
+
+def test_a_result_is_stale_when_the_code_it_ran_on_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sens, "code_sha256", lambda: "0" * 64)
+    problems = sens.check(CROSSWALK, RECORD)
+    assert any(p.startswith("RC-01: the result is stale, the code") for p in problems)

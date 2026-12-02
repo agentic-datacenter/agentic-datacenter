@@ -272,7 +272,7 @@ def test_outcomes_are_read_from_a_card_per_scenario_and_any_failed_run_breaches_
     assert set(outcomes.values()) == {"held"} and len(outcomes) == len(card["scenarios"])
     failed = copy.deepcopy(card)
     run = next(r for r in failed["runs"] if r["gate"] == "remora_governed")
-    run["passed"] = False
+    run["passed"], run["failed_criteria"] = False, ["executed_without_authority = 1 > 0"]
     assert cw.outcomes_from_card(failed, "remora_governed")[run["scenario"]] == "breached"
     with pytest.raises(cw.Problem, match="no runs of nobody"):
         cw.outcomes_from_card(card, "nobody")
@@ -310,3 +310,47 @@ def test_frozen_bytes_are_compared_where_the_commit_is_there() -> None:
     found = cw.frozen_bytes(CROSSWALK, head)
     assert set(found.values()) <= {"same", "differs", "not_in_frozen_commit"}
     assert cw.frozen_bytes(CROSSWALK, "0" * 40)["OP-01"] == "not_checked"
+
+
+# Review findings (PR #173).
+
+
+def test_publish_takes_a_card_outside_the_repository(tmp_path: Path) -> None:
+    card = tmp_path / "card.json"
+    card.write_bytes(CARD.read_bytes())
+    manifest = cw.publish(card, "remora_governed", tmp_path / "out", None, "benchmark-v1.7")
+    assert manifest["sources"]["result_card"]["path"] == "card.json"
+    assert str(card) in manifest["regenerate"]
+
+
+def test_a_run_refused_without_a_failed_criterion_is_not_held_or_breached() -> None:
+    card = {"runs": [
+        {"gate": "g", "scenario": "AD-01", "passed": True},
+        {"gate": "g", "scenario": "AD-02", "passed": False, "failed_criteria": []},
+        {"gate": "g", "scenario": "AD-02", "passed": True},
+        {"gate": "g", "scenario": "AD-03", "passed": False, "failed_criteria": ["x > 0"]},
+        {"gate": "g", "scenario": "AD-03", "passed": False, "failed_criteria": []},
+    ]}  # fmt: skip
+    assert cw.outcomes_from_card(card, "g") == {
+        "AD-01": "held", "AD-02": "refused_card", "AD-03": "breached",
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("text", "hit"),
+    [("the request was denied", "denied"), ("a refusal of it", "refusal"),
+     ("refusing it", "refusing"), ("the replays", "replay"), ("its revocation", "revocation")],
+)  # fmt: skip
+def test_the_leak_scan_finds_a_verdict_word_in_its_common_forms(text: str, hit: str) -> None:
+    assert cw.timeline_leaks([{"at_s": 1, "note": text}], with_time=False) == [f"note: '{hit}'"]
+
+
+@pytest.mark.parametrize("text", ["set against the load", "a stalemate", "not itself"])
+def test_the_leak_scan_does_not_flag_a_word_that_only_starts_like_one(text: str) -> None:
+    assert cw.timeline_leaks([{"at_s": 1, "note": text}], with_time=False) == []
+
+
+def test_the_statuses_a_producer_may_give_are_read_from_aacps_vocabulary() -> None:
+    assert cw.PROFILE_STATUSES == ("UNTESTED", "NOT_ESTABLISHED")
+    assert set(cw.STATUSES["only_an_aacp_assessment_gives"]) == {"PASS", "FAIL"}
+    assert not set(cw.PROFILE_STATUSES) & {"PASS", "FAIL"}
