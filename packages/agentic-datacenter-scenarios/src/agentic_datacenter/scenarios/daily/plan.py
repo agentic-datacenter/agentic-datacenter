@@ -148,7 +148,10 @@ def make(generator: int, first_day: str, committed_on: str, repo: Path) -> dict[
 
 
 def load_all(folder: Path | None = None) -> list[dict[str, Any]]:
-    """Return every committed plan, oldest first day first.
+    """Return every committed plan, oldest first day first, then lowest generator first.
+
+    A plan replaced before its first day (the same first day, a higher generator) draws
+    nothing: the newer one is the one that counts, and both stay on record.
 
     Raises:
         PlanError: If a plan is unreadable, of another schema, or not its own hash.
@@ -162,7 +165,7 @@ def load_all(folder: Path | None = None) -> list[dict[str, Any]]:
         if plan.get("schema") != SCHEMA or plan.get("hash") != plan_hash(plan):
             raise PlanError(f"{path.name}: not a plan, or not the plan its hash names")
         plans.append(plan)
-    return sorted(plans, key=lambda p: p["first_day"])
+    return sorted(plans, key=lambda p: (p["first_day"], int(p["generator"])))
 
 
 def plan_for(day: date, folder: Path | None = None) -> dict[str, Any]:

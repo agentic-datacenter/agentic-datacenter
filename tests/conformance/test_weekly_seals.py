@@ -451,6 +451,27 @@ def test_a_named_branch_never_lets_a_run_or_attestation_of_main_count(
     assert _tool().issue(world["registry"], WEEK, on_master, world["people"], verified()) == []
 
 
+def test_a_system_that_only_verifies_is_not_judged_as_a_gate(world: dict[str, Path]) -> None:
+    """A verifier's workflow makes no weekly_run.json: as a gate its week would be grey for good.
+
+    No seal is issued for a verifier's week yet (ADR 0062, 5), so it is not considered.
+    """
+    entry = yaml.safe_load((world["people"] / "nti.yaml").read_text())
+    for name, given in (("checker", {"connection": "offline_verification",
+                                      "provides": ["verification"]}),
+                        ("reader", {"provides": ["verification"]})):  # fmt: skip
+        (world["people"] / f"{name}.yaml").write_text(yaml.safe_dump(
+            entry | given | {"id": name, "gate": name,
+                             "ci": {"repository": f"someone/{name}",
+                                    "workflow": "agentic-datacenter-verifier.yml"}}))  # fmt: skip
+    tool = _tool()
+    assert [e["id"] for e in tool.entries(world["people"])] == ["nti"]
+    issued = tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"], verified())
+    assert [s["name"] for s in issued] == ["NTI TrustEngine"]
+    assert not (world["registry"] / "seals" / "checker").exists()
+    assert not (world["registry"] / "seals" / "reader").exists()
+
+
 # --- The days under the seal, from the system's daily runs (ADR 0067) ---
 
 DAYS = [f"2026-12-{d:02d}" for d in range(7, 14)]

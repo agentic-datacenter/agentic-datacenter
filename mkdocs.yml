@@ -138,6 +138,7 @@ nav:
       - 0063 AACP as the evidence language: design/adr/0063-aacp-as-evidence-language.md
       - 0064 A site that reads back the plant: design/adr/0064-a-site-that-reads-back-the-plant.md
       - 0065 Continuous scenario assurance: design/adr/0065-continuous-scenario-assurance.md
+      - 0066 A notice before a seal turns: design/adr/0066-a-notice-before-a-seal-turns.md
       - 0067 A dot for each day under the seal: design/adr/0067-a-dot-for-each-day-under-the-seal.md
 validation:
   nav:

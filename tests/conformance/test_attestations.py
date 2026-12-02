@@ -49,7 +49,10 @@ def test_only_the_attesting_jobs_may_ask_for_a_signing_identity() -> None:
                 # A job that writes records to its registry branch, and nothing else. It
                 # asks for no signing identity and pushes to no other ref (ADR 0053, 0065).
                 branch = RECORDING[(path.stem, name)]
-                assert body.get("permissions") == {"contents": "write"}
+                # The weekly one also comments on registration issues: the notice before
+                # a seal turns (ADR 0066). Nothing else may be added.
+                extra = {"issues": "write"} if (path.stem, name) == ("weekly", "record") else {}
+                assert body.get("permissions") == {"contents": "write", **extra}
                 pushes = [s["run"] for s in body["steps"] if "git push" in str(s.get("run", ""))]
                 assert pushes and all(f"HEAD:refs/heads/{branch}" in p for p in pushes)
                 assert all(p.count("git push") == 1 for p in pushes)

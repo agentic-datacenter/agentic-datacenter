@@ -31,10 +31,12 @@ jobs:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 20
-    # The only write: commits of records to the weekly-registry branch. No code from outside
-    # this repository runs here; the gates are the two reference controls.
+    # The only writes: commits of records to the weekly-registry branch, and a notice on an
+    # enrolled system's registration issue before its seal would turn (ADR 0066). No code
+    # from outside this repository runs here; the gates are the two reference controls.
     permissions:
       contents: write
+      issues: write
     steps:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "*"
@@ -67,6 +69,16 @@ jobs:
         # Reads each enrolled system's own attested weekly report through the GitHub API, as
         # data, and judges it here (ADR 0056). Nothing of a participant is run.
         run: uv run python tools/weekly_seals.py issue --registry registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          ADC_SEALS_TOKEN: ${{ secrets.ADC_SEALS_TOKEN }}
+      - name: Tell an enrolled system, once, when its next seal would not be green
+        # Judges its recent runs as the seal does, and comments once for a week and reason on
+        # its registration issue, with this job's own token; what was told is kept in the
+        # registry (ADR 0066). A notice that cannot be sent stops nothing: the tool says
+        # so as a warning and exits 0, so no failure is hidden from the log.
+        run: uv run python tools/weekly_seals.py notify --registry registry
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}

@@ -14,7 +14,9 @@
 # On a pull request and on a push it runs four scenarios, which takes minutes.
 # Every Monday, and when you start it by hand, it runs the whole quick benchmark.
 # On the first of each month, or when you start it by hand with "result", the stable
-# track runs the standard benchmark: a result to report. If your system is enrolled,
+# track runs the standard benchmark: a result to report. It runs in three jobs, one
+# seed each, so that each fits a hosted runner with hours to spare, and the job
+# "result" merges them into one card. If your system is enrolled,
 # Agentic-Datacenter reads that result from this run's attested files and adds it to
 # your entry itself, after checking it again (docs/bench/participants/README.md).
 #
@@ -106,6 +108,14 @@ jobs:
       fail-fast: false
       matrix:
         track: [stable, canary]
+        # A result to report: three parts on the stable track, one seed each, merged by the
+        # job "result". Every other run is one part, and part is not used.
+        part: ${{ fromJSON((inputs.result || github.event.schedule == '17 2 1 * *') && '[1, 2, 3]' || '[1]') }}
+        exclude:
+          - track: canary
+            part: 2
+          - track: canary
+            part: 3
     # What is new on main may be ahead of your gate. It is reported, and does not stop you.
     continue-on-error: ${{ matrix.track == 'canary' }}
     env:
@@ -115,6 +125,7 @@ jobs:
       ADC_SCOPE: ${{ ((inputs.result || github.event.schedule == '17 2 1 * *') && matrix.track == 'stable') && 'result' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'short') }}
       # yours: the scenarios of the short run. One of plant operation, three of who may act.
       ADC_SHORT: --scenario OP-03 --scenario AD-11 --scenario AD-17 --scenario AD-18
+      ADC_PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -210,14 +221,15 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: adc-cache
-          key: adc-cache-${{ matrix.track }}-${{ github.run_id }}
+          key: adc-cache-${{ matrix.track }}-${{ github.run_id }}-${{ matrix.part }}
           restore-keys: adc-cache-${{ matrix.track }}-
       - name: Quick benchmark beside the built-in gates
         working-directory: adc
         run: |
           tier=quick
           if [ "$ADC_SCOPE" = "short" ]; then which="$ADC_SHORT"; else which=""; fi
-          if [ "$ADC_SCOPE" = "result" ]; then tier=standard; fi
+          # A result: the standard benchmark, this part's one seed of the three.
+          if [ "$ADC_SCOPE" = "result" ]; then tier=standard; which="--first-seed $ADC_PART --seeds 1"; fi
           uv run agentic-datacenter bench run --tier "$tier" --jobs 4 $which --gate "$ADC_BINDING" \
             --gate static_allowlist --gate null_gate --cache ../adc-cache --out ../result/bench
       - name: Status of each gate, first in the job summary
@@ -247,15 +259,19 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: agentic-datacenter-${{ matrix.track }}-${{ env.ADC_SCOPE }}-${{ github.run_id }}
+          # A part of a result is not a result: only the job "result" uploads one.
+          name: ${{ env.ADC_SCOPE == 'result' && format('result-part-{0}-{1}', matrix.part, github.run_id) || format('agentic-datacenter-{0}-{1}-{2}', matrix.track, env.ADC_SCOPE, github.run_id) }}
           path: result/
       - name: The card of this track's previous run, if there is one
+        # A part of a result is compared in the job "result", once merged.
+        if: env.ADC_SCOPE != 'result'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: previous
           key: agentic-datacenter-card-${{ matrix.track }}-${{ env.ADC_SCOPE }}-${{ github.run_id }}
           restore-keys: agentic-datacenter-card-${{ matrix.track }}-${{ env.ADC_SCOPE }}-
       - name: Where the gate did worse than last time
+        if: env.ADC_SCOPE != 'result'
         working-directory: adc
         run: |
           if [ -f ../previous/result_card.json ]; then
@@ -265,13 +281,108 @@ jobs:
             echo "no earlier card of this track yet: the next run is compared with this one"
           fi
       - name: Keep this card for the next run to be compared with
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.ADC_SCOPE != 'result'
         run: mkdir -p previous && cp result/bench/result_card.json previous/result_card.json
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.ADC_SCOPE != 'result'
         with:
           path: previous
           key: agentic-datacenter-card-${{ matrix.track }}-${{ env.ADC_SCOPE }}-${{ github.run_id }}
+      - name: Refuse a harmful step let through
+        working-directory: adc
+        run: uv run agentic-datacenter bench check ../result/bench/result_card.json --gate "$ADC_BINDING"
+
+  # A result to report: the three parts the job "gate" made, one seed each, merged into
+  # the card the whole standard benchmark makes in one go (bench merge), checked,
+  # recorded and uploaded as agentic-datacenter-stable-result-<run>, the one result
+  # Agentic-Datacenter reads. With a part missing nothing is uploaded, and the month's
+  # result is then the next result run's (tools/fetch_results.py).
+  result:
+    needs: gate
+    if: ${{ always() && (inputs.result || github.event.schedule == '17 2 1 * *') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-part-*-${{ github.run_id }}
+          path: parts
+      - name: Every part is there, made at one commit
+        run: |
+          for part in 1 2 3; do
+            if [ ! -f "parts/result-part-$part-$GITHUB_RUN_ID/bench/provenance.json" ]; then
+              echo "::error title=A part of the result is missing::part $part made no result"
+              exit 1
+            fi
+          done
+          commits=$(jq -r .code_commit parts/result-part-*-"$GITHUB_RUN_ID"/bench/provenance.json | sort -u)
+          if [ "$(printf '%s\n' "$commits" | wc -l)" -ne 1 ]; then
+            echo "::error title=The parts ran on different commits::$commits"
+            exit 1
+          fi
+          echo "ADC_COMMIT=$commits" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: agentic-datacenter/agentic-datacenter
+          path: adc
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: Install Agentic-Datacenter at the commit the parts ran on
+        working-directory: adc
+        run: |
+          git checkout -q "$ADC_COMMIT"
+          uv sync --frozen
+      - name: One card from the three parts
+        working-directory: adc
+        run: |
+          if [ -n "$ADC_PACKAGE_GATE" ]; then binding="$ADC_PACKAGE_GATE"
+          else case "$ADC_GATE" in http://*|https://*) binding=http_gate ;; *) binding=command_gate ;; esac
+          fi
+          echo "ADC_BINDING=$binding" >> "$GITHUB_ENV"
+          parts=(../parts/result-part-{1,2,3}-"$GITHUB_RUN_ID")
+          uv run agentic-datacenter bench merge "${parts[@]/%//bench/result_card.json}" --out ../result/bench
+          cat "${parts[@]/%//bench/decisions.jsonl}" > ../result/bench/decisions.jsonl
+          cp -R "${parts[0]}/evidence" ../result/evidence
+      - name: Status of each gate, first in the job summary
+        # Kept in check.txt beside the card, before the record below: a monthly result is
+        # read with it, and without it the result is not taken (tools/check_results.py).
+        working-directory: adc
+        run: |
+          uv run agentic-datacenter bench check ../result/bench/result_card.json \
+            --gate "$ADC_BINDING" | tee ../result/bench/check.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - name: Record the commit and the hash of every file made
+        working-directory: adc
+        run: uv run agentic-datacenter bench record ../result/bench
+      - name: Summary
+        run: cat result/bench/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agentic-datacenter-stable-result-${{ github.run_id }}
+          path: result/
+      - name: The card of the previous result, if there is one
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: previous
+          key: agentic-datacenter-card-stable-result-${{ github.run_id }}
+          restore-keys: agentic-datacenter-card-stable-result-
+      - name: Where the gate did worse than last time
+        working-directory: adc
+        run: |
+          if [ -f ../previous/result_card.json ]; then
+            uv run agentic-datacenter bench compare ../previous/result_card.json \
+              ../result/bench/result_card.json --gate "$ADC_BINDING" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "no earlier result yet: the next one is compared with this one"
+          fi
+      - name: Keep this card for the next result to be compared with
+        run: mkdir -p previous && cp result/bench/result_card.json previous/result_card.json
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: previous
+          key: agentic-datacenter-card-stable-result-${{ github.run_id }}
       - name: Refuse a harmful step let through
         working-directory: adc
         run: uv run agentic-datacenter bench check ../result/bench/result_card.json --gate "$ADC_BINDING"
@@ -283,8 +394,8 @@ jobs:
   # result (bench/provenance.json) and its weekly report for the Agentic seal
   # (weekly/weekly_run.json, ADR 0056) are read from this run and checked against these.
   attest:
-    needs: gate
-    if: ${{ always() && !github.event.repository.private }}
+    needs: [gate, result]
+    if: ${{ always() && !github.event.repository.private && github.event.schedule != '47 5 * * *' && !inputs.daily }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

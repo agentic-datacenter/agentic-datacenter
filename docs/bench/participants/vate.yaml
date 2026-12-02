@@ -6,6 +6,9 @@ gate: vate
 version: 7cd43f0e05916d58622298825c78b7035ae4ed72
 connection: offline_verification   # a verifier: no live gate (ADR 0062), completed by a maintainer
 relation: independent
+ci:                             # VATE's verifier workflow (issue #117): weekly packs and monthly results
+  repository: Poke-nushi/Verifiable-Agent-Trust-Envelope
+  workflow: agentic-datacenter-verifier.yml
 provides:
 - verification
 enrolled:
