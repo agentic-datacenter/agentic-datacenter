@@ -4,8 +4,9 @@
 
 Only a system with an entry in ``docs/bench/participants/`` that names where its
 workflow runs (``ci: {repository, workflow}``, and ``branch`` when not ``main``) is
-considered, with its ``gate``. For the week, the run that counts is the first scheduled
-or started run of that workflow on that branch created in the week, whatever it came to;
+considered, with its ``gate``; a system that only verifies evidence is not (ADR 0062).
+For the week, the run that counts is the first scheduled or started run of that
+workflow on that branch created in the week, whatever it came to;
 it is recorded the first time it is seen, and a later run never replaces it. Every run
 of the workflow in the week is read, page by page; a run missing from its numbers before
 the one that counts (deleted), a run that counts that is gone or was run again, or one
@@ -74,8 +75,21 @@ def _get(url: str) -> bytes:
     return github_api.fetch(url, headers, limit=MAX_ARTIFACT)
 
 
+def verifier(entry: Mapping[str, Any]) -> bool:
+    """Whether the system only checks evidence (ADR 0062): its week is not a gate's week.
+
+    Its workflow (``agentic-datacenter-verifier.yml``) makes no ``weekly_run.json``, so
+    judged as a gate its week would be grey for good. No seal is issued for a verifier's
+    week yet (ADR 0062, 5).
+    """
+    brings = set(entry.get("provides") or [])
+    return entry.get("connection") == "offline_verification" or (
+        bool(brings) and brings <= {"verification"}
+    )
+
+
 def entries(folder: Path = ENTRIES) -> list[dict[str, Any]]:
-    """Every enrolled system that names where its weekly runs are made."""
+    """Every enrolled system with a gate that names where its weekly runs are made."""
     found = []
     for path in sorted(folder.glob("*.yaml")):
         entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -84,6 +98,7 @@ def entries(folder: Path = ENTRIES) -> list[dict[str, Any]]:
             isinstance(entry.get("ci"), Mapping)
             and isinstance(enrolled, Mapping)
             and enrolled.get("listing_consent")
+            and not verifier(entry)
         ):
             found.append(entry)
     return found
