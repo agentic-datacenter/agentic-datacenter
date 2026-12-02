@@ -43,10 +43,14 @@ llm = ["anthropic", "openai"]
 # Measured input series (ADR 0018). Optional for every distribution; installed by
 # default in the workspace so its tests and type checks always run.
 data = ["agentic-datacenter-data"]
+# The BLS verifier of the daily beacon round (ADR 0063). Installed by default in the
+# workspace so the daily tests always verify; a pack whose round cannot be verified is
+# INCOMPLETE, never PASS.
+beacon = ["py-ecc>=8.0.0,<9"]
 
 [tool.uv]
 package = false
-default-groups = ["dev", "data"]
+default-groups = ["dev", "data", "beacon"]
 
 [tool.uv.workspace]
 members = ["packages/*"]
@@ -164,6 +168,12 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["bacpypes3", "bacpypes3.*"]
 ignore_missing_imports = true
+
+# The BLS library of the daily beacon check ships partial type information (ADR 0063).
+[[tool.mypy.overrides]]
+module = ["py_ecc", "py_ecc.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers --import-mode=importlib -m 'not nightly'"

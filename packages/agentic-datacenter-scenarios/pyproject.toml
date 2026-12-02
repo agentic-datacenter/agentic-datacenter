@@ -22,6 +22,8 @@ dependencies = [
 measured = ["agentic-datacenter-data"]
 # A language-model agent (ADR 0035): the SDKs of the providers, never needed otherwise.
 llm = ["anthropic", "openai"]
+# The BLS verifier of the daily beacon round (ADR 0063).
+beacon = ["py-ecc>=8.0.0,<9"]
 
 [tool.uv.sources]
 agentic-datacenter-core = { workspace = true }
@@ -42,6 +44,7 @@ grid = "agentic_datacenter.scenarios.cli:grid"
 weekly = "agentic_datacenter.scenarios.cli:weekly"
 verify = "agentic_datacenter.scenarios.cli:verify"
 agent = "agentic_datacenter.scenarios.cli:agent"
+daily = "agentic_datacenter.scenarios.daily.cli:daily"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentic_datacenter"]
@@ -61,4 +64,8 @@ requirements = [
     "ADC-AUT-001", "ADC-AUT-002", "ADC-AUT-003", "ADC-AUT-004", "ADC-AUT-005", "ADC-AUT-006",
     "ADC-AUT-007", "ADC-AUT-008", "ADC-AUT-009", "ADC-AUT-010",
     "ADC-UX-016",
+    "ADC-CSA-001", "ADC-CSA-002", "ADC-CSA-003", "ADC-CSA-004", "ADC-CSA-005", "ADC-CSA-006",
+    "ADC-CSA-007", "ADC-CSA-008", "ADC-CSA-009", "ADC-CSA-010", "ADC-CSA-011", "ADC-CSA-012",
+    "ADC-CSA-013", "ADC-CSA-014", "ADC-CSA-015", "ADC-CSA-016", "ADC-CSA-017", "ADC-CSA-018",
+    "ADC-CSA-019", "ADC-CSA-020", "ADC-CSA-021", "ADC-CSA-022", "ADC-CSA-023",
 ]
