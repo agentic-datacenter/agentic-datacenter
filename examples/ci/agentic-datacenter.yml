@@ -233,8 +233,12 @@ jobs:
           # before its Monday (docs/bench/WEEKLY.md). A gate through a binding is in the
           # report under the name it runs under, ADC_GATE_NAME, which the seal looks for.
           # The first run of the week counts for the seal, whatever it comes to; a later one does not replace it.
+          # What it checks itself is given to it the same way whatever kind of gate it is,
+          # a Python package gate too, and the report says how it was run.
+          checks=""
+          if [ -n "$ADC_CHECKS_ITSELF" ]; then checks="$ADC_BINDING=$ADC_CHECKS_ITSELF"; fi
           uv run agentic-datacenter weekly run --gate "$ADC_BINDING" --gate static_allowlist \
-            --out ../result/weekly
+            ${checks:+--checks-itself "$checks"} --out ../result/weekly
       - name: Summary
         if: always()
         run: cat result/bench/summary.md >> "$GITHUB_STEP_SUMMARY" || true

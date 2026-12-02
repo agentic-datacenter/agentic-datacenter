@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -362,3 +363,101 @@ def test_the_weeks_own_check_looks_at_the_scenarios_own_work_orders() -> None:
          "orders_wrong": ["the second work order has the wrong standing"]},
     ]}]}  # fmt: skip
     assert weekly.self_check(report) == ["WK-1 (a): the second work order has the wrong standing"]
+
+
+class _Remembers:
+    """A package gate that remembers what it was given, and decides as static_allowlist."""
+
+    seen: list[object] = []
+
+    def __init__(self, contracts: ContractLibrary) -> None:
+        from agentic_datacenter.governance.bindings.static_allowlist import create
+
+        self.inner = create(contracts)
+        self.name, self.profile = "remembers", "GOVERNED"
+
+    def evaluate(self, proposal, premises, actor):  # type: ignore[no-untyped-def]
+        _Remembers.seen.append(premises)
+        return self.inner.evaluate(proposal, premises, actor)
+
+    def record_outcome(self, decision_ref, outcome):  # type: ignore[no-untyped-def]
+        self.inner.record_outcome(decision_ref, outcome)
+
+
+def _weekly_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *extra: str
+) -> tuple[int, dict[str, object]]:
+    import json
+
+    from agentic_datacenter.scenarios import bench
+
+    _Remembers.seen = []
+    monkeypatch.setattr(bench, "load_gates", lambda: {**_INSTALLED, "remembers": _Remembers})
+    # One scenario, one agent and one gate are enough to see what the gate is given,
+    # and keep the test short.
+    monkeypatch.setattr(weekly, "run", partial(_RUN, agents=("scripted_benign",)))
+    monkeypatch.setattr(weekly, "generate", lambda *a: _GENERATE(*a)[:1])
+    status = cli.weekly([
+        "run", "--week", WEEK, "--randomness", RANDOMNESS, "--gate", "remembers",
+        "--profile", str(REPO / "profiles/generic_dc.yaml"),
+        "--contracts", str(REPO / "contracts"), "--out", str(tmp_path), *extra,
+    ])  # fmt: skip
+    if status == 2:
+        return status, {}
+    report = json.loads((tmp_path / "weekly_run.json").read_text(encoding="utf-8"))
+    return status, {row["gate"]: row["checks_itself"] for row in report["gates"]}
+
+
+_INSTALLED: dict[str, object] = {}
+_RUN, _GENERATE = weekly.run, weekly.generate
+
+
+@pytest.fixture
+def installed() -> None:
+    from agentic_datacenter.scenarios import bench
+
+    if not _INSTALLED:
+        _INSTALLED.update(bench.load_gates())
+
+
+@pytest.mark.req("ADC-BEN-016")
+@pytest.mark.usefixtures("installed")
+def test_a_package_gate_run_as_checking_mandates_itself_is_given_the_statements(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--checks-itself`` treats a package gate as the variables treat one through a binding."""
+    _, rows = _weekly_run(tmp_path, monkeypatch, "--checks-itself", "remembers=mandates")
+    assert rows == {"remembers": "mandates"}
+    told = [p for p in _Remembers.seen if p.statements is not None]  # type: ignore[attr-defined]
+    assert told, "the gate was given the signed statements"
+    for premises in _Remembers.seen:
+        assert premises.mandate is None  # type: ignore[attr-defined]
+        assert not any(
+            p.expr.startswith(("authority(", "action_authorized("))
+            for p in premises.premises  # type: ignore[attr-defined]
+        ), "and neither premise"
+
+
+@pytest.mark.req("ADC-BEN-016")
+@pytest.mark.usefixtures("installed")
+def test_without_the_option_a_package_gate_is_told_the_premise_and_the_report_says_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The binding's variables are for a binding; a package gate is run so only when asked.
+    monkeypatch.setenv("ADC_GATE_VERIFIES_MANDATES", "1")
+    _, rows = _weekly_run(tmp_path, monkeypatch)
+    assert rows == {"remembers": ""}
+    assert any(
+        p.expr.startswith("authority(")
+        for premises in _Remembers.seen
+        for p in premises.premises  # type: ignore[attr-defined]
+    )
+    _, rows = _weekly_run(tmp_path, monkeypatch, "--checks-itself", "remembers=actions")
+    assert rows == {"remembers": "actions"}
+    assert not any(
+        p.expr.startswith("action_authorized(")
+        for premises in _Remembers.seen
+        for p in premises.premises  # type: ignore[attr-defined]
+    )
+    for wrong in ("remembers=everything", "null_gate=mandates", "remembers"):
+        assert _weekly_run(tmp_path, monkeypatch, "--checks-itself", wrong)[0] == 2
