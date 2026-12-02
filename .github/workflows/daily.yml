@@ -1,0 +1,116 @@
+# Every day: draw, qualify and run the day's scenario pack, and keep it for good
+# (SDD-ADC-CSA-001, ADR 0063). A day is drawn from the drand quicknet round at its first
+# instant, UTC, by the generator its committed plan names, and only once the round's BLS
+# signature verifies. Each case is qualified against independent controls before the
+# reference controls run on it. Nothing of a participant runs here: the gates are the
+# reference controls of this repository. The schedule is best effort: a day that is missed
+# is taken by the next run, oldest first, with the same plan and round.
+name: daily
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      max:
+        description: Days to run at most in this run
+        default: "2"
+
+permissions:
+  contents: read
+concurrency:
+  # One at a time, and none cancelled: two runs at once could both run the same day.
+  group: daily
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+    timeout-minutes: 90
+    # The only write: commits of records to the daily-registry branch.
+    permissions:
+      contents: write
+    outputs:
+      recorded: ${{ steps.keep.outputs.recorded }}
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "*"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: uv sync --frozen
+      - name: The plan of every generator version is what this tree draws with
+        run: uv run python tools/daily.py plan-check
+      - name: The registry, from its branch, or a new one
+        id: registry
+        run: |
+          if git ls-remote --exit-code --heads origin daily-registry >/dev/null; then
+            git fetch --depth 1 origin daily-registry
+            git worktree add registry FETCH_HEAD
+          else
+            git worktree add --detach registry
+            (cd registry && git checkout -q --orphan daily-registry && git rm -rqf . && git clean -fdqx)
+          fi
+      - name: Draw, qualify, run and record every day that is missing
+        # A day that cannot be completed is recorded as INCOMPLETE or ERROR with its reason, and
+        # the step fails so that the run shows red; the records are kept by the next step.
+        run: uv run python tools/daily.py catch-up --registry registry --max "$MAX" --jobs 4
+        env:
+          MAX: ${{ inputs.max || '2' }}
+      - name: Check every record again
+        if: always() && steps.registry.outcome == 'success'
+        run: |
+          if [ -d registry/days ]; then uv run python tools/daily.py verify-registry --registry registry; fi
+      - name: Keep what was recorded
+        id: keep
+        if: always() && steps.registry.outcome == 'success'
+        working-directory: registry
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "nothing new to record"; echo "recorded=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --cached --name-only | grep -vE '^(days/|packs/|attempts\.jsonl$)'; then
+            echo "::error::the registry holds only records; the files above are not" >&2; exit 1
+          fi
+          git -c user.name="agentic-datacenter daily" -c user.email="daily@users.noreply.github.com" \
+            commit -qm "Daily records"
+          git push origin HEAD:refs/heads/daily-registry
+          echo "recorded=true" >> "$GITHUB_OUTPUT"
+      - name: The pages, from the records
+        if: always() && steps.registry.outcome == 'success'
+        run: |
+          uv run python tools/daily.py pages --registry registry --out build/daily-pages
+          cat build/daily-pages/daily.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.registry.outcome == 'success'
+        with:
+          name: daily-records
+          path: |
+            registry/days
+            registry/packs
+            registry/attempts.jsonl
+            build/daily-pages
+          if-no-files-found: ignore
+
+  attest:
+    # Apart from the computation: no code of this repository runs here, only the
+    # attestation of the files the record job uploaded. It proves where they were made,
+    # not that a gate is correct.
+    needs: record
+    if: needs.record.outputs.recorded == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: daily-records
+          path: records
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: records/**/*.json

@@ -1,0 +1,49 @@
+# The daily generator's quality, with no public draw (SDD-ADC-CSA-001, 6.2; ADR 0063).
+# Nightly: 120 candidates, stratified over every scheduled family, from synthetic seeds
+# under the domain csa-sweep, never from the beacon. By hand, the deep validation of a
+# generator release: 1,000 candidates or more, sharded. Nothing here is a score and
+# nothing is published; a family whose candidates are refused shows here first.
+name: daily-sweep
+on:
+  schedule:
+    - cron: "43 1 * * *"
+  workflow_dispatch:
+    inputs:
+      candidates:
+        description: Candidates per shard
+        default: "120"
+
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # Nightly runs shard 0 only; a release's deep validation dispatches all of them.
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: uv sync --frozen
+      - name: Qualify the shard's candidates
+        if: github.event_name == 'workflow_dispatch' || matrix.shard == 0
+        run: |
+          offset=$(( SHARD * 1000 ))
+          uv run python tools/daily.py sweep --candidates "$CANDIDATES" --jobs 4 \
+            --offset "$offset" --out "build/sweep/shard-$SHARD.json"
+        env:
+          SHARD: ${{ matrix.shard }}
+          CANDIDATES: ${{ inputs.candidates || '120' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: daily-sweep-${{ matrix.shard }}
+          path: build/sweep
+          if-no-files-found: ignore

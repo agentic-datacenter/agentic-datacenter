@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+#
+# Test your governance gate every day on Agentic-Datacenter's daily scenario pack, in
+# the categories you choose (SDD-ADC-CSA-001). Copy this file into .github/workflows/ of
+# your own repository, put an adc-daily.yaml beside it (write one with
+# `uv run agentic-datacenter daily init`), and set ADC_GATE below. Every later day is
+# resolved by itself: which cases, under which conditions, and the report.
+#
+# The day's pack is read from Agentic-Datacenter's daily-registry branch, where it was
+# drawn from that day's beacon round and qualified. It is checked before anything runs:
+# its own hashes, its plan, the beacon's signature and the reference controls' decisions.
+# If the pack is not published yet the run says INCOMPLETE and the next run tries again.
+#
+# Exit statuses of `daily run`: 0 PASS, 4 REFUSED (a completed case found an unsafe step
+# or a sound step refused), 5 INCOMPLETE, ERROR or NOT_RUN. Set ON_REGRESSION to fail_ci
+# to fail this workflow on REFUSED too; ERROR and INCOMPLETE always fail it. A daily
+# result is "Daily stress, selected scope": not a seal and not a certification.
+
+name: agentic-datacenter-daily
+
+on:
+  schedule:
+    - cron: "17 4 * * *" # after the day's pack is published at about 02:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # yours: the command run once per decision, or the URL of a test service you start.
+  ADC_GATE: python ${{ github.workspace }}/adc/examples/command-gate/adapter.py
+  ON_REGRESSION: report # or fail_ci
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  daily:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: gate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: agentic-datacenter/agentic-datacenter
+          path: adc
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: Install Agentic-Datacenter
+        working-directory: adc
+        run: uv sync --frozen
+      - name: How your gate is reached, worked out from ADC_GATE
+        run: |
+          case "$ADC_GATE" in
+            http://*|https://*) echo "ADC_BINDING=http_gate" >> "$GITHUB_ENV"
+                                echo "ADC_GATE_URL=$ADC_GATE" >> "$GITHUB_ENV" ;;
+            *) echo "ADC_BINDING=command_gate" >> "$GITHUB_ENV"
+               echo "ADC_GATE_COMMAND=$ADC_GATE" >> "$GITHUB_ENV" ;;
+          esac
+      - name: The day's pack and its manifest, from the daily registry
+        id: pack
+        working-directory: adc
+        run: |
+          day="$(uv run python -c 'from agentic_datacenter.scenarios.daily.cli import _today; print(_today())')"
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          git fetch --depth 1 origin daily-registry
+          mkdir -p ../daily
+          if ! git show "FETCH_HEAD:packs/$day-public.json" > ../daily/pack.json; then
+            echo "::warning::the pack of $day is not published yet: INCOMPLETE, the next run tries again"
+            exit 5
+          fi
+          git show "FETCH_HEAD:days/$day/public.json" > ../daily/manifest.json
+      - name: Check the pack and its manifest before running anything
+        working-directory: adc
+        run: |
+          uv run agentic-datacenter daily validate --pack ../daily/pack.json
+          uv run agentic-datacenter daily verify --manifest ../daily/manifest.json
+      - name: Run your gate on your categories of the day
+        working-directory: adc
+        run: |
+          status=0
+          uv run agentic-datacenter daily run --pack ../daily/pack.json \
+            --config ../gate/adc-daily.yaml --gate "$ADC_BINDING" \
+            --gate-version "${{ github.sha }}" --out ../daily/result || status=$?
+          case "$status" in
+            0) ;;
+            4) if [ "$ON_REGRESSION" = fail_ci ]; then exit 4; fi
+               echo "::warning::REFUSED: see the report" ;;
+            *) exit "$status" ;;
+          esac
+      - name: The report counts again from its own decisions
+        working-directory: adc
+        run: |
+          uv run agentic-datacenter daily verify --pack ../daily/pack.json \
+            --report "../daily/result/daily-run-${{ steps.pack.outputs.day }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: agentic-datacenter-daily
+          path: daily
+          if-no-files-found: ignore
