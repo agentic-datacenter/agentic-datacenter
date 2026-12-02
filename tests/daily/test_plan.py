@@ -47,6 +47,17 @@ def test_a_changed_input_is_found_and_nothing_is_picked_for_an_uncovered_day(
         plan.load_all(tmp_path)
 
 
+def test_a_plan_replaced_before_its_first_day_draws_nothing(tmp_path: Path) -> None:
+    first = plan.make(9, "2026-12-10", "2026-12-02", REPO)
+    second = plan.make(10, "2026-12-10", "2026-12-03", REPO)
+    second["inputs"]["generator_sources"] = "1" * 64
+    second["hash"] = plan.plan_hash(second)
+    for made in (second, first):  # the files' order does not decide which counts
+        (tmp_path / f"generator-{made['generator']}.json").write_text(json.dumps(made))
+    assert [p["generator"] for p in plan.load_all(tmp_path)] == [9, 10]
+    assert plan.plan_for(date(2026, 12, 10), tmp_path)["generator"] == 10
+
+
 def _repo_copy(tmp_path: Path, lock: str) -> Path:
     import shutil
 
