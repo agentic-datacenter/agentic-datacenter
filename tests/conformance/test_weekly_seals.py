@@ -214,10 +214,11 @@ def test_only_an_attestation_by_the_very_run_on_main_counts(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tool = _tool()
-    # The week has not ended: pinned, so the test asks no beacon what day it is.
-    monkeypatch.setattr(tool, "_over", lambda week: False)
-    assert tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"], verify) == []
+    # While the week runs, an unattested report waits; the current week is fixed here
+    # rather than read from the beacon, so the test needs no network and does not
+    # change meaning once WEEK is past.
+    monkeypatch.setattr(weekly, "this_week", lambda *a, **k: "2026-W49")
+    assert _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"], verify) == []
     assert why in capsys.readouterr().out
     shown = list((world["registry"] / "seals" / "nti").glob("*.*"))
     assert shown == [], "never took part: nothing shown, only the run that counts recorded"

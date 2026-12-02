@@ -97,7 +97,7 @@ def test_the_new_dependency_is_named_with_its_licence() -> None:
     notices = (REPO / "THIRD_PARTY_NOTICES.md").read_text()
     for name in ("py_ecc", "eth-utils", "eth-typing", "eth-hash", "toolz", "cytoolz"):
         assert name in notices, name
-    adr = (REPO / "docs/design/adr/0063-continuous-scenario-assurance.md").read_text()
+    adr = (REPO / "docs/design/adr/0065-continuous-scenario-assurance.md").read_text()
     assert "py_ecc" in adr and "MIT" in adr
 
 
@@ -113,7 +113,7 @@ def _tool() -> ModuleType:
 
 @pytest.mark.req("ADC-CSA-014")
 def test_each_run_checks_again_only_what_it_recorded_and_fits_its_time(tmp_path: Path) -> None:
-    """Measured: a day takes about 32 minutes on four cores, a recount about 8.5 (ADR 0063).
+    """Measured: a day takes about 32 minutes on four cores, a recount about 8.5 (ADR 0065).
 
     Checking every record again on every run would outgrow the job's time within days,
     so the scheduled run checks the records it changed; ``verify-registry`` without

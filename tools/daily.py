@@ -1,4 +1,4 @@
-"""Continuous scenario assurance, the maintainers' side (SDD-ADC-CSA-001, ADR 0063).
+"""Continuous scenario assurance, the maintainers' side (SDD-ADC-CSA-001, ADR 0065).
 
     uv run python tools/daily.py plan-write --generator 1 --first-day 2026-12-05 \
         --today 2026-12-02
@@ -99,7 +99,7 @@ def plan_check() -> int:
             " here is recorded INCOMPLETE. A change to the generator's inputs is a new"
             f" generator version: `uv run python tools/daily.py plan-write --generator"
             f" {newest['generator'] + 1} --first-day <a day after the merge> --today"
-            " <today>` (ADR 0063).",
+            " <today>` (ADR 0065).",
             file=sys.stderr,
         )
     for p in plans:
@@ -324,7 +324,7 @@ def summarise(rows: Sequence[dict[str, Any]], families: Sequence[str]) -> dict[s
     """Return a sweep's counts by family and by reason of refusal.
 
     A refused candidate is expected: the Scenario Quality Gate is there to refuse
-    them, and a slot takes up to five (ADR 0063). What is not expected is a family
+    them, and a slot takes up to five (ADR 0065). What is not expected is a family
     none of whose candidates qualifies: it is listed in ``families_without_qualified``.
     """
     by_family: dict[str, dict[str, int]] = {f: {"candidates": 0, "qualified": 0}

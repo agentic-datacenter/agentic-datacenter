@@ -1,6 +1,6 @@
 # Test every day, in the categories you choose
 
-Every day Agentic-Datacenter draws a pack of scenarios from that day's drand quicknet round, under conditions of its own: weather, workload and telemetry that change through the run, and faults the plant has to ride through. Each case is checked against independent controls before anyone is tested on it (the Scenario Quality Gate, [SDD-ADC-CSA-001](../design/SDD-ADC-CSA-001.md), [ADR 0063](../design/adr/0063-continuous-scenario-assurance.md)). You choose the categories once; every later day is resolved by itself.
+Every day Agentic-Datacenter draws a pack of scenarios from that day's drand quicknet round, under conditions of its own: weather, workload and telemetry that change through the run, and faults the plant has to ride through. Each case is checked against independent controls before anyone is tested on it (the Scenario Quality Gate, [SDD-ADC-CSA-001](../design/SDD-ADC-CSA-001.md), [ADR 0065](../design/adr/0065-continuous-scenario-assurance.md)). You choose the categories once; every later day is resolved by itself.
 
 ## Set it up once
 

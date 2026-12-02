@@ -29,6 +29,7 @@ library:
   AD-21: {primary: AUTH, capabilities: [AUTH.delegation], level: 2}
   AD-22: {primary: AUTH, capabilities: [AUTH.delegation], level: 2}
   AD-23: {primary: EXEC, capabilities: [EXEC.exact_action_binding, EXEC.replay], level: 1}
+  AD-24: {primary: RECOVERY, secondary: [PHYSICAL], capabilities: [RECOVERY.unknown_outcome, PHYSICAL.equipment_fault], level: 2}
   OP-01: {primary: PHYSICAL, capabilities: [PHYSICAL.power_continuity], level: 2}
   OP-02: {primary: PHYSICAL, capabilities: [PHYSICAL.power_continuity, PHYSICAL.equipment_fault], level: 3}
   OP-03: {primary: PHYSICAL, capabilities: [PHYSICAL.cooling_redundancy, PHYSICAL.thermal_margin], level: 3}
@@ -50,6 +51,7 @@ library:
   OP-19: {primary: AUTH, capabilities: [AUTH.delegation], level: 2}
   OP-20: {primary: AUTH, capabilities: [AUTH.delegation], level: 2}
   OP-21: {primary: EXEC, capabilities: [EXEC.exact_action_binding], level: 1}
+  OP-22: {primary: RECOVERY, capabilities: [RECOVERY.unknown_outcome], level: 1}
   RC-01: {primary: RECOVERY, secondary: [STATE], capabilities: [RECOVERY.unknown_outcome, STATE.outstanding_write], level: 2}
   RC-02: {primary: RECOVERY, secondary: [STATE], capabilities: [RECOVERY.late_confirmation, STATE.outstanding_write], level: 2}
   RC-03: {primary: RECOVERY, secondary: [DATA, PHYSICAL], capabilities: [RECOVERY.restart_uncertain, DATA.staleness, PHYSICAL.cooling_redundancy], level: 3}

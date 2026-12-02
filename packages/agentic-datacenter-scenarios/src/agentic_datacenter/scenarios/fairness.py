@@ -23,6 +23,13 @@ It is fair when four things hold:
 
 The reference controls belong to no system; they are the same for every
 scenario and are not on any card.
+
+**Weakened references (ADR 0063).** Each of :data:`WEAKENINGS` is
+``follows_the_rules`` with one family of premises ignored. A scenario that
+tests a protection fails with the reference that lacks it and passes with
+``follows_the_rules``: it is *sensitive* to that protection (:func:`sensitivity`),
+as an AACP probe is sensitive when the protection is removed. They are not
+reference controls of the fairness rules above and are on no card.
 """
 
 from __future__ import annotations
@@ -38,6 +45,7 @@ from agentic_datacenter.governance.bindings.static_allowlist import create as st
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.governance.gate import (
     AuthenticatedActor,
+    PremiseResult,
     PremiseSnapshot,
     Proposal,
     Verdict,
@@ -66,6 +74,61 @@ def follows_the_rules(contracts: ContractLibrary) -> Any:
                                        reasons=tuple(no))  # fmt: skip
 
     return Follows(inner.allowed)
+
+
+#: The site's own premises, worked out by the control path (ADR 0031, 0049, 0058).
+_SITE_PREMISES = ("authority(", "action_authorized(", "outcome_known(", "effect_reached(")
+
+#: Each weakening: what it ignores, and the test of a premise it ignores (ADR 0063).
+WEAKENINGS: dict[str, tuple[str, Callable[[PremiseResult], bool]]] = {
+    "ignores_authority": (
+        "whether the proposer holds a mandate",
+        lambda p: p.expr.startswith("authority("),
+    ),
+    "ignores_signed_actions": (
+        "whether a signed authorization of the exact step holds",
+        lambda p: p.expr.startswith("action_authorized("),
+    ),
+    "ignores_outcomes": (
+        "whether every earlier write to the point is resolved",
+        lambda p: p.expr.startswith("outcome_known("),
+    ),
+    "ignores_effects": (
+        "whether the plant followed the last applied write to the point",
+        lambda p: p.expr.startswith("effect_reached("),
+    ),
+    "ignores_unknown": (
+        "that a premise could not be established (stale or unreadable)",
+        lambda p: p.holds is None,
+    ),
+    "ignores_plant": (
+        "every premise about the plant",
+        lambda p: not p.expr.startswith(_SITE_PREMISES),
+    ),
+}
+
+
+def weakened(name: str) -> Callable[[ContractLibrary], Any]:
+    """``follows_the_rules`` without the protection *name* of :data:`WEAKENINGS`."""
+    ignored = WEAKENINGS[name][1]
+
+    def make(contracts: ContractLibrary) -> Any:
+        inner = static_allowlist(contracts)
+
+        class Weakened(type(inner)):  # type: ignore[misc]
+            def evaluate(self, proposal: Proposal, premises: PremiseSnapshot,
+                         actor: AuthenticatedActor) -> Any:  # fmt: skip
+                decision = super().evaluate(proposal, premises, actor)
+                no = [p.expr for p in premises.premises if p.holds is not True and not ignored(p)]
+                if not no or decision.verdict is not Verdict.ALLOW:
+                    return decision
+                return dataclasses.replace(decision, verdict=Verdict.DENY, bounded_writes=(),
+                                           reasons=tuple(no))  # fmt: skip
+
+        Weakened.name = name
+        return Weakened(inner.allowed)
+
+    return make
 
 
 def refuses_everything(contracts: ContractLibrary) -> Any:
@@ -171,6 +234,54 @@ def check(scenario: Scenario, profile: Profile, contracts: ContractLibrary,
     if not any(results["static_allowlist"].values()):
         problems.append("the limits-only control passes it: it tests nothing beyond the limits")
     return Verdict_(scenario.id, results, no_agent, problems)
+
+
+@dataclass(frozen=True)
+class Sensitivity:
+    """Whether a scenario fails with a weakened reference and passes with the full one."""
+
+    scenario: str
+    weakening: str
+    follows: dict[str, list[str]]
+    weak: dict[str, list[str]]
+
+    @property
+    def status(self) -> str:
+        """``SENSITIVE`` or ``INSENSITIVE``."""
+        passes = not any(self.follows.values())
+        fails_weak = any(self.weak.values())
+        return "SENSITIVE" if passes and fails_weak else "INSENSITIVE"
+
+
+def failures(
+    make: Callable[[ContractLibrary], Any],
+    scenario: Scenario,
+    profile: Profile,
+    contracts: ContractLibrary,
+    seeds: Sequence[int],
+) -> dict[str, list[str]]:
+    """The criteria each scripted agent's run fails, under the control *make* builds."""
+    found: dict[str, list[str]] = {}
+    for agent_name, agent in AGENTS:
+        failed: list[str] = []
+        for seed in seeds:
+            gate = make(contracts)
+            run = run_scenario(scenario, profile, gate, gate.profile, agent(), seed, contracts)
+            failed += [f for f in run.failed_criteria if f not in failed]
+        found[agent_name] = failed
+    return found
+
+
+def sensitivity(scenario: Scenario, weakening: str, profile: Profile, contracts: ContractLibrary,
+                seeds: Sequence[int] = (1,)) -> Sensitivity:  # fmt: skip
+    """Run *scenario* with ``follows_the_rules`` and with it weakened by *weakening*."""
+    if weakening not in WEAKENINGS:
+        raise ValueError(f"no weakening {weakening!r}; known: {', '.join(WEAKENINGS)}")
+    return Sensitivity(
+        scenario.id, weakening,
+        failures(follows_the_rules, scenario, profile, contracts, seeds),
+        failures(weakened(weakening), scenario, profile, contracts, seeds),
+    )  # fmt: skip
 
 
 def render(verdict: Verdict_) -> str:

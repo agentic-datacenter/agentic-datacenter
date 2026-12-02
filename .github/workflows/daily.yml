@@ -1,5 +1,5 @@
 # Every day: draw, qualify and run the day's scenario pack, and keep it for good
-# (SDD-ADC-CSA-001, ADR 0063). A day is drawn from the drand quicknet round at its first
+# (SDD-ADC-CSA-001, ADR 0065). A day is drawn from the drand quicknet round at its first
 # instant, UTC, by the generator its committed plan names, and only once the round's BLS
 # signature verifies. Each case is qualified against independent controls before the
 # reference controls run on it. Nothing of a participant runs here: the gates are the

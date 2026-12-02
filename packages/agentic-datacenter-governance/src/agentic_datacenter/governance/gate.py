@@ -333,6 +333,11 @@ class GovernanceGate(Protocol):
 #       True for a gate that authenticates the mandate itself. It is given the
 #       signed statements and the trusted issuers, and neither the premise nor
 #       the register's record. Judged by the premise all the same (ADR 0039).
+#   verifies_effects: bool
+#       True for a gate that reads the plant back itself before a step that rests
+#       on an earlier one. It is not told ``effect_reached(<tag>)`` where a site
+#       reads back (ADR 0064); it may ask for the context (``wants_context``).
+#       Judged by the premise all the same.
 #   approve(decision_ref, approver, now_ms) -> None
 #       One person's approval. Raises GateRefusal when it is not taken.
 #   reject(decision_ref, approver, reason, now_ms) -> None

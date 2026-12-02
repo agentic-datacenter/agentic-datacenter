@@ -9,7 +9,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = sorted((REPO / ".github/workflows").glob("*.yml"))
 #: The daily records are attested by a job of their own that runs no code of this
-#: repository, apart from the job that computes them (ADR 0063).
+#: repository, apart from the job that computes them (ADR 0065).
 ATTESTING = {("release", "build"), ("bench-runner", "bench"), ("daily", "attest")}
 SIGNING = {"contents": "read", "id-token": "write", "attestations": "write"}
 PUBLIC_ONLY = "${{ !github.event.repository.private }}"
@@ -47,7 +47,7 @@ def test_only_the_attesting_jobs_may_ask_for_a_signing_identity() -> None:
                 continue
             if (path.stem, name) in RECORDING:
                 # A job that writes records to its registry branch, and nothing else. It
-                # asks for no signing identity and pushes to no other ref (ADR 0053, 0063).
+                # asks for no signing identity and pushes to no other ref (ADR 0053, 0065).
                 branch = RECORDING[(path.stem, name)]
                 assert body.get("permissions") == {"contents": "write"}
                 pushes = [s["run"] for s in body["steps"] if "git push" in str(s.get("run", ""))]

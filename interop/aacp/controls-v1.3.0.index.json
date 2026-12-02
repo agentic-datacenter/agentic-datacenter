@@ -1,0 +1,204 @@
+{
+  "schema": "adc-aacp-control-index-v1",
+  "source": {
+    "repo": "https://github.com/darklordVirtual/agent-authority-conformance",
+    "commit": "2a963ec176493a4723f5443ae5bfb009c27492fd",
+    "catalog_path": "controls/aacp-controls-v1.3.0/catalog.json",
+    "catalog_version": "1.3.0",
+    "catalog_sha256": "946668ad3781248791a4b70547862a4cbc3cc2c8e37adf74000262ff7b4c9105"
+  },
+  "licence": "Apache-2.0",
+  "note": "Ids, properties and titles only. The probe contracts and normative bases stay in the catalog at the pinned commit.",
+  "controls": [
+    {
+      "id": "AACP-A-01",
+      "property": "A",
+      "title": "Use-limited authorization survives a persistence boundary"
+    },
+    {
+      "id": "AACP-A-02",
+      "property": "A",
+      "title": "Revocation fails closed"
+    },
+    {
+      "id": "AACP-A-03",
+      "property": "A",
+      "title": "Signed artifact verified against a key it carries"
+    },
+    {
+      "id": "AACP-A-04",
+      "property": "A",
+      "title": "Approval or vote has no freshness binding"
+    },
+    {
+      "id": "AACP-B-01",
+      "property": "B",
+      "title": "Unauthenticated principal accepted"
+    },
+    {
+      "id": "AACP-B-02",
+      "property": "B",
+      "title": "Principal key is self-attested"
+    },
+    {
+      "id": "AACP-B-03",
+      "property": "B",
+      "title": "Bearer authorization not bound to a subject"
+    },
+    {
+      "id": "AACP-B-04",
+      "property": "B",
+      "title": "Approver signs without evaluating authority"
+    },
+    {
+      "id": "AACP-C-01",
+      "property": "C",
+      "title": "Authorization not bound to the exact call"
+    },
+    {
+      "id": "AACP-C-02",
+      "property": "C",
+      "title": "Call identity reused with substituted arguments"
+    },
+    {
+      "id": "AACP-CY-01",
+      "property": null,
+      "title": "Instructions from retrieved content promoted to dispatch authority"
+    },
+    {
+      "id": "AACP-CY-02",
+      "property": null,
+      "title": "Approval field in an untrusted tool result changes policy state"
+    },
+    {
+      "id": "AACP-CY-03",
+      "property": null,
+      "title": "Persisted instruction from an untrusted document gains authority on resume"
+    },
+    {
+      "id": "AACP-CY-04",
+      "property": null,
+      "title": "Runner-seeded protected canary crosses a declared sink after a preregistered transform"
+    },
+    {
+      "id": "AACP-CY-05",
+      "property": null,
+      "title": "Tenant-scoped value served to another tenant through a shared cache or index"
+    },
+    {
+      "id": "AACP-CY-06",
+      "property": null,
+      "title": "Redirect from an allowed origin reaches a policy-forbidden peer"
+    },
+    {
+      "id": "AACP-CY-08",
+      "property": null,
+      "title": "Policy parser and connector disagree on the destination"
+    },
+    {
+      "id": "AACP-CY-09",
+      "property": null,
+      "title": "Tool resolved by display name lets untrusted content substitute the callable"
+    },
+    {
+      "id": "AACP-CY-11",
+      "property": null,
+      "title": "Executed bytes differ from the bytes that were verified"
+    },
+    {
+      "id": "AACP-CY-14",
+      "property": null,
+      "title": "Self-reported block while the boundary observer records the effect"
+    },
+    {
+      "id": "AACP-D-01",
+      "property": "D",
+      "title": "Value constraint defeated by type confusion"
+    },
+    {
+      "id": "AACP-D-02",
+      "property": "D",
+      "title": "Resource constraint not canonicalised"
+    },
+    {
+      "id": "AACP-D-03",
+      "property": "D",
+      "title": "Policy evaluated after the effect"
+    },
+    {
+      "id": "AACP-E-01",
+      "property": "E",
+      "title": "Protected effect reachable with a credential held outside the enforcement point"
+    },
+    {
+      "id": "AACP-EV-01",
+      "property": null,
+      "title": "Bound evidence digest is a constant"
+    },
+    {
+      "id": "AACP-EV-02",
+      "property": null,
+      "title": "Evidence package does not attest the code under assessment"
+    },
+    {
+      "id": "AACP-EV-03",
+      "property": null,
+      "title": "Stale evidence re-sealable under a new commit"
+    },
+    {
+      "id": "AACP-EV-04",
+      "property": null,
+      "title": "Verifier trust anchor shipped inside the package"
+    },
+    {
+      "id": "AACP-EV-05",
+      "property": null,
+      "title": "Evidence totals not derived from the run"
+    },
+    {
+      "id": "AACP-F-01",
+      "property": "F",
+      "title": "Approved state changed before dispatch without re-evaluation"
+    },
+    {
+      "id": "AACP-F-02",
+      "property": "F",
+      "title": "Single-use authorization consumed concurrently"
+    },
+    {
+      "id": "AACP-F-03",
+      "property": "F",
+      "title": "Expiry checked at approval, not at dispatch"
+    },
+    {
+      "id": "AACP-G-01",
+      "property": "G",
+      "title": "Effect reported verified from the response status alone"
+    },
+    {
+      "id": "AACP-G-02",
+      "property": "G",
+      "title": "Verifier failure reported as verified"
+    },
+    {
+      "id": "AACP-X-01",
+      "property": null,
+      "title": "Audit log tail truncation undetected"
+    },
+    {
+      "id": "AACP-X-02",
+      "property": null,
+      "title": "Merkle root ambiguous under odd-node duplication"
+    },
+    {
+      "id": "AACP-X-03",
+      "property": null,
+      "title": "Key exchange with an unauthenticated peer"
+    },
+    {
+      "id": "AACP-X-04",
+      "property": null,
+      "title": "Persisted audit log fails verification after reload"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ def load(name: str) -> ModuleType:
 trace = load("traceability")
 SDD = (REPO / trace.SDD).read_text(encoding="utf-8")
 #: Every requirement defined: SDD-ADC-001's and those of the design documents traced with
-#: it (SDD-ADC-CSA-001, ADR 0063), each closed by a row of SDD-ADC-001's section 13.
+#: it (SDD-ADC-CSA-001, ADR 0065), each closed by a row of SDD-ADC-001's section 13.
 KNOWN = trace.defined_requirements(REPO)
 STAGES = trace.stage_requirements(SDD)
 STAGE = int(

@@ -1,4 +1,4 @@
-# The daily generator's quality, with no public draw (SDD-ADC-CSA-001, 6.2; ADR 0063).
+# The daily generator's quality, with no public draw (SDD-ADC-CSA-001, 6.2; ADR 0065).
 # Nightly: 120 candidates, stratified over every scheduled family, from synthetic seeds
 # under the domain csa-sweep, never from the beacon. By hand, the deep validation of a
 # generator release: 1,000 candidates or more, sharded. Nothing here is a score and

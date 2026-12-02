@@ -9,7 +9,7 @@ SHA-256 of that signature.
 quicknet is "bls-unchained-g1-rfc9380": the signature is a point on G1 over the
 SHA-256 of the round number as 8 big-endian bytes, the public key a point on G2,
 and the hash to the curve the RFC 9380 suite named by :data:`DST`. Verification
-uses ``py_ecc`` (MIT; ADR 0063). Without it installed nothing is verified and every
+uses ``py_ecc`` (MIT; ADR 0065). Without it installed nothing is verified and every
 result that needs a verified round is INCOMPLETE, never PASS.
 
 The weekly draws (ADR 0047) are not changed by this module: a week drawn once is

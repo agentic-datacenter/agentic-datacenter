@@ -1,8 +1,9 @@
 """Continuous scenario assurance changes nothing frozen (ADC-CSA-001).
 
-The golden values were computed on the baseline commit before the daily generator
-existed (d5961e9) and on this tree, and are the same: the weekly draws, the library's
-scenario hashes and the frozen version records.
+The golden values were computed on main without the daily generator (4fc8187, which
+added AD-24 and OP-22 for benchmark-v1.10) and on this tree, and are the same: the
+weekly draws, the library's scenario hashes and the frozen version records. The weekly
+draws are also those of the earlier baseline d5961e9.
 """
 
 from __future__ import annotations
@@ -18,8 +19,8 @@ from agentic_datacenter.scenarios import weekly
 REPO = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.req("ADC-CSA-001")
 WEEKLY_GOLDEN = "2c6e1b0ef1f57c926bb8aad5bafab4a877bd735e989c35afcf9c6053221aeb6a"
-LIBRARY_GOLDEN = "61f919cff64ff085b10c35225a1541f54a692ab12eee7c5ca8719a4938f1b519"
-FROZEN_GOLDEN = "f4c72a5f06ed3982151a8958a7e9207aae9c0a1e50866d302a6585249d6c60df"
+LIBRARY_GOLDEN = "f9269e2d9e9e6c0633805d1cbda119dd79b04ed77f6f947cfbbf6dcdc00c6f04"
+FROZEN_GOLDEN = "35a048ddd573c1470e2dcd3db0869bb2615d55f7509cbf1abd0551d95244fd51"
 RECORDED = "84769b17934ca601c77412c8ecbbbd974051d8425d5befb4954d3cf2a640ef33"
 
 

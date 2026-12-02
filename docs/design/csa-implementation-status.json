@@ -1,7 +1,7 @@
 {
  "schema": "agentic_datacenter.csa-implementation-status/1",
  "design": "docs/design/SDD-ADC-CSA-001.md",
- "adr": "docs/design/adr/0063-continuous-scenario-assurance.md",
+ "adr": "docs/design/adr/0065-continuous-scenario-assurance.md",
  "recorded_on": "2026-12-02",
  "baseline_commit": "d5961e9",
  "release_acceptance": "PENDING_EXTERNAL_VERIFICATION",
@@ -209,5 +209,5 @@
  "blockers": [
   "DF-STATE-02 (outstanding writes) cannot be shown at the gate interface; disabled with its blocker."
  ],
- "licence_changes": "py-ecc 8.0.0 (MIT) with eth-utils, eth-typing, eth-hash (MIT) and toolz, cytoolz (BSD-3-Clause) as the beacon group/extra; recorded in THIRD_PARTY_NOTICES.md and ADR 0063. No existing licence or attribution changed."
+ "licence_changes": "py-ecc 8.0.0 (MIT) with eth-utils, eth-typing, eth-hash (MIT) and toolz, cytoolz (BSD-3-Clause) as the beacon group/extra; recorded in THIRD_PARTY_NOTICES.md and ADR 0065. No existing licence or attribution changed."
 }

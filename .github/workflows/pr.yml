@@ -42,12 +42,14 @@ jobs:
         run: uv run python tools/core_contracts.py build/importlinter-core.toml && uv run lint-imports --config build/importlinter-core.toml
       - run: uv run agentic-datacenter modules lock --check
       - run: uv run agentic-datacenter profile schema --check
+      - name: AACP crosswalk and sensitivity record are current (SDD-ADC-AACP-001, ADR 0063)
+        run: uv run python tools/aacp_crosswalk.py --check && uv run python tools/aacp_sensitivity.py --check
       - name: Validate every profile
         run: for f in profiles/*.yaml; do uv run agentic-datacenter profile validate "$f"; done
       - name: The daily generator's inputs are what its plan committed to
         # A change to the generator's sources, catalogue, contracts, plant profile, policies or
         # the locked versions of its runtime dependencies is a new generator version with a new
-        # plan (ADR 0063); this says which input changed and how to commit the plan.
+        # plan (ADR 0065); this says which input changed and how to commit the plan.
         run: uv run python tools/daily.py plan-check
   unit:
     runs-on: ubuntu-24.04

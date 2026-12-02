@@ -22,11 +22,15 @@ Whoever runs Agentic-Datacenter on a measured dataset of their own gives the att
 
 `docs/media/agentic_datacenter_visual.mp4` and `docs/media/agentic_datacenter_visual.webp` were made by the owner of this repository, based on this project, and are under the licence of this repository. They show a rendered, illustrative facility, not a real site.
 
+## Vocabularies read at a pinned commit
+
+**Agent Authority Conformance Profiles (AACP)**, `https://github.com/darklordVirtual/agent-authority-conformance`, Apache-2.0. Read at the commit in `AACP_PIN` by `tools/aacp_crosswalk.py import`. The file `interop/aacp/controls-v1.3.0.index.json` holds the id, property and title of each control in its catalog 1.3.0, with the commit and SHA-256 they were taken from; no probe contract, normative basis or other text is copied. The names of the properties A-G and the relationship vocabulary of its native claim mapping are used in `interop/aacp/crosswalk.yaml` (SDD-ADC-AACP-001).
+
 ## Services used at run time
 
 | Service | Used by | What is taken from it |
 | --- | --- | --- |
-| drand "quicknet" randomness beacon, run by the League of Entropy, read through the relays `api.drand.sh` and `drand.cloudflare.com` | `tools/heldout_beacon.py`; the weekly and daily draws (ADR 0047, 0063), which also verify each daily round against the chain's published public key | One public random value per public-test season, the secret of the held-out variants (`docs/bench/PUBLIC_TEST.md`). Nothing is stored or redistributed but that value. |
+| drand "quicknet" randomness beacon, run by the League of Entropy, read through the relays `api.drand.sh` and `drand.cloudflare.com` | `tools/heldout_beacon.py`; the weekly and daily draws (ADR 0047, 0065), which also verify each daily round against the chain's published public key | One public random value per public-test season, the secret of the held-out variants (`docs/bench/PUBLIC_TEST.md`). Nothing is stored or redistributed but that value. |
 
 ## Standards cited
 
@@ -88,7 +92,7 @@ As installed from `uv.lock` on 2026-11-27, with the licence each project declare
 | `pyiec61850-ng`, carrying `libiec61850` 1.6.1 and Mbed TLS | 1.6.1.10 | GPLv3; Mbed TLS Apache-2.0 | `agentic-datacenter-iec61850` only, on Linux only (ADR 0017). That distribution is GPL-3.0-or-later; its licence text is `packages/agentic-datacenter-iec61850/LICENSE` |
 | `anthropic` (with `httpx2`, `httpcore2`, `jiter`, `docstring-parser`, `sniffio`, `truststore`, and `httpx2-jsfetch` on Emscripten only) | 2.14.0 | Apache-2.0; `httpx2`, `httpcore2` and `httpx2-jsfetch` BSD-3-Clause; `jiter`, `docstring-parser` and `truststore` MIT; `sniffio` MIT or Apache-2.0 | the optional group `llm` only, for a language-model agent (ADR 0035); never installed by default |
 | `openai` (with the packages of `anthropic` above) | 3.59.0 | Apache-2.0 | the optional group `llm` only, for a language-model agent (ADR 0035); never installed by default |
-| `py_ecc` (`py-ecc`, with `eth-utils`, `eth-typing`, `eth-hash`, `toolz`, `cytoolz`) | 8.0.0 (`eth-utils` 6.0.0, `eth-typing` 6.0.0, `eth-hash` 0.8.0, `toolz` 1.2.0, `cytoolz` 1.2.0) | MIT; `eth-utils`, `eth-typing` and `eth-hash` MIT by their classifiers; `toolz` and `cytoolz` BSD-3-Clause | the `beacon` dependency group and the `beacon` extra of `agentic-datacenter-scenarios`: the BLS check of a daily beacon round (ADR 0063) |
+| `py_ecc` (`py-ecc`, with `eth-utils`, `eth-typing`, `eth-hash`, `toolz`, `cytoolz`) | 8.0.0 (`eth-utils` 6.0.0, `eth-typing` 6.0.0, `eth-hash` 0.8.0, `toolz` 1.2.0, `cytoolz` 1.2.0) | MIT; `eth-utils`, `eth-typing` and `eth-hash` MIT by their classifiers; `toolz` and `cytoolz` BSD-3-Clause | the `beacon` dependency group and the `beacon` extra of `agentic-datacenter-scenarios`: the BLS check of a daily beacon round (ADR 0065) |
 
 The two SDKs of the `llm` group call the API of a model provider over the network, under that provider's own terms of use, with the user's own key. Nothing of a provider is in this repository, and a run replayed from its transcript calls no provider.
 

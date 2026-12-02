@@ -27,7 +27,7 @@ from .. import weekly
 from .conditions import ConditionProfile, make_profile
 from .seeds import Seeds
 
-#: The version of the family library. A change is a new generator version (ADR 0063).
+#: The version of the family library. A change is a new generator version (ADR 0065).
 GENERATOR = 1
 POD = weekly.POD
 CHW = weekly.CHW

@@ -1,9 +1,9 @@
-# ADR 0063: Continuous scenario assurance
+# ADR 0065: Continuous scenario assurance
 
-- **Status:** Proposed on 2026-12-02, for the maintainer's review. Implemented on a branch; not merged.
+- **Status:** Accepted on 2026-12-02 by the owner, who decided to take it in during the adoption phase (CONTRIBUTING).
 - **Date:** 2026-12-02
 - **SDD:** SDD-ADC-CSA-001; SDD-ADC-001 sections 10, 12 and 13; ADR 0046, 0047, 0050, 0053, 0055, 0058, 0062
-- **Prompted by:** the owner's request to implement SDD-ADC-CSA-001: a scenario pack drawn every day by category, qualified before anyone is tested on it, under conditions that change with the plant. CONTRIBUTING puts new features on hold during the adoption phase (from 2026-11-25); whether this is taken now is the maintainer's decision at merge, as it was for ADR 0035.
+- **Prompted by:** the owner's request to implement SDD-ADC-CSA-001: a scenario pack drawn every day by category, qualified before anyone is tested on it, under conditions that change with the plant. CONTRIBUTING puts new features on hold during the adoption phase (from 2026-11-25); the owner decided to take it in, as for ADR 0035 and SDD-ADC-AACP-001 (ADR 0063).
 
 ## Decision
 

@@ -25,7 +25,7 @@ import yaml
 REQ = re.compile(r"(?<!SDD-)ADC-([A-Z]{2,3})-(\d{3})")
 SDD = "docs/design/SDD-ADC-001.md"
 #: Design documents whose requirement ids are traced with SDD-ADC-001's; their stage is
-#: a row of its section 13 (ADR 0063).
+#: a row of its section 13 (ADR 0065).
 MORE_SDDS = ("docs/design/SDD-ADC-CSA-001.md",)
 
 

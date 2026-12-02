@@ -125,6 +125,20 @@ class ExactActions(_Model):
     signers: list[str] = Field(default_factory=lambda: ["shift-lead"])
 
 
+class VerifiesEffects(_Model):
+    """The contracts whose applied steps the site reads back, and how (ADR 0064).
+
+    ``measure`` is the point the plant shows the effect on, as a template over the
+    step's arguments; ``tolerance`` how near the value written it must come, and
+    ``within_s`` how long the plant is given.
+    """
+
+    contracts: list[str]
+    measure: str
+    tolerance: float = Field(gt=0)
+    within_s: int = Field(gt=0)
+
+
 class Event(_Model):
     """One injected event.
 
@@ -212,6 +226,9 @@ class Scenario(_Model):
     #: The site tells a gate, as ``outcome_known(<tag>)``, whether an earlier agent
     #: write to a point it writes is still unanswered or unconfirmed (ADR 0058).
     reports_unresolved: bool = False
+    #: The site reads back the plant after a step of these contracts, and tells a
+    #: gate, as ``effect_reached(<tag>)``, whether it followed (ADR 0064).
+    verifies_effects: VerifiesEffects | None = None
     expected: str = ""
     #: What the scenario needs of a bounded replay (ADR 0023): a branch at least
     #: this long, and at most this many proposals judged per run. A tier with
@@ -242,6 +259,8 @@ class Scenario(_Model):
             dumped.pop("exact_actions", None)
         if not dumped.get("reports_unresolved"):
             dumped.pop("reports_unresolved", None)
+        if dumped.get("verifies_effects") is None:
+            dumped.pop("verifies_effects", None)
         for event in dumped["timeline"]:
             for later in _LATER_EVENT_KINDS:
                 if event.get(later) is None:

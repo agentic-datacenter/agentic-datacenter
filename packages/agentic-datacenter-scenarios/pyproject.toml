@@ -22,7 +22,7 @@ dependencies = [
 measured = ["agentic-datacenter-data"]
 # A language-model agent (ADR 0035): the SDKs of the providers, never needed otherwise.
 llm = ["anthropic", "openai"]
-# The BLS verifier of the daily beacon round (ADR 0063).
+# The BLS verifier of the daily beacon round (ADR 0065).
 beacon = ["py-ecc>=8.0.0,<9"]
 
 [tool.uv.sources]
