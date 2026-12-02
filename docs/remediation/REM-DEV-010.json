@@ -1,0 +1,41 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the conformance suite grew: 18 minutes before AACP (#173), 25 on main after it, 34 to 36 with the daily pack, against a 35-minute limit",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "4e7536215471b72a9c57ad9585e474076f42e078",
+  "description": "the job's limit is 50 minutes, with the measured times in the workflow",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "CI: the conformance job was cancelled at 97 % by its 35-minute limit on fd3be52"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "4e7536215471b72a9c57ad9585e474076f42e078",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  }
+ ],
+ "id": "REM-DEV-010",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": null,
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "FIX_PROPOSED",
+ "status": "FAILED"
+}
