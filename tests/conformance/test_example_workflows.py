@@ -57,7 +57,8 @@ def test_only_a_job_that_runs_no_code_of_ours_may_sign(path: Path) -> None:
             for step in job["steps"]:
                 assert "run" not in step, f"{name} may sign, and runs {step['run']!r}"
                 assert str(step.get("uses", "")).startswith(SIGNING_STEPS), step
-    assert signing == ["attest"]
+    # The day's report is signed by a job of its own, which runs nothing either (ADR 0067).
+    assert signing in (["attest"], ["attest", "attest-daily"])
 
 
 @pytest.mark.parametrize("path", FLOWS, ids=lambda p: p.name)
@@ -103,3 +104,50 @@ def test_a_result_is_made_in_parts_that_each_fit_a_hosted_runner() -> None:
     assert "if" not in upload, "with a part missing, no result is uploaded"
     assert "id-token" not in (result.get("permissions") or {})
     assert flow["jobs"]["attest"]["needs"] == ["gate", "result"]
+
+
+def _tool(name: str) -> Any:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, REPO / f"tools/{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_daily_run_is_short_named_apart_and_attested_and_runs_nothing_else() -> None:
+    """The day under the seal (ADR 0067): its own schedule, name, job and attestation."""
+    path = REPO / "examples/ci/agentic-datacenter.yml"
+    flow, text = _flow(path), path.read_text(encoding="utf-8")
+    on = flow.get("on", flow.get(True))
+    crons = [c["cron"] for c in on["schedule"]]
+    # Monday's schedule stays the first, and the daily one comes last.
+    assert crons[0] == "17 4 * * 1" and crons[-1] == "47 5 * * *"
+    assert on["workflow_dispatch"]["inputs"]["daily"]["type"] == "boolean"
+    seals, days = _tool("weekly_seals"), _tool("seal_days")
+    # Only a daily run is named as one, and the issuer knows it by that name.
+    when = "(github.event.schedule == '47 5 * * *' || inputs.daily)"
+    otherwise = "github.event.head_commit.message || github.event.pull_request.title"
+    named = f"{when} && '{seals.DAILY_TITLE}' || {otherwise} || github.workflow"
+    assert flow["run-name"] == "${{ " + named + " }}"
+    jobs = flow["jobs"]
+    assert jobs["gate"]["if"] == "${{ github.event.schedule != '47 5 * * *' && !inputs.daily }}"
+    daily = jobs["daily"]
+    assert daily["if"] == "${{ github.event.schedule == '47 5 * * *' || inputs.daily }}"
+    assert daily["timeout-minutes"] <= 30 and daily["permissions"] == {"contents": "read"}
+    script = "\n".join(str(s.get("run", "")) for s in daily["steps"])
+    assert "daily run --pack ../daily/pack.json --whole-pack" in script
+    assert "FETCH_HEAD:days/$day/public.json" in script and "daily validate" in script
+    assert 'git checkout -q "$(cat ../daily/source_commit)"' in script
+    assert "${{" not in script, "no value of the event reaches a shell"
+    upload = next(s for s in daily["steps"] if "upload-artifact" in str(s.get("uses", "")))
+    assert upload["with"]["name"] == f"{days.ARTIFACT_PREFIX}${{{{ github.run_id }}}}"
+    # The weekly attestation's pattern does not take the day's report.
+    weekly = jobs["attest"]["steps"][0]["with"]["pattern"]
+    assert not upload["with"]["name"].startswith(weekly.split("*")[0])
+    attest = jobs["attest-daily"]
+    assert attest["needs"] == "daily"
+    assert attest["steps"][0]["with"]["name"] == upload["with"]["name"]
+    assert attest["steps"][1]["with"]["subject-path"] == "made/daily-run-*.json"
+    assert "ADR 0067" in text

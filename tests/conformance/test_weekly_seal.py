@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
+import itertools
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -108,3 +111,90 @@ def test_a_control_that_failed_to_answer_is_orange_and_zero_failures_is_green() 
     assert weekly_seal.judge(_report(gate_failed=0), "my_gate")["status"] == "GREEN"
     seal = weekly_seal.judge(_report(gate_failed=1), "my_gate")
     assert seal["status"] == "ORANGE" and "failed to answer" in seal["not_passed"][0]
+
+
+# --- The days under the seal (ADR 0067) ---
+
+STATES = tuple(weekly_seal.DAYS)
+
+
+def _days(statuses: tuple[str, ...] | list[str]) -> list[dict[str, str]]:
+    return [{"date": f"2026-12-{7 + n:02d}", "status": s} for n, s in enumerate(statuses)]
+
+
+def _circles(drawn: str) -> list[dict[str, str]]:
+    """Every circle of a picture, with its attributes."""
+    return [dict(re.findall(r'(\w[\w-]*)="([^"]*)"', c))
+            for c in re.findall(r"<circle ([^>]*)>", drawn)]  # fmt: skip
+
+
+def test_the_days_are_seven_dots_below_the_seal_a_letter_under_each() -> None:
+    seal = weekly_seal.judge(_report(), "my_gate", "My System") | {
+        "days": _days(["GREEN", "ORANGE", "GREY", "NONE", "NONE", "NONE", "NONE"])
+    }
+    drawn = weekly_seal.svg(seal)
+    assert 'height="316" viewBox="0 0 240 316"' in drawn
+    dots = [c for c in _circles(drawn) if c.get("cy") == "262"]
+    assert [c["cx"] for c in dots] == ["48", "72", "96", "120", "144", "168", "192"]
+    # Below the seal's disc (centre 120, radius 118), never on it.
+    assert all(float(c["cy"]) - float(c["r"]) > 238 for c in dots)
+    assert [c["fill"] for c in dots[:3]] == [weekly_seal.COLOURS[s] for s in STATES[:3]]
+    assert all(c["fill"] == "none" and c["stroke"] == weekly_seal.MUTED for c in dots[3:])
+    assert "".join(re.findall(r'y="284"[^>]*>(\w)</text>', drawn)) == "MTWTFSS"
+    assert ">2026-W50 · 6/6 passed</text>" in drawn
+    assert "2026-12-08: a case did not pass" in drawn
+    grey = weekly_seal.judge({"week": "2026-W50", "gates": []}, "my_gate")
+    assert ">2026-W50 · not judged</text>" in weekly_seal.svg(grey | {"days": _days(["NONE"] * 7)})
+
+
+@pytest.mark.parametrize(
+    "days",
+    [None, [], _days(["GREEN"] * 6), _days(["GREEN"] * 6 + ["BLUE"]), "GGGGGGG", [None] * 7],
+)
+def test_a_seal_without_seven_known_days_is_drawn_as_before(days: Any) -> None:
+    seal = weekly_seal.judge(_report(), "my_gate")
+    plain = weekly_seal.svg(seal)
+    assert 'height="240"' in plain and 'cy="262"' not in plain
+    assert weekly_seal.svg(seal | {"days": days}) == plain
+    assert weekly_seal.badge(seal | {"days": days}) == weekly_seal.badge(seal)
+
+
+def test_the_badge_has_the_days_as_seven_small_dots_at_its_end() -> None:
+    seal = weekly_seal.judge(_report(), "my_gate")
+    plain = weekly_seal.badge(seal)
+    with_days = weekly_seal.badge(seal | {"days": _days(["GREEN"] * 3 + ["NONE"] * 4)})
+    width = int(re.search(r'width="(\d+)"', plain).group(1))  # type: ignore[union-attr]
+    dots = _circles(with_days)
+    assert len(dots) == 7 and all(float(c["cx"]) > width for c in dots)
+    assert [c["fill"] for c in dots].count(weekly_seal.COLOURS["GREEN"]) == 3
+
+
+@pytest.mark.parametrize(
+    "report",
+    [_report(), _report(without_mandate_executed=1), {"week": "2026-W50", "gates": []}],
+    ids=["green", "orange", "grey"],
+)
+def test_the_days_never_change_the_seal_whatever_they_are(report: dict[str, Any]) -> None:
+    """Every one of the 4**7 rows of days leaves the seal's status and rings as they are."""
+    seal = weekly_seal.judge(report, "my_gate")
+    ring = weekly_seal.COLOURS[seal["status"]]
+    for row in itertools.product(STATES, repeat=7):
+        shown = seal | {"days": _days(row)}
+        drawn = weekly_seal.svg(shown)
+        assert f'r="111" fill="none" stroke="{ring}"' in drawn
+        assert f'r="72" fill="#0a1522" stroke="{ring}"' in drawn
+        assert f"Agentic seal: {seal['status']}," in drawn
+        assert f'fill="{ring}"/>' in weekly_seal.badge(shown)
+    assert weekly_seal.judge(report, "my_gate") == seal
+
+
+def test_the_example_pictures_on_the_seal_page_are_what_the_code_draws() -> None:
+    repo = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("seal_images", repo / "tools/seal_images.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.main(["--check"]) == 0, "run python tools/seal_images.py"
+    page = (repo / "docs/bench/the-agentic-seal.md").read_text(encoding="utf-8")
+    for name in ("green.svg", "orange.svg", "grey.svg", "preview.svg", "green-badge.svg"):
+        assert f"../media/seal/{name}" in page
