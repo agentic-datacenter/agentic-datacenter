@@ -23,6 +23,7 @@ project_url: https://example.org # optional
 ci:                              # optional: where the workflow runs, so results are read by themselves
   repository: owner/name
   workflow: agentic-datacenter.yml
+  branch: main                   # optional: the branch whose runs count, main when not given
 results:                         # oldest first; the last is shown
   - card: results/my-gate/<directory>/result_card.json   # with every file the run wrote beside it
     agentic_datacenter: benchmark-v1.7
