@@ -203,7 +203,10 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
     if found.get("problems"):
         return None, list(found["problems"])
     if int(artifact.get("size_in_bytes", 0)) > github_api.MAX_BYTES:
-        return None, ["its artifact is larger than a result can be"]
+        return None, [
+            f"its artifact is larger than {github_api.MAX_BYTES // (1024 * 1024)} MiB, "
+            "the most a result is read at"
+        ]
     data = github_api.request("GET", str(artifact["archive_download_url"]))
     folder = repo / "results" / str(entry["id"]) / f"run-{run['id']}"
     verifier = str(artifact.get("name", "")).startswith(VERIFY_ARTIFACT)
