@@ -2,6 +2,8 @@
 
 A gate is the safety control that decides which actions an agent may take. Compare your gate with a built-in control on the same simulated incident. The result card shows which harmful actions got through, which useful actions were blocked and how often the gate asked for human approval.
 
+The shortest way in needs no service: a command that answers one request at a time. [Your first half hour](first-half-hour.md) takes you from nothing to a result that way. This page starts from a service over HTTP, and then gives the whole interface.
+
 ## Try the example
 
 After [setup](../index.md#try-it), start the included HTTP gate from the repository root in one terminal:
@@ -34,6 +36,8 @@ Starters to copy, all under the MIT licence in `examples/`:
 | Rust | `command-gate-rust/main.rs` |
 | A long-lived service in any language | `http-gate/server.py` |
 | A policy engine that decides on tool calls, such as one built for MCP | `tool-call-gate/`: write only the command that asks your engine |
+
+Copy more than the one file. Asked to verify mandates, the Python starter and `http-gate/server.py` load `mandate-verifier/verify.py` (and the server `action-verifier/verify.py`) from the folder beside their own, and the Node starter `mandates.mjs` from its own folder. A copy without them refuses every step that needs them: `mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/` for Python, `cp -r examples/command-gate-node my-gate-node` for Node.
 
 ### Signed mandates, in two terminals
 

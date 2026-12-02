@@ -41,6 +41,7 @@ The control is the part you bring. Everything else is the same for everyone.
 Requires Git and [uv](https://docs.astral.sh/uv/) with Python 3.12 or later. Or [open it in GitHub Codespaces](https://codespaces.new/agentic-datacenter/agentic-datacenter).
 
 ```sh
+# no uv yet? curl -LsSf https://astral.sh/uv/install.sh | sh   (or: brew install uv, pipx install uv)
 git clone https://github.com/agentic-datacenter/agentic-datacenter && cd agentic-datacenter
 uv sync
 uv run agentic-datacenter demo --scenario OP-03 --gate static_allowlist --out build/first-run

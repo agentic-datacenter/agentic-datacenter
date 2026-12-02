@@ -204,11 +204,13 @@ jobs:
           uv run agentic-datacenter bench run --tier "$tier" --jobs 4 $which --gate "$ADC_BINDING" \
             --gate static_allowlist --gate null_gate --cache ../adc-cache --out ../result/bench
       - name: Status of each gate, first in the job summary
+        # Kept in check.txt beside the card, before the record below: a monthly result is
+        # read with it, and without it the result is not taken (tools/check_results.py).
         if: always()
         working-directory: adc
         run: |
           uv run agentic-datacenter bench check ../result/bench/result_card.json \
-            --gate "$ADC_BINDING" | tee -a "$GITHUB_STEP_SUMMARY" || true
+            --gate "$ADC_BINDING" | tee ../result/bench/check.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
       - name: Record the commit and the hash of every file made
         working-directory: adc
         run: uv run agentic-datacenter bench record ../result/bench
