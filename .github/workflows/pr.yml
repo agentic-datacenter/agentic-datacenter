@@ -83,7 +83,7 @@ jobs:
   conformance:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 35  # in parallel; it outgrew 20 minutes with the weekly runs the seal tests make
+    timeout-minutes: 50  # in parallel: 18 min on 2026-12-02 before AACP, 25 on main after it, 34 to 36 with the daily pack; it outgrew 20 and then 35
     steps:
       # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
