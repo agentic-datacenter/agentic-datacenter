@@ -553,14 +553,22 @@ def attestation(
     found = verify(folder / RECORD_NAME, repository)
     if not found:
         return [f"{RECORD_NAME} has no attestation in {repository} that verifies"]
+    # A season's Track D names the one attempt of its run that made it (ADR 0069): the
+    # attestation must be of that attempt, not of a run made again after it.
+    counted = result.get("counted")
+    pinned = counted.get("attempt") if isinstance(counted, Mapping) else None
+    if result.get("track") == "D" and type(pinned) is not int:
+        return ["a Track D result names the attempt of its run that made it"]
+    attempt = rf"/attempts/{pinned}" if result.get("track") == "D" else r"(/attempts/\d+)?"
     for one in found:
         cert = one.get("verificationResult", {}).get("signature", {}).get("certificate", {})
         made_by = str(cert.get("runInvocationURI", ""))
-        if re.search(rf"/actions/runs/{run}(/attempts/\d+)?$", made_by) and (
+        if re.search(rf"/actions/runs/{run}{attempt}$", made_by) and (
             cert.get("sourceRepositoryDigest") == commit
         ):
             return []
-    return [f"no attestation of {RECORD_NAME} was made by run {run} from commit {commit[:7]}"]
+    which = f"run {run}" + (f", attempt {pinned}," if result.get("track") == "D" else "")
+    return [f"no attestation of {RECORD_NAME} was made by {which} from commit {commit[:7]}"]
 
 
 def _track_d(entry_id: str, gate: str, result: Mapping[str, Any], repo: Path,

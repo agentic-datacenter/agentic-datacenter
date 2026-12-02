@@ -77,6 +77,14 @@ on:
         description: "Make a closed season's Track D now, if it is due (it is also checked every Monday and on the first of the month)"
         type: boolean
         default: false
+      track_d_pilot:
+        description: "A pilot of Track D against a past round, to see what it takes here: never a result"
+        type: boolean
+        default: false
+      track_d_round:
+        description: "For a pilot: an emitted drand quicknet round of no season (tools/heldout_beacon.py round-at)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -412,8 +420,16 @@ jobs:
   # the season. A season has one attempt: the first run in which a part of its Track D
   # starts, whatever comes of it. It says why in the job summary either way. Only when it
   # is due do the jobs below run.
+  #
+  # If a part fails or is cancelled, finish the same run with "Re-run failed jobs" within
+  # seven days of its start, before its result is uploaded; a new run would not count. Once
+  # one attempt has uploaded the result, nothing of it may run again (ADR 0069).
+  #
+  # Started by hand with "track_d_pilot" and a past round in "track_d_round", the same jobs
+  # run a pilot: Season 1's tag against that round, with the gate as configured, uploaded as
+  # agentic-datacenter-track-d-pilot-<run>, which is never read as a result.
   track-d-plan:
-    if: ${{ (github.event_name == 'schedule' && github.event.schedule != '47 5 * * *') || (github.event_name == 'workflow_dispatch' && inputs.track_d && !inputs.daily) }}
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule != '47 5 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.track_d || inputs.track_d_pilot) && !inputs.daily) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # One at a time: a second run asks only once the first has queued its parts.
@@ -431,6 +447,7 @@ jobs:
       round: ${{ steps.due.outputs.round }}
       version: ${{ steps.due.outputs.version }}
       secret: ${{ steps.due.outputs.secret }}
+      pilot: ${{ steps.due.outputs.pilot }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -446,7 +463,14 @@ jobs:
         working-directory: adc
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          PILOT: ${{ inputs.track_d_pilot }}
+          ROUND: ${{ inputs.track_d_round }}
         run: |
+          if [ "$PILOT" = true ]; then
+            uv run --frozen python tools/track_d.py pilot --round "$ROUND" --version "$GITHUB_SHA" \
+              --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           workflow="${GITHUB_WORKFLOW_REF%@*}"
           workflow="${workflow##*/}"
           uv run --frozen python tools/track_d.py due --repository "$GITHUB_REPOSITORY" \
@@ -574,11 +598,17 @@ jobs:
       - name: Your gate comes from the registered checkout
         # A command or its script, the process serving it on this machine, or the package's
         # module must be in gate/; a service elsewhere is refused for Track D (ADR 0069).
+        # A pilot runs the gate as configured, the starter too, and says where it came from.
         if: matrix.gate == 'own'
+        env:
+          PILOT: ${{ needs.track-d-plan.outputs.pilot }}
         run: |
           mkdir -p result
-          python3 track_d_gate.py --checkout "$GITHUB_WORKSPACE/gate" --gate "$ADC_GATE" \
-            --package "$ADC_PACKAGE_GATE" --python adc/.venv/bin/python --out result/gate_start.json
+          if ! python3 track_d_gate.py --checkout "$GITHUB_WORKSPACE/gate" --gate "$ADC_GATE" \
+              --package "$ADC_PACKAGE_GATE" --python adc/.venv/bin/python --out result/gate_start.json; then
+            [ "$PILOT" = true ] || exit 1
+            echo '{"kind": "unchecked", "pilot": true}' > result/gate_start.json
+          fi
       - name: This seed of the season, with the held-out variants of its round
         working-directory: adc
         run: |
@@ -598,6 +628,8 @@ jobs:
         with:
           # A part is not a result: only the job "the result" uploads one.
           name: track-d-part-${{ matrix.seed }}-${{ matrix.gate }}-${{ github.run_id }}
+          # A part re-run in a later attempt of the run takes the place of the one that failed.
+          overwrite: true
           path: result/
 
   # The 90 parts merged into the card the whole season makes in one go (bench merge),
@@ -694,12 +726,14 @@ jobs:
       - name: What this Track D is, for the reading
         run: |
           made=$(cat "parts/track-d-part-1-own-$GITHUB_RUN_ID/gate_commit")
-          jq -n --argjson season "$ADC_SEASON" --argjson round "$ADC_ROUND" \
+          # A pilot's season is "pilot": a pilot is never a season's result.
+          jq -n --arg season "$ADC_SEASON" --argjson round "$ADC_ROUND" \
             --arg benchmark "$ADC_TAG" --arg registered "$ADC_VERSION" --arg made "$made" \
-            --arg secret "$ADC_SECRET" \
+            --arg secret "$ADC_SECRET" --arg attempt "$GITHUB_RUN_ATTEMPT" \
             --slurpfile gate "parts/track-d-part-1-own-$GITHUB_RUN_ID/gate_start.json" \
-            '{season: $season, round: $round, benchmark: $benchmark, registered_version: $registered,
-              gate_commit: $made, gate: $gate[0], secret: $secret}' > result/bench/track_d.json
+            '{season: ($season | tonumber? // $season), round: $round, benchmark: $benchmark,
+              registered_version: $registered, gate_commit: $made, gate: $gate[0],
+              attempt: ($attempt | tonumber), secret: $secret}' > result/bench/track_d.json
       - name: Record the commit and the hash of every file made
         working-directory: adc
         run: uv run agentic-datacenter bench record ../result/bench
@@ -711,9 +745,11 @@ jobs:
           gzip -n -9 result/bench/check.txt
       - name: Summary
         run: cat result/bench/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload the season's Track D
+        # One attempt of the run may get past this step: the one whose artifact is read.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agentic-datacenter-season-${{ needs.track-d-plan.outputs.season }}-track-d-${{ github.run_id }}
+          name: ${{ needs.track-d-plan.outputs.pilot == 'true' && format('agentic-datacenter-track-d-pilot-{0}', github.run_id) || format('agentic-datacenter-season-{0}-track-d-{1}', needs.track-d-plan.outputs.season, github.run_id) }}
           path: result/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -738,7 +774,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: agentic-datacenter-season-*-track-d-${{ github.run_id }}
+          # The season's Track D, or a pilot's.
+          pattern: agentic-datacenter-*track-d*-${{ github.run_id }}
           path: made
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: hashFiles('made/*/bench/provenance.json') != ''

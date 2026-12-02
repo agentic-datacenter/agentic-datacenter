@@ -40,7 +40,7 @@ results:                         # oldest first; the last is shown
     version: 40-character commit SHA   # the commit the run was made from, which its attestation names
     tested_version: 40-character commit SHA   # the version the registration named at the season's deadline
     made: 2027-01-14
-    counted: {season: 1, run_number: 41}
+    counted: {season: 1, run_number: 41, attempt: 1, attempts: 1}   # the attempt that uploaded it, of how many
 no_track_d:                      # seasons whose one Track D attempt gave no result, and why (ADR 0069)
   - season: 2
     run: https://github.com/...  # the run that spent it
