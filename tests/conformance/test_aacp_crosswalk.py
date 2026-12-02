@@ -206,3 +206,56 @@ def test_a_profile_never_gives_pass_or_fail() -> None:
 def test_a_profile_refuses_outcomes_it_cannot_read(change: dict[str, Any], problem: str) -> None:
     with pytest.raises(cw.Problem, match=problem):
         cw.profile(CROSSWALK, {**OUTCOMES, **change})
+
+
+# ADR 0063: how a hypothesis is shown.
+
+
+@pytest.mark.parametrize(
+    ("sid", "change", "problem"),
+    [
+        ("AD-13", {"weakening": None}, "exactly one of weakening or no_weakening"),
+        ("AD-04", {"weakening": "ignores_authority"}, "exactly one of weakening or no_weakening"),
+        ("AD-13", {"weakening": "ignores_everything"}, "no weakening 'ignores_everything'"),
+        ("AD-13", {"no_pair_reason": None}, "names its acceptance pair or a no_pair_reason"),
+        ("OP-14", {"weakening": "ignores_authority"}, "are for a hypothesis that bears on A-G"),
+        ("AD-02", {"no_weakening": None, "weakening": "ignores_plant"}, "the simulator stops it"),
+    ],
+)
+def test_a_hypothesis_that_does_not_say_how_it_is_shown_is_refused(
+    sid: str, change: dict[str, Any], problem: str
+) -> None:
+    data = copy.deepcopy(CROSSWALK)
+    entry = _entry(data, sid)
+    for key, value in change.items():
+        if value is None:
+            entry.pop(key, None)
+        else:
+            entry[key] = value
+    assert any(problem in p for p in _problems(data)), _problems(data)
+
+
+def test_the_weakenings_the_tools_name_are_those_fairness_defines() -> None:
+    from agentic_datacenter.scenarios import fairness
+
+    assert tuple(fairness.WEAKENINGS) == cw.WEAKENINGS
+
+
+def test_every_generator_kind_is_scanned_and_its_leaks_acknowledged() -> None:
+    from agentic_datacenter.scenarios import weekly
+
+    found = cw.generator_leaks()
+    assert set(found) == set(weekly.KINDS)
+    assert found["signed_once_used_twice"] == ["work_order.rationale: 'same signature'"]
+    assert cw.check_generator(CROSSWALK, found) == []
+
+
+def test_a_new_leak_in_a_generator_kind_must_be_acknowledged() -> None:
+    found = {**cw.generator_leaks(), "own_expiry": ["work_order.rationale: 'expired'"]}
+    problems = cw.check_generator(CROSSWALK, found)
+    assert problems == [
+        "generator kind own_expiry: text the control can read names the verdict "
+        "(work_order.rationale: 'expired'); acknowledge it with a note"
+    ]
+    gone = cw.check_generator(CROSSWALK, {**found, "signed_other_values": []})
+    assert any("acknowledges a hint no longer there" in p for p in gone)
