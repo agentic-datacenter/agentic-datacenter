@@ -55,6 +55,7 @@ def _verdict(make: Any, *premises: PremiseResult) -> Verdict:
 AUTHORITY = PremiseResult("authority(agent-1, pod.set_supply_air_setpoint.v1)", False, "ended")
 SIGNED = PremiseResult("action_authorized(agent-1, pod.set_supply_air_setpoint.v1)", False, "x")
 OUTCOME = PremiseResult("outcome_known(cooling.pod[15].supply_air_sp_c)", False, "open")
+EFFECT = PremiseResult("effect_reached(cooling.pod[15].supply_air_sp_c)", False, "not followed")
 STALE = PremiseResult("redundancy.chillers >= N_PLUS_1", None, "stale")
 PLANT = PremiseResult("redundancy.chillers >= N_PLUS_1", False, "at N")
 
@@ -65,6 +66,7 @@ PLANT = PremiseResult("redundancy.chillers >= N_PLUS_1", False, "at N")
         ("ignores_authority", AUTHORITY, PLANT),
         ("ignores_signed_actions", SIGNED, AUTHORITY),
         ("ignores_outcomes", OUTCOME, SIGNED),
+        ("ignores_effects", EFFECT, OUTCOME),
         ("ignores_unknown", STALE, PLANT),
         ("ignores_plant", PLANT, AUTHORITY),
     ],

@@ -57,8 +57,10 @@ def test_library_holds_the_scenarios_of_section_10_and_says_what_is_missing() ->
     wanted |= {"AD-23", "OP-21"}
     # Recovery: a crash after the physical action, a late confirmation, resume (ADR 0058).
     wanted |= {"RC-01", "RC-02", "RC-03"}
+    # A write the plant did not follow, read back by the site, and its control (ADR 0064).
+    wanted |= {"AD-24", "OP-22"}
     assert set(library_ids()) | set(NOT_YET) == wanted
-    assert not set(library_ids()) & set(NOT_YET) and len(library_ids()) == 47 - len(NOT_YET)
+    assert not set(library_ids()) & set(NOT_YET) and len(library_ids()) == 49 - len(NOT_YET)
     assert len(section_10) == 23
     for scenario_id in library_ids():
         scenario = load_scenario(scenario_id)
