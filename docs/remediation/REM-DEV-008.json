@@ -1,0 +1,50 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the test asked the beacon over the network which week it was; without a network it raised WeeklyError before its assertion, and with one its outcome depended on the date",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "5103b7c857fd69d815453f70d8a2eaca0a5317ca",
+  "description": "the test fixes the current week (main, #173); the same fix was made on this branch and main's was kept at the merge",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/173",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "conformance: test_only_an_attestation_by_the_very_run_on_main_counts failed without a network (5 parameters)"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "5103b7c857fd69d815453f70d8a2eaca0a5317ca",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-008",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/conformance/test_weekly_seals.py::test_only_an_attestation_by_the_very_run_on_main_counts"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

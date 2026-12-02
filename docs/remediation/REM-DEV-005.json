@@ -1,0 +1,54 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the daily workflows were not in the design's list; the attest job had no container and no public-repository guard; the CSA stage row reused number 34; the regex read the document name SDD-ADC-CSA-001 as a requirement id; the conformance check read the ids of one design document only",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "5b6518361a08617704358729fb23631de7114398",
+  "description": "the workflows and the attest job are registered under the same rules as the others; the stage is 49; the regex skips a document name; defined_requirements reads every traced design document",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "conformance: 6 tests failed (workflows of the design, digest-pinned image, signing identity, requirement families, unknown requirement ids, stale reference page)"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "5b6518361a08617704358729fb23631de7114398",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-005",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/conformance/test_ci.py::test_the_workflows_of_the_design_exist",
+   "tests/conformance/test_attestations.py::test_only_the_attesting_jobs_may_ask_for_a_signing_identity",
+   "tests/conformance/test_traceability.py::test_design_document_defines_the_requirement_families",
+   "tests/conformance/test_traceability.py::test_no_test_in_the_tree_cites_an_unknown_requirement",
+   "tests/conformance/test_docs.py::test_generated_reference_pages_match_the_code"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

@@ -8,7 +8,9 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = sorted((REPO / ".github/workflows").glob("*.yml"))
-ATTESTING = {("release", "build"), ("bench-runner", "bench")}
+#: The daily records are attested by a job of their own that runs no code of this
+#: repository, apart from the job that computes them (ADR 0065).
+ATTESTING = {("release", "build"), ("bench-runner", "bench"), ("daily", "attest")}
 SIGNING = {"contents": "read", "id-token": "write", "attestations": "write"}
 PUBLIC_ONLY = "${{ !github.event.repository.private }}"
 
@@ -28,9 +30,11 @@ PUBLISHING = {("docs", "deploy"): {"pages": "write", "id-token": "write"}}
 
 
 PROPOSING = {("enroll", "enroll"), ("results", "fetch")}
+#: The jobs that write records, each to its own registry branch and to nothing else.
+RECORDING = {("weekly", "record"): "weekly-registry", ("daily", "record"): "daily-registry"}
 
 
-def test_only_the_two_attesting_jobs_may_ask_for_a_signing_identity() -> None:
+def test_only_the_attesting_jobs_may_ask_for_a_signing_identity() -> None:
     for path in WORKFLOWS:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         for name, body in data["jobs"].items():
@@ -41,12 +45,13 @@ def test_only_the_two_attesting_jobs_may_ask_for_a_signing_identity() -> None:
                     "actions/deploy-pages"
                 ]
                 continue
-            if (path.stem, name) == ("weekly", "record"):
-                # The one job that writes: records to the weekly-registry branch, and nothing
-                # else. It asks for no signing identity and pushes to no other ref (ADR 0053).
+            if (path.stem, name) in RECORDING:
+                # A job that writes records to its registry branch, and nothing else. It
+                # asks for no signing identity and pushes to no other ref (ADR 0053, 0065).
+                branch = RECORDING[(path.stem, name)]
                 assert body.get("permissions") == {"contents": "write"}
                 pushes = [s["run"] for s in body["steps"] if "git push" in str(s.get("run", ""))]
-                assert pushes and all("HEAD:refs/heads/weekly-registry" in p for p in pushes)
+                assert pushes and all(f"HEAD:refs/heads/{branch}" in p for p in pushes)
                 assert all(p.count("git push") == 1 for p in pushes)
                 assert not any(attests(s) for s in body["steps"])
                 continue
