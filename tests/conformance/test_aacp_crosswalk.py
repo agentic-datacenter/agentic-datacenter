@@ -354,3 +354,19 @@ def test_the_statuses_a_producer_may_give_are_read_from_aacps_vocabulary() -> No
     assert cw.PROFILE_STATUSES == ("UNTESTED", "NOT_ESTABLISHED")
     assert set(cw.STATUSES["only_an_aacp_assessment_gives"]) == {"PASS", "FAIL"}
     assert not set(cw.PROFILE_STATUSES) & {"PASS", "FAIL"}
+
+
+def test_a_review_package_names_what_did_not_run_and_who_maintains_it(tmp_path: Path) -> None:
+    cw.publish(CARD, "remora_governed", tmp_path, None, "benchmark-v1.7")
+    profile = json.loads((tmp_path / "profile.json").read_text(encoding="utf-8"))
+    evidence = [e for r in profile["properties"] for e in r["evidence"]]
+    not_run = sorted({e["scenario"] for e in evidence if e["native_outcome"] == "not_run"})
+    assert not_run == ["AD-23", "AD-24", "OP-21", "OP-22", "RC-01", "RC-02", "RC-03"]
+    for e in evidence:
+        if e["native_outcome"] == "not_run":
+            assert "bench run" not in e["reproduce"], "no command for a scenario not on the card"
+        else:
+            assert e["reproduce"].startswith("uv run agentic-datacenter bench run")
+    text = (tmp_path / "README.md").read_text(encoding="utf-8")
+    assert ", ".join(not_run) + " did not" in text
+    assert cw.SHARED_MAINTAINER in text and "not independent" in text

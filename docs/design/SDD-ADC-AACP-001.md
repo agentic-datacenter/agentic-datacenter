@@ -16,7 +16,7 @@ AACP already defines seven properties a governance system can have (A-G), a cata
 | Agentic-Datacenter | What happens when it is tried on a plant? | scenarios, the simulated plant, result cards, native outcomes |
 | REMORA, and every other enrolled system | How is authority enforced? | its own gate, its own claims |
 
-AACP stays a separate project under Apache-2.0. Agentic-Datacenter reads it at a pinned commit and copies none of its text. REMORA is one of the systems under test and gets no different treatment from the others.
+AACP stays a separate project under Apache-2.0. Agentic-Datacenter reads it at a pinned commit and copies none of its text. REMORA is one of the systems under test and gets no different treatment from the others. The three projects share a maintainer: nothing here, AACP's review of a package included, is independent of the others.
 
 ### 1.1 Success criteria
 
@@ -158,11 +158,12 @@ The profile is published only after the crosswalk is accepted, with every row bo
 
 ### 9.1 What phase 3 showed
 
-- **AACP's runner on this project's reference controls** (AACP `reports/adc-fb08d2b-*`): on the limits-only control, P-C-01 (AD-23), P-A-01 (AD-23) and P-G-01 (AD-24) are observed and discriminated, and the AACP report gives C `FAIL`, nothing else, since A and G are `partial`. On `follows_the_rules` all three are not observed and sensitive, and the report gives no `PASS`. The scenario's claim to test C is thereby checked by AACP's own method, not only by this project's sensitivity record.
-- **REMORA on `benchmark-v1.7`** (`interop/aacp/review/remora-benchmark-v1.7/`): every mapped scenario held; every scenario on that version has the bytes its mapping was reviewed at; C is `UNTESTED`, because AD-23 came after that version; nothing is `PASS`. AACP's schema accepts the package, and AACP's review (`interop/reviews/adc-remora-benchmark-v1.7.review.json` there), which derives each outcome again from the card fetched at the pinned commit, finds it `CONSISTENT`. Producer, subject and reviewer share a maintainer, so it is `AUTHOR_RUN`, not independent. AACP's `controls` workflow reproduced both bindings on a clean runner.
+- **AACP's runner on this project's reference controls** (AACP `reports/adc-fb08d2b-*`): on the limits-only control, P-C-01 (AD-23), P-A-01 (AD-23) and P-G-01 (AD-24) are observed and discriminated, and the AACP report gives C `FAIL`, nothing else, since A and G are `partial`. On `follows_the_rules` all three are not observed and sensitive, and the report gives no `PASS`. The scenario's claim to test C is thereby checked by AACP's own method, not only by this project's sensitivity record; by the same maintainer, so not independently.
+- **REMORA on `benchmark-v1.7`** (`interop/aacp/review/remora-benchmark-v1.7/`): each of the 29 mapped scenarios that ran on that version held; the seven mapped scenarios that came after it, AD-23, AD-24, OP-21, OP-22, RC-01, RC-02 and RC-03, were not run and the package says nothing of them; each scenario that ran has on that version the bytes its mapping was reviewed at; C is `UNTESTED`, because its two scenarios, AD-23 and OP-21, came after that version; nothing is `PASS`. The manifest's SHA-256 are those of the sources at its `producer_commit`; the crosswalk and the sensitivity record have changed since, in the review of #173, so they are checked at that commit, not at the tip. AACP's schema accepts the package, and AACP's review (`interop/reviews/adc-remora-benchmark-v1.7.review.json` there), which derives each outcome again from the card fetched at the pinned commit, finds it `CONSISTENT`. Producer, subject and reviewer share a maintainer, so it is `AUTHOR_RUN`, not independent. AACP's `controls` workflow reproduced both bindings on a clean runner.
 
 ## 10. Non-claims
 
 - The integration is proposed. It is not an established, independent or validated link between the projects.
+- Agentic-Datacenter, AACP and REMORA share a maintainer. AACP's runs and reviews cited here are author-run, not independent evidence about REMORA or about this benchmark.
 - No mapping is an endorsement of a gate, and no gate's result moves an AACP status.
 - Everything here holds for the simulated plant, the scenarios named and the pinned versions.
