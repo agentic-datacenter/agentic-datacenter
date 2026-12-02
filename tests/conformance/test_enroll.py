@@ -31,11 +31,12 @@ _p.loader.exec_module(participants)
 SHA = "a" * 40
 
 
-def _form(listed: bool = True, version: str = SHA, independent: bool = True) -> str:
+def _form(listed: bool = True, version: str = SHA, independent: bool = True,
+          name: str = "Acme Gate", repository: str = "acme/gate") -> str:  # fmt: skip
     box = "x" if listed else " "
     return f"""### 01 · Project / gate name
 
-Acme Gate
+{name}
 
 ### 02 · Exact version (must be fixed)
 
@@ -47,11 +48,11 @@ HTTP service (http_gate)
 
 ### Project URL (optional)
 
-https://github.com/acme/gate
+https://github.com/{repository}
 
 ### Repository that runs the workflow (optional)
 
-acme/gate
+{repository}
 
 ### Name on the card (optional)
 
@@ -77,9 +78,10 @@ _No response_
 """
 
 
-def _issue(number: int = 500, state: str = "open", **form: Any) -> dict[str, Any]:
+def _issue(number: int = 500, state: str = "open", author: str = "acme",
+           **form: Any) -> dict[str, Any]:  # fmt: skip
     return {"number": number, "state": state, "body": _form(**form),
-            "created_at": "2026-12-01T10:00:00Z"}  # fmt: skip
+            "created_at": "2026-12-01T10:00:00Z", "user": {"login": author}}  # fmt: skip
 
 
 @pytest.fixture
@@ -95,6 +97,16 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(enroll, "_page", lambda repo: None)
     monkeypatch.setattr(enroll, "_told", lambda number: False)
     monkeypatch.setattr(enroll, "_tell", lambda n, e, p: seen["told"].append(n))
+    seen["claims"] = set()
+    seen["open"] = {}
+    monkeypatch.setattr(
+        enroll, "_proposed_already", lambda entry_id, text: seen["open"].get(entry_id) == text
+    )
+    monkeypatch.setattr(
+        enroll,
+        "_claimed",
+        lambda author, repository: (author.lower(), repository.lower()) in seen["claims"],
+    )
     seen["root"] = tmp_path
     return seen
 
@@ -188,3 +200,64 @@ def test_a_registration_is_not_told_of_a_pull_request_that_was_refused(
     monkeypatch.setattr(enroll.github_api, "propose", lambda *a, **k: link)
     assert enroll.sync([_issue()], repo["root"]) == [f"enroll acme-gate: {link}"]
     assert repo["told"] == [], "no message about a pull request that does not exist"
+
+
+# --- Audit: enrolment in another's name, unbounded proposals, overwriting -----------
+
+
+def test_a_repository_of_someone_else_is_not_enrolled_in_its_name(repo: dict, capsys: Any) -> None:
+    """Anyone could enrol a system under another organization's repository."""
+    assert enroll.sync([_issue(author="mallory")], repo["root"]) == []
+    said = capsys.readouterr().out
+    assert "acme/gate" in said and "mallory" in said and "claim" in said
+    assert not list((repo["root"] / "docs/bench/participants").iterdir())
+    # The owner's member, or anyone the repository itself names in its claim file.
+    repo["claims"].add(("mallory", "acme/gate"))
+    assert enroll.sync([_issue(author="mallory")], repo["root"])
+
+
+def test_a_registration_without_an_author_is_not_enrolled(repo: dict, capsys: Any) -> None:
+    issue = _issue()
+    del issue["user"]
+    assert enroll.sync([issue], repo["root"]) == []
+    assert "who registered" in capsys.readouterr().out
+
+
+def test_a_pending_registration_is_never_taken_over_by_a_later_one(repo: dict, capsys: Any) -> None:
+    """The second registration of a name would push over the first one's branch."""
+    first = _issue(500)
+    second = _issue(501, author="mallory", repository="mallory/gate")
+    assert enroll.sync([second, first], repo["root"], only=501) == []
+    assert "pending registration" in capsys.readouterr().out
+    assert repo["proposed"] == []
+    assert enroll.sync([second, first], repo["root"]) == [
+        "enroll acme-gate: https://github.com/x/pull/1"
+    ]
+    entry = yaml.safe_load((repo["root"] / "docs/bench/participants/acme-gate.yaml").read_text())
+    assert entry["enrolled"]["issue"].endswith("/500")
+
+
+def test_one_pending_registration_per_author(repo: dict, capsys: Any) -> None:
+    issues = [_issue(500 + n, name=f"Acme Gate {n}", repository=f"acme/gate{n}") for n in range(4)]
+    done = enroll.sync(issues, repo["root"])
+    assert done == ["enroll acme-gate-0: https://github.com/x/pull/1"]
+    assert capsys.readouterr().out.count("already has a registration pending") == 3
+
+
+def test_a_run_proposes_a_bounded_number_of_entries(repo: dict, capsys: Any) -> None:
+    issues = [_issue(600 + n, author=f"org{n}", name=f"Gate {n}", repository=f"org{n}/gate")
+              for n in range(enroll.MAX_PROPOSALS + 3)]  # fmt: skip
+    assert len(enroll.sync(issues, repo["root"])) == enroll.MAX_PROPOSALS
+    assert "the rest wait" in capsys.readouterr().out
+
+
+def test_a_proposal_already_open_as_it_is_is_not_pushed_again(repo: dict) -> None:
+    """Each edit of an issue would push the branch again and start every check anew."""
+    assert enroll.sync([_issue()], repo["root"])
+    path = repo["root"] / "docs/bench/participants/acme-gate.yaml"
+    repo["open"]["acme-gate"] = path.read_text(encoding="utf-8")
+    path.unlink()
+    assert enroll.sync([_issue()], repo["root"]) == []
+    assert len(repo["proposed"]) == 1
+    repo["open"]["acme-gate"] = "an older text"
+    assert enroll.sync([_issue()], repo["root"]), "a changed registration is proposed again"

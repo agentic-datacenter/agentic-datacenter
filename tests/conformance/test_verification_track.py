@@ -209,7 +209,9 @@ def test_the_verifier_workflow_has_one_setting_and_attests_the_monthly_result() 
     runs = " ".join(str(s.get("run", "")) for s in steps)
     assert "verify run --pack verification-v1" in runs and "verify run --week" in runs
     assert "bench record ../result/verify" in runs
-    assert any("actions/attest@" in str(s.get("uses", "")) for s in steps)
+    # Signed in a job of its own, which runs no code of this project's (audit).
+    signing = flow["jobs"]["attest"]["steps"]
+    assert any("actions/attest@" in str(s.get("uses", "")) for s in signing)
     assert "23 2 1 * *" in str(flow[True]["schedule"])
 
 
@@ -447,3 +449,21 @@ def test_a_finding_about_the_gate_is_consistent_as_made(pack: tuple) -> None:
     ]
     assert len(over) == 2, over
     assert all(".null_gate." in c.source for c in cases if c.id in over), "both under null_gate"
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_a_verifier_that_never_stops_writing_is_cut_off(
+    tmp_path: Path, pack: tuple, stream: str
+) -> None:
+    # Read whole before the cap was applied, an endless writer held the run until its
+    # timeout and all it wrote in memory (audit). It is stopped once past the cap.
+    from agentic_datacenter.core.clock import wall_seconds
+
+    body = (
+        f"import sys\nwhile True:\n    sys.{stream}.write('x' * 65536)\n    sys.{stream}.flush()\n"
+    )
+    started = wall_seconds()
+    answer = v.ask(_script(tmp_path, f"endless_{stream}", body), pack[1][0], 20)
+    assert wall_seconds() - started < 15
+    assert answer.verdict is None and answer.error_kind == "verifier_execution"
+    assert "longer than" in (answer.error or "")

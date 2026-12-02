@@ -27,11 +27,18 @@ WEEK = "2026-W50"
 pytestmark = pytest.mark.req("ADC-BEN-016")
 
 
-def _tool() -> Any:
+def _tool(recounted: bool = True) -> Any:
+    """The tool; with *recounted*, every report's counts as if run again to the same counts.
+
+    Running a week again takes minutes; it is tested on its own, with real runs, in
+    test_weekly_recount.py, and here once, below.
+    """
     spec = importlib.util.spec_from_file_location("weekly_seals", REPO / "tools/weekly_seals.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    if recounted:
+        module.recount = lambda report, gate: []
     return module
 
 
@@ -391,3 +398,18 @@ def test_two_artifacts_with_a_report_of_the_week_are_not_one() -> None:
         tool.fetch_report(entry, WEEK, run_of(7), _Pages(listing, zipped(), zipped()))
     with pytest.raises(tool.Unreadable):
         tool.fetch_report(entry, WEEK, run_of(7), _Pages({"message": "Not Found"}))
+
+
+def test_a_report_whose_counts_were_written_by_hand_is_not_sealed(world: dict[str, Path]) -> None:
+    """Audit: a hand-written report of GREEN counts was sealed GREEN, 6 of 6."""
+    tool = _tool(recounted=False)
+    issued = tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"], verified())
+    assert [seal["status"] for seal in issued] == ["GREY"]
+    assert "counted again from its decisions" in issued[0]["why_grey"]
+
+
+def test_reports_are_counted_again_from_the_first_week_that_carries_decisions() -> None:
+    tool = _tool(recounted=False)
+    assert tool.recounted("2026-W50") and tool.recounted("2027-W01")
+    # A week reported before reports carried decisions is judged as it was then.
+    assert not tool.recounted("2026-W49")

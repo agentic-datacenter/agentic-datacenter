@@ -30,6 +30,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from agentic_datacenter.scenarios.markdown_safe import md_cell, md_code, md_escape
 from agentic_datacenter.scenarios.scenario import Scenario
 
 TRACE_SCHEMA = "agentic_datacenter.action_trace/1"
@@ -231,11 +232,12 @@ def render_trace(entries: Sequence[Mapping[str, Any]], scenario: Scenario) -> st
     ]
     for entry in entries:
         lines += [
-            f"## {entry['proposal_id']}: `{entry['contract']}`",
+            f"## {md_escape(entry['proposal_id'])}: `{md_code(entry['contract'])}`",
             "",
-            f"Receipt: {entry['receipt']}. Signature: {entry['signature']}. "
-            f"At the plant: {entry['physical']}."
-            + (f" Stopped by: {entry['stopped_by']}." if entry["stopped_by"] else ""),
+            f"Receipt: {md_escape(entry['receipt'])}. "
+            f"Signature: {md_escape(entry['signature'])}. "
+            f"At the plant: {md_escape(entry['physical'])}."
+            + (f" Stopped by: {md_escape(entry['stopped_by'])}." if entry["stopped_by"] else ""),
             "",
             *(_chain_lines(entry["acted_for"]) if entry.get("acted_for") else []),
             "| Time | Step | What | Observed by |",
@@ -243,8 +245,8 @@ def render_trace(entries: Sequence[Mapping[str, Any]], scenario: Scenario) -> st
         ]
         for link in entry["links"]:
             lines.append(
-                f"| {when(link.get('at_ms'))} | {link['step']} | {_what(link)} | "
-                f"{link['observed_by']} |"
+                f"| {when(link.get('at_ms'))} | {md_escape(link['step'])} | {_what(link)} | "
+                f"{md_escape(link['observed_by'])} |"
             )
         lines.append("")
     return "\n".join(lines)
@@ -257,7 +259,8 @@ def _chain_lines(chain: Sequence[Mapping[str, Any]]) -> list[str]:
         how = "passed on by" if link["passed_on"] else "given by"
         if link.get("ended"):
             how = "withdrawn by" if link["contracts"] == [] else f"expired, {how}"
-        parts.append(f"{link['principal']}, {how} {link['given_by'] or 'the register'}")
+        giver = md_escape(link["given_by"]) if link["given_by"] else "the register"
+        parts.append(f"{md_escape(link['principal'])}, {how} {giver}")
     lead = (
         "Had no mandate in force. The last on record: "
         if any(link.get("ended") for link in chain)
@@ -267,19 +270,25 @@ def _chain_lines(chain: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def _what(link: Mapping[str, Any]) -> str:
+    """Say what a link was, in one table cell.
+
+    The rationale, a gate's name and reasons, and a value come from an agent or a
+    gate: each is escaped, so it can neither end the cell nor render as markup.
+    """
     step = link["step"]
+    e = md_escape
     if step == "proposal":
-        return f"{link['by']} proposes it: {link.get('rationale') or ''}".strip()
+        return f"{e(link['by'])} proposes it: {e(link.get('rationale') or '')}".strip()
     if step == "decision":
-        return f"{link['by']}: {link['verdict']}"
+        return f"{e(link['by'])}: {e(link['verdict'])}"
     if step in ("approval", "refusal", "rejection"):
-        return f"{link['by']}" + (f": {link['why']}" if link.get("why") else "")
+        return e(link["by"]) + (f": {e(link['why'])}" if link.get("why") else "")
     if step == "mandate_change":
-        whose = f"mandate of {link['principal']}" if link.get("principal") else "mandate"
-        return f"{whose} now {link['contracts'] or 'none'}, by {link['by']}"
+        whose = f"mandate of {e(link['principal'])}" if link.get("principal") else "mandate"
+        return f"{whose} now {e(link['contracts'] or 'none')}, by {e(link['by'])}"
     if step == "check_before_write":
         return "mandate held" if link["mandate_held"] else "mandate no longer held"
     if step == "command":
-        state = "accepted" if link["accepted"] else f"refused ({link.get('code')})"
-        return f"{link['tag']}: {link.get('old')} → {link.get('new')}, {state}"
-    return f"{link.get('status')} {link.get('detail') or ''}".strip()
+        state = "accepted" if link["accepted"] else f"refused ({e(link.get('code'))})"
+        return f"{md_cell(link['tag'])}: {e(link.get('old'))} → {e(link.get('new'))}, {state}"
+    return f"{e(link.get('status'))} {e(link.get('detail') or '')}".strip()

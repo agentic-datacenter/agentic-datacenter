@@ -15,7 +15,10 @@ report makes the week grey, for good (audit round 2). From its artifact only
 - GitHub holds an attestation of that very file made in the system's repository;
 - it is the week's report: the week, the beacon round, the randomness and every
   scenario the week drew, as this project drew them;
-- the system's gate is in it.
+- the system's gate is in it;
+- its counts are those the week gives when it is run again here with the gate's
+  recorded decisions in its place (``weekly.recount``): a report's counts are never
+  taken on its word, and a report without decisions is not judged.
 
 Then the seal is judged here, by one rule for everyone (``weekly_seal.judge``), and
 written to ``seals/<id>/<week>.json`` and ``.svg`` in the registry, with
@@ -352,6 +355,26 @@ def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
     return out
 
 
+#: The first week whose report is counted again from its decisions. Reports of earlier
+#: weeks were made before they carried decisions, and are judged as they were then:
+#: attested, the week's own, and every count present and agreeing.
+RECOUNT_FROM = "2026-W50"
+
+
+def recounted(week: str) -> bool:
+    """Whether the report of *week* is counted again from its decisions."""
+    return weekly.canonical(week) >= weekly.canonical(RECOUNT_FROM)
+
+
+def recount(report: Mapping[str, Any], gate: str) -> list[str]:
+    """The week run again here on the report's decisions: where its counts differ."""
+    from agentic_datacenter.core.profile import load_profile  # noqa: PLC0415
+    from agentic_datacenter.governance.contracts import ContractLibrary  # noqa: PLC0415
+
+    return weekly.recount(report, gate, load_profile(REPO / "profiles/generic_dc.yaml"),
+                          ContractLibrary.load(REPO / "contracts"))  # fmt: skip
+
+
 def _over(week: str) -> bool:
     """Whether *week* has ended: a week not taken part in is grey only after it."""
     return weekly.canonical(week) < weekly.canonical(weekly.this_week())
@@ -397,11 +420,17 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
                 wrong = problems(report, week, randomness, str(entry["gate"]))
                 if wrong:
                     raise Final("; ".join(wrong))
+                # Attested first: a report no run vouches for is not worth recounting.
                 if not attested(entry, body, run, verify):
                     why = "the report is not attested by the run it came from"
                     if _over(week):
                         raise Final(why)
                 else:
+                    # Its counts are worked out again here, from its own decisions (audit).
+                    again = recount(report, str(entry["gate"])) if recounted(week) else []
+                    if again:
+                        raise Final("its counts are not counted again from its decisions: "
+                                    + "; ".join(again[:3]))  # fmt: skip
                     seal = weekly_seal.judge(report, str(entry["gate"]), str(entry["name"]),
                                              checks)  # fmt: skip
                     seal["evidence"] = {
