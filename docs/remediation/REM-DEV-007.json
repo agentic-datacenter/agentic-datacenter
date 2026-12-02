@@ -1,0 +1,50 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the session's git identity was the tool's; CONTRIBUTING and the test forbid it",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "80b58a7e630ed781c7119bf231b178b6a5d5bc15",
+  "description": "the branch's commits were re-authored to the maintainer's identity at the maintainer's request, with the tree unchanged",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "conformance: test_authorship failed: commits named an AI tool as author and committer"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "80b58a7e630ed781c7119bf231b178b6a5d5bc15",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-007",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/conformance/test_authorship.py::test_no_commit_names_an_ai_tool_as_author_committer_or_co_author"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

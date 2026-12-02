@@ -1,0 +1,50 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the list of complete days read the raw status instead of the shown, grey-aware status",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "577cf66184dc8b1512096e360b9a9dd5dd18eb86",
+  "description": "the list is made from the shown status; a grey day is never listed as complete",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "the daily page listed an incomplete day among the complete days"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "577cf66184dc8b1512096e360b9a9dd5dd18eb86",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-004",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/daily/test_dashboard.py::test_missing_incomplete_and_unknown_days_are_grey"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}
