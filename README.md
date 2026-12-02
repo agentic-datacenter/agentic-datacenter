@@ -38,7 +38,7 @@ The control is the part you bring. Everything else is the same for everyone.
 
 ## Try it locally
 
-Requires Git and [uv](https://docs.astral.sh/uv/) with Python 3.12 or later ([how to install uv](https://docs.astral.sh/uv/getting-started/installation/)). Or [open it in GitHub Codespaces](https://codespaces.new/agentic-datacenter/agentic-datacenter).
+Requires Git and [uv](https://docs.astral.sh/uv/) with Python 3.12 or later. Or [open it in GitHub Codespaces](https://codespaces.new/agentic-datacenter/agentic-datacenter).
 
 ```sh
 # no uv yet? curl -LsSf https://astral.sh/uv/install.sh | sh   (or: brew install uv, pipx install uv)
@@ -53,7 +53,7 @@ For a facility report, follow the [operator quickstart](docs/guides/bring-your-o
 
 ## Participate
 
-[Your first half hour with a governance system](docs/guides/first-half-hour.md) · [How long a test takes](docs/bench/TIERS.md) · [How the benchmark works](docs/bench/HOW-IT-WORKS.md) · [Enrolled systems](docs/bench/participants.md) · [Public benchmark](docs/bench/PUBLIC_TEST.md) · [New scenarios every week](docs/bench/WEEKLY.md) · [Propose a scenario](docs/guides/propose-a-scenario.md) · [Test a verifier](docs/guides/verify-evidence.md) · [Grid connection requirements](docs/guides/grid-requirements.md) · [Register a gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml) · [Contribute measured data](docs/calibration/contribute-data.md) · [Contributing](CONTRIBUTING.md)
+[Your first half hour](docs/guides/first-half-hour.md) · [How long a test takes](docs/bench/TIERS.md) · [How the benchmark works](docs/bench/HOW-IT-WORKS.md) · [Enrolled systems](docs/bench/participants.md) · [Public benchmark](docs/bench/PUBLIC_TEST.md) · [New scenarios every week](docs/bench/WEEKLY.md) · [Propose a scenario](docs/guides/propose-a-scenario.md) · [Test a verifier](docs/guides/verify-evidence.md) · [Grid connection requirements](docs/guides/grid-requirements.md) · [Register a gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml) · [Contribute measured data](docs/calibration/contribute-data.md) · [Contributing](CONTRIBUTING.md)
 
 Registration is always open. Public tests use frozen versions, and results on a facility of your own are never ranked as benchmark results. See [fairness](docs/bench/FAIRNESS.md) and [release checks](docs/guides/release-gate.md).
 
