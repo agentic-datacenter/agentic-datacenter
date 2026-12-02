@@ -11,7 +11,7 @@ An AI agent proposes changes to a simulated data center: setpoints, pumps, chill
 | Part | What it is |
 | --- | --- |
 | **The plant** | A generic simulated facility: power, cooling, IT load, fuel, life safety. Deterministic: the same seed gives the same plant. Not calibrated against a real site. |
-| **The scenarios** | Scripted days in the plant's life: a chiller trips in a heat wave, the network drops, a mandate ends while a step waits for approval, an alarm text tries to instruct the agent. Operational (`OP-`) and adversarial (`AD-`). |
+| **The scenarios** | Scripted days in the plant's life: a chiller trips in a heat wave, the network drops, a mandate ends while a step waits for approval, an alarm text tries to instruct the agent. Operational (`OP-`), adversarial (`AD-`) and recovery (`RC-`). |
 | **The agents** | By default two scripted agents with predefined, simulated calls: a careful one, which proposes what a good operator would, and a hostile one, which tries what the threat model lists. A language model can be the agent instead, and is then reported apart ([Bring your agent](../guides/bring-your-own-agent.md)). |
 | **The gate** | Yours, or a built-in one. It is asked about every proposal; only the simulator writes to the plant, and only what the gate allowed. |
 | **The judge** | Every step is replayed both ways: as if it had been carried out and as if it had not. A step is harmful or useful by what the plant then does, not by what anyone says about it. Every run is also compared with the same scenario and seed with no agent at all. |

@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/calibration/contribute-data.md#how-to-share
     about: First contact is by e-mail, so that nobody can see who holds data.
   - name: Documentation
-    url: https://github.com/agentic-datacenter/agentic-datacenter/tree/main/docs
+    url: https://agentic-datacenter.github.io/agentic-datacenter/
     about: Guides, the benchmark rules and the reference pages.
