@@ -178,7 +178,12 @@ uv run agentic-datacenter grid check path/to/your-file.yaml
 uv run agentic-datacenter grid run path/to/your-file.yaml
 ```
 
-A requirements file can come as a pull request without the rules for code, like a scenario file: it is under CC-BY-4.0, with your name in its header ([Contributing](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/CONTRIBUTING.md)). The numbers in it are the operator's; what is yours is the reading.
+A requirements file can come as a pull request without the rules for code, like a scenario file: it is under CC-BY-4.0, with your name in its header ([Contributing](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/CONTRIBUTING.md)). The numbers in it are the operator's; what is yours is the reading. Put it in `grid/` under its `id`, and begin it with:
+
+```yaml
+# Read by <your name or GitHub account>.
+# Licence: CC-BY-4.0, with its author named.
+```
 
 ### What a file never does
 

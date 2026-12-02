@@ -421,3 +421,31 @@ def test_reports_are_counted_again_from_the_first_week_that_carries_decisions() 
     assert tool.recounted("2026-W50") and tool.recounted("2027-W01")
     # A week reported before reports carried decisions is judged as it was then.
     assert not tool.recounted("2026-W49")
+
+
+def test_an_entry_that_names_its_branch_counts_runs_and_attestations_from_that_branch(
+    world: dict[str, Path],
+) -> None:
+    """A repository whose default branch is not main names it in ``ci.branch``."""
+    path = world["people"] / "nti.yaml"
+    entry = yaml.safe_load(path.read_text())
+    entry["ci"]["branch"] = "master"
+    path.write_text(yaml.safe_dump(entry))
+    on_master = Runs([(run_of(7, head_branch="master"), _report())])
+    issued = _tool().issue(world["registry"], WEEK, on_master, world["people"],
+                           verified(ref="refs/heads/master"))  # fmt: skip
+    assert [s["status"] for s in issued] == ["GREEN"]
+
+
+def test_a_named_branch_never_lets_a_run_or_attestation_of_main_count(
+    world: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = world["people"] / "nti.yaml"
+    entry = yaml.safe_load(path.read_text())
+    entry["ci"]["branch"] = "master"
+    path.write_text(yaml.safe_dump(entry))
+    assert _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"],
+                         verified()) == []  # fmt: skip
+    assert "on master" in capsys.readouterr().out
+    on_master = Runs([(run_of(7, head_branch="master"), _report())])
+    assert _tool().issue(world["registry"], WEEK, on_master, world["people"], verified()) == []

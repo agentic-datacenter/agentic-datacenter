@@ -36,3 +36,6 @@ Reading another repository's workflow runs and attestations uses the job's own t
 - **The week's generator.** A report counts only if it names the generator that draws the week (ADR 0055). Of a report, only its counts, the week and whole numbers reach the seal; no other text of it is shown.
 - **A gate through a binding.** A gate connected with `command_gate` or `http_gate` is in the report under the binding's name and, as `reported_name`, the name it runs under (`ADC_GATE_NAME`). The seal is found by either, so an entry's `gate` finds it.
 
+## Changed on 2026-12-02
+
+- **A branch other than main.** An entry may name the branch its runs count from, `ci.branch`; without it, `main`. Runs, and the attestation's signer (`…/<workflow>@refs/heads/<branch>`), are read from that branch only, so a run or attestation of another branch never counts. The monthly results read by `tools/fetch_results.py` follow the same field. Prompted by REMORA, whose default branch is `master`.
