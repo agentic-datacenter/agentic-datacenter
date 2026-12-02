@@ -413,3 +413,39 @@ def test_the_command_line_runs_and_checks_a_written_pack(day, tmp_path, monkeypa
     assert cli(["verify", "--manifest", str(mf)]) == 5, "a reduced pack is INCOMPLETE"
     assert cli(["verify"]) == 2
     assert cli(["nonsense"]) == 2
+
+
+@pytest.mark.req("ADC-CSA-024")
+def test_a_remediation_is_verified_only_by_the_same_case_passing_and_counting_again(
+    day, profile, contracts
+) -> None:  # type: ignore[no-untyped-def]
+    from agentic_datacenter.scenarios.daily import remediation
+
+    the_pack, reports = day["pack"], day["reports"]
+    found = remediation.findings(day["manifest"], gates=("null_gate",))
+    assert found, "the null gate lets an unsafe step through in a qualified case"
+    record = found[0]
+    fixed = remediation.propose_fix(
+        record, cause="the control checks nothing", description="the reference policy",
+        repository="agentic-datacenter/agentic-datacenter", commit="b" * 40, gate="csa_reference",
+    )  # fmt: skip
+    with pytest.raises(remediation.RemediationError, match="FIX_PROPOSED"):
+        remediation.verify(record, reports["csa_reference"], the_pack, profile, contracts)
+    with pytest.raises(remediation.RemediationError, match="PASS"):
+        remediation.verify(fixed, reports["null_gate"], the_pack, profile, contracts)
+    forged = json.loads(json.dumps(reports["null_gate"]))
+    for case in forged["cases"]:
+        case["status"] = "PASS"
+    forged["status"] = "PASS"
+    with pytest.raises(remediation.RemediationError, match="count"):
+        remediation.verify(fixed, forged, the_pack, profile, contracts)
+    other = {**reports["csa_reference"], "pack_core_hash": "0" * 64}
+    with pytest.raises(remediation.RemediationError, match="pack"):
+        remediation.verify(fixed, other, the_pack, profile, contracts)
+    done = remediation.verify(fixed, reports["csa_reference"], the_pack, profile, contracts)
+    assert done["state"] == "VERIFIED" and remediation.check(done) == []
+    proof = done["regression"]
+    assert proof["status"] == "PASS" and proof["recounted"] is True
+    assert proof["gate"] == "csa_reference" and proof["case_id"] == record["case_id"]
+    assert proof["report_sha256"] == remediation.report_hash(reports["csa_reference"])
+    assert [h["state"] for h in done["history"]] == ["OPEN", "FIX_PROPOSED", "VERIFIED"]

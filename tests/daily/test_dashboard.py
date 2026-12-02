@@ -90,3 +90,18 @@ def test_the_committed_pages_are_those_the_generator_makes_from_no_record() -> N
     bench = Path(__file__).resolve().parents[2] / "docs/bench"
     assert (bench / "daily.md").read_text() == dashboard.daily_page({}, None)
     assert (bench / "scenario-quality.md").read_text() == dashboard.quality_page({})
+
+
+@pytest.mark.req("ADC-CSA-024")
+def test_the_committed_remediation_page_is_made_from_the_committed_records() -> None:
+    from pathlib import Path
+
+    from agentic_datacenter.scenarios.daily import remediation
+
+    repo = Path(__file__).resolve().parents[2]
+    held, development = remediation.committed(repo / "docs/remediation")
+    assert (repo / "docs/bench/remediation.md").read_text() == dashboard.remediation_page(
+        held, development
+    )
+    assert all(r["kind"] == "development" for r in development)
+    assert all(r["kind"] != "development" for r in held.values())
