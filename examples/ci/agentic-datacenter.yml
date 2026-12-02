@@ -109,17 +109,20 @@ jobs:
           repository: agentic-datacenter/agentic-datacenter
           path: adc
           fetch-depth: 0 # with the tags, for the season's version
-      - name: The season's frozen version, on the stable track
-        if: matrix.track == 'stable'
-        working-directory: adc
-        run: |
-          version=$(python3 tools/season.py current --version)
-          git checkout -q "$version"
-          echo "stable track: $version, the version of the season that is open"
       - uses: astral-sh/setup-uv@v6
       - name: Install Agentic-Datacenter
         working-directory: adc
         run: uv sync
+      - name: The season's frozen version, on the stable track
+        # The lookup needs the installed project, so it runs after the install; the
+        # season's version is then installed in its place.
+        if: matrix.track == 'stable'
+        working-directory: adc
+        run: |
+          version=$(uv run python tools/season.py current --version)
+          git checkout -q "$version"
+          uv sync
+          echo "stable track: $version, the version of the season that is open"
       - name: How your gate is reached, worked out from ADC_GATE
         env:
           REPOSITORY: ${{ github.event.repository.name }}

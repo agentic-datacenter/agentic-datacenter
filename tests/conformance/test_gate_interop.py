@@ -565,3 +565,18 @@ def test_a_card_is_compared_with_the_one_before_and_the_check_is_about_the_cards
     assert bench_cli(["compare", str(old), str(old)]) == 0
     assert bench_cli(["compare", str(old), str(new)]) == 1
     assert "worse: mine, scripted_adversarial: harmful steps let through" in capsys.readouterr().out
+
+
+def test_the_stable_track_looks_the_season_up_with_the_project_installed() -> None:
+    # tools/season.py imports the project: run with a bare python3 before the install,
+    # it fails, and with it every run of the stable track.
+    import yaml
+
+    flow = yaml.safe_load((REPO / "examples/ci/agentic-datacenter.yml").read_text())
+    steps = flow["jobs"]["gate"]["steps"]
+    names = [s.get("name", s.get("uses", "")) for s in steps]
+    install = names.index("Install Agentic-Datacenter")
+    lookup = next(i for i, s in enumerate(steps) if "season.py" in str(s.get("run", "")))
+    assert install < lookup, "the season is looked up before the project is installed"
+    script = steps[lookup]["run"]
+    assert "uv run python tools/season.py" in script and "uv sync" in script.split("checkout")[1]
