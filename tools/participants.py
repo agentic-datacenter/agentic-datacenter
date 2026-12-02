@@ -39,6 +39,8 @@ ISSUE = re.compile(r"https://github\.com/agentic-datacenter/agentic-datacenter/i
 RELATIONS = ("independent", "benchmark_authors", "not_stated")
 REPOSITORY = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
 WORKFLOW = re.compile(r"[A-Za-z0-9._-]{1,100}\.ya?ml")
+#: A branch name, as ``ci.branch`` may give it: no ``..``, no leading ``-`` or ``/``.
+BRANCH = re.compile(r"(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}")
 CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member",
                "offline_verification", "not_yet")  # fmt: skip
 #: How each connection reads on the page.
@@ -232,8 +234,10 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
         not isinstance(ci, Mapping)
         or not REPOSITORY.fullmatch(str(ci.get("repository", "")))
         or not WORKFLOW.fullmatch(str(ci.get("workflow", "")))
+        or not set(ci) <= {"repository", "workflow", "branch"}
+        or ("branch" in ci and not BRANCH.fullmatch(str(ci["branch"])))
     ):
-        out.append(f"{name}: ci is {{repository: owner/name, workflow: <file>.yml}}")
+        out.append(f"{name}: ci is {{repository: owner/name, workflow: <file>.yml, branch: main}}")
     stated = entry.get("capabilities") or {}
     if not isinstance(stated, Mapping) or not set(stated) <= set(CAPABILITIES):
         out.append(f"{name}: capabilities may name only {', '.join(CAPABILITIES)}")

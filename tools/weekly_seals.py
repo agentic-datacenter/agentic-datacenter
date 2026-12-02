@@ -3,14 +3,14 @@
     python tools/weekly_seals.py issue --registry DIR [--week 2026-W50]
 
 Only a system with an entry in ``docs/bench/participants/`` that names where its
-workflow runs (``ci: {repository, workflow}``) is considered, with its ``gate``. For
-the week, the run that counts is the first scheduled or started run of that workflow
-on the main branch created in the week, whatever it came to; it is recorded the first
-time it is seen, and a later run never replaces it. Every run of the workflow in the
-week is read, page by page; a run missing from its numbers before the one that counts
-(deleted), a run that counts that is gone or was run again, or one that gives no good
-report makes the week grey, for good (audit round 2). From its artifact only
-``weekly/weekly_run.json`` is read, as data. It counts only if:
+workflow runs (``ci: {repository, workflow}``, and ``branch`` when not ``main``) is
+considered, with its ``gate``. For the week, the run that counts is the first scheduled
+or started run of that workflow on that branch created in the week, whatever it came to;
+it is recorded the first time it is seen, and a later run never replaces it. Every run
+of the workflow in the week is read, page by page; a run missing from its numbers before
+the one that counts (deleted), a run that counts that is gone or was run again, or one
+that gives no good report makes the week grey, for good (audit round 2). From its
+artifact only ``weekly/weekly_run.json`` is read, as data. It counts only if:
 
 - GitHub holds an attestation of that very file made in the system's repository;
 - it is the week's report: the week, the beacon round, the randomness and every
@@ -94,6 +94,11 @@ def checks_itself(entry: Mapping[str, Any]) -> str:
     if stated.get("verifies_actions") == "uses":
         return "actions"
     return ""
+
+
+def branch(entry: Mapping[str, Any]) -> str:
+    """The branch the entry's runs count from: ``ci.branch``, or ``main`` when it names none."""
+    return str(entry["ci"].get("branch") or "main")
 
 
 #: The events of the participant workflow that make the week's report (examples/ci).
@@ -199,7 +204,7 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
         key=lambda r: (_number(r), int(r.get("id", 0))),
     )  # fmt: skip
     candidates = [
-        r for r in runs if r.get("head_branch") == "main" and r.get("event") in WEEKLY_EVENTS
+        r for r in runs if r.get("head_branch") == branch(entry) and r.get("event") in WEEKLY_EVENTS
     ]
     record = seals / "first-runs" / f"{week}.json"
     if record.is_file():
@@ -209,7 +214,8 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
             raise Final(f"the run that counts for {week}, run {kept.get('run')}, is gone")
     else:
         if not candidates:
-            return None, f"no run of {workflow} on main in {repository} in {week} yet", []
+            where = f"{workflow} on {branch(entry)} in {repository}"
+            return None, f"no run of {where} in {week} yet", []
         run = candidates[0]
         earlier, _ = _page(get, f"{API}/repos/{repository}/actions/workflows/{workflow}/runs"
                            f"?per_page=1&page=1&created=%3C{monday.isoformat()}",
@@ -290,7 +296,8 @@ def attested(entry: Mapping[str, Any], report: bytes, run: Mapping[str, Any],
     """Whether this very report is attested, verified, by the run it came from.
 
     ``gh attestation verify`` checks the signature; the certificate must name that
-    run, the entry's workflow on the main branch of the entry's repository, and the
+    run, the entry's workflow on the entry's branch (``ci.branch``, ``main`` by default)
+    of the entry's repository, and the
     run's commit.
     """
     import re  # noqa: PLC0415
@@ -301,7 +308,7 @@ def attested(entry: Mapping[str, Any], report: bytes, run: Mapping[str, Any],
         path = Path(folder) / "weekly_run.json"
         path.write_bytes(report)
         found = verify(path, repository)
-    signer = f"github.com/{repository}/.github/workflows/{workflow}@refs/heads/main"
+    signer = f"github.com/{repository}/.github/workflows/{workflow}@refs/heads/{branch(entry)}"
     for one in found:
         cert = one.get("verificationResult", {}).get("signature", {}).get("certificate", {})
         if (

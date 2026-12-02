@@ -227,3 +227,11 @@ def test_two_attested_results_of_one_month_are_refused() -> None:
         "run": "https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/1"
     }
     assert check.counted_problems([here]) == [[]], "this project's own runs are not monthly"
+
+
+def test_an_entry_that_names_its_branch_counts_runs_of_that_branch_only(world: dict) -> None:
+    entry = yaml.safe_load(world["entry"].read_text())
+    entry["ci"]["branch"] = "master"
+    assert fetch.candidates(entry) == [], "a run on main does not count for master"
+    world["runs"] = [_run(RUN, 7, branch="master")]
+    assert [c["run"]["id"] for c in fetch.candidates(entry)] == [RUN]
