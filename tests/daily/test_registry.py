@@ -63,3 +63,14 @@ def test_a_tampered_or_duplicated_ledger_is_found(tmp_path: Path) -> None:
     problems = reg.check(tmp_path)
     assert any("recorded twice" in p for p in problems)
     assert any("no recorded attempt" in p for p in problems)
+
+
+def test_a_day_settled_as_incomplete_is_not_missing_and_a_completion_still_supersedes_it(
+    tmp_path: Path,
+) -> None:
+    settled = {**_manifest("2026-12-05", "INCOMPLETE"), "retry": False, "reason": "plan"}
+    reg.record(tmp_path, settled, "run1", "plan")
+    reg.record(tmp_path, _manifest("2026-12-06", "INCOMPLETE"), "run1", "beacon")
+    assert reg.missing(tmp_path, date(2026, 12, 5), date(2026, 12, 6)) == [date(2026, 12, 6)]
+    reg.record(tmp_path, _manifest("2026-12-05", "PASS"), "run2")
+    assert reg.visible(tmp_path)[("2026-12-05", "public")]["status"] == "PASS"

@@ -137,3 +137,31 @@ def test_the_same_day_and_round_draw_the_same_bytes_and_the_development_lane_say
     a, b = _draw(budget=12), _draw(budget=12)
     assert a == b
     assert a["attestation"] == "development_unattested"
+
+
+@pytest.mark.req("ADC-CSA-015")
+@pytest.mark.parametrize(
+    "data",
+    [
+        [],
+        "a pack",
+        {"schema": pack.SCHEMA, "cases": ["x"], "expected_inventory": []},
+        {"schema": pack.SCHEMA, "cases": [], "expected_inventory": [], "counts": [1]},
+        {"schema": pack.SCHEMA, "cases": [], "expected_inventory": [], "counts": {},
+         "ledger": "x"},
+        {"schema": pack.SCHEMA, "cases": [{"case_id": "DY-1", "status": "qualified"}],
+         "expected_inventory": ["DY-1"], "counts": {}, "ledger": ["x"]},
+    ],
+)
+def test_a_malformed_pack_is_refused_never_a_crash(tmp_path: Path, data: Any) -> None:
+    import json
+
+    from agentic_datacenter.scenarios.daily.cli import main as cli
+
+    if isinstance(data, dict):
+        data["core_hash"] = pack.core_hash(data)
+    path = tmp_path / "pack.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(pack.PackError):
+        pack.read(path)
+    assert cli(["validate", "--pack", str(path)]) == 2

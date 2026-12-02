@@ -69,17 +69,16 @@ def day(plans: Path, profile: Profile, contracts: ContractLibrary) -> dict[str, 
     made["pack"]["beacon"]["verified"] = verified.as_dict()
     made["pack"]["core_hash"] = pack.core_hash(made["pack"])
     the_pack = made["pack"]
-    selection = {"selected_categories": [], "mode": "pack", "max_cases": 2,
-                 "cases": [c["case_id"] for c in the_pack["cases"] if c["status"] == "qualified"],
-                 "categories_not_run": [], "cases_not_run": []}  # fmt: skip
+    selection = runner.selection_for(the_pack, runner.WHOLE_PACK)
     from agentic_datacenter.scenarios.bench import load_gates
 
     gates = load_gates()
     reports = {
         "null_gate": runner.run(the_pack, selection, "null_gate", gates["null_gate"], profile,
-                                contracts),
+                                contracts, config=runner.WHOLE_PACK),
         "csa_reference": runner.run(the_pack, selection, "csa_reference",
-                                    control_factory("reference"), profile, contracts),
+                                    control_factory("reference"), profile, contracts,
+                                    config=runner.WHOLE_PACK),
     }  # fmt: skip
     doc = manifest.build(the_pack, reports, source_commit="test", dependency_lock="lock")
     yield {
@@ -127,16 +126,70 @@ def test_a_participant_selection_runs_and_a_no_match_category_is_not_run(
     present = the_pack["cases"][0]["category"]
     absent = next(c for c in ("AUTH", "PHYSICAL", "HUMAN") if c not in
                   {x["category"] for x in the_pack["cases"]})  # fmt: skip
-    sel = pack.select(the_pack, [present, absent], 4, "rotating_subset")
+    raw = {"schema_version": 1, "daily": {"categories": [present, absent], "max_cases": 4}}
+    sel = runner.selection_for(the_pack, raw)
     report = runner.run(the_pack, sel, "csa_reference", control_factory("reference"),
-                        profile, contracts)  # fmt: skip
+                        profile, contracts, config=raw)  # fmt: skip
     assert report["status"] == "PASS"
     assert [x["category"] for x in report["categories_not_run"]] == [absent]
-    only_absent = pack.select(the_pack, [absent], 4, "rotating_subset")
-    nothing = runner.run(the_pack, only_absent, "csa_reference", control_factory("reference"),
-                         profile, contracts)  # fmt: skip
+    only = {"schema_version": 1, "daily": {"categories": [absent], "max_cases": 4}}
+    nothing = runner.run(the_pack, runner.selection_for(the_pack, only), "csa_reference",
+                         control_factory("reference"), profile, contracts, config=only)  # fmt: skip
     assert nothing["status"] == "NOT_RUN", "a set of NOT_RUN cases is never PASS"
     assert runner.recount(report, the_pack, profile, contracts) == []
+
+
+@pytest.mark.req("ADC-CSA-015")
+def test_a_report_cannot_leave_out_a_case_its_configuration_selects(
+    day, profile, contracts
+) -> None:  # type: ignore[no-untyped-def]
+    """The selection is worked out again from the configuration, not read from the report."""
+    good = day["reports"]["csa_reference"]
+    assert len(good["cases"]) == 2
+    easy = copy.deepcopy(good)
+    dropped = easy["cases"].pop()
+    easy["selection"]["cases"].remove(dropped["case_id"])
+    found = runner.recount(easy, day["pack"], profile, contracts)
+    assert any("selection" in p for p in found), found
+    narrowed = copy.deepcopy(easy)
+    narrowed["selection"]["max_cases"] = 1
+    assert any("selection" in p for p in runner.recount(narrowed, day["pack"], profile,
+                                                         contracts))  # fmt: skip
+    bare = copy.deepcopy(good)
+    bare["config"] = None
+    assert runner.recount(bare, day["pack"], profile, contracts) == [
+        "the report names no configuration to work its selection out from"
+    ]
+    wrong = copy.deepcopy(good)
+    wrong["config"] = {"schema_version": 1, "daily": {"categories": ["NOPE"]}}
+    assert any("configuration" in p for p in runner.recount(wrong, day["pack"], profile,
+                                                             contracts))  # fmt: skip
+
+
+@pytest.mark.req("ADC-CSA-017")
+def test_the_pack_is_drawn_from_the_round_that_verifies(
+    day, profile, contracts, plans, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(plan, "PLANS", plans)
+    doc = copy.deepcopy(day["manifest"])
+    doc["reference"] = {}
+    doc["pack"]["beacon"]["round"] += 1
+    doc["pack"]["core_hash"] = pack.core_hash(doc["pack"])
+    result = manifest.verify(doc, REPO, profile, contracts)
+    assert any("beacon" in p and "round" in p for p in result["problems"]), result
+    assert result["level"] == "consistency"
+
+
+@pytest.mark.req("ADC-CSA-007")
+def test_the_plan_check_is_skipped_only_for_a_development_seed(
+    tmp_path, monkeypatch, plans
+) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(plan, "PLANS", plans)
+    monkeypatch.chdir(REPO)
+    rnd = tmp_path / "round.json"
+    rnd.write_text(json.dumps(ROUND))
+    public = ["show", "--date", DAY.isoformat(), "--round-file", str(rnd), "--skip-plan-check"]
+    assert cli(public) == 2, "a public draw is always its plan's"
 
 
 @pytest.mark.req("ADC-CSA-015")

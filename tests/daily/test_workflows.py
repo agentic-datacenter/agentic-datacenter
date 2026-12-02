@@ -149,3 +149,43 @@ def test_each_run_checks_again_only_what_it_recorded_and_fits_its_time(tmp_path:
     (fresh / "days/2026-12-07/public.json").write_text("{}")
     subprocess.run(["git", "-C", str(fresh), "init", "-q"], check=True)
     assert tool.changed_records(fresh) == {("2026-12-07", "public")}
+
+
+@pytest.mark.req("ADC-CSA-015")
+def test_nothing_is_kept_when_the_records_do_not_check_again() -> None:
+    record = _load(DAILY)["jobs"]["record"]
+    steps = {s.get("id"): s for s in record["steps"] if s.get("id")}
+    assert "verify-registry" in steps["verify"]["run"]
+    assert "steps.verify.outcome != 'failure'" in steps["keep"]["if"]
+    # A tree that is not its plan's still records its days as INCOMPLETE, with the reason.
+    catch_up = next(s for s in record["steps"] if "catch-up" in str(s.get("run", "")))
+    assert "steps.registry.outcome == 'success'" in catch_up["if"]
+    assert "steps.sync.outcome == 'success'" in steps["registry"]["if"]
+
+
+@pytest.mark.req("ADC-CSA-007")
+def test_a_pull_request_that_changes_the_generators_inputs_is_told_so() -> None:
+    pr = _load(REPO / ".github/workflows/pr.yml")
+    runs = [str(s.get("run", "")) for s in pr["jobs"]["static"]["steps"]]
+    assert any("tools/daily.py plan-check" in r for r in runs)
+
+
+@pytest.mark.req("ADC-CSA-021")
+def test_the_nightly_sweep_starts_only_the_shards_it_runs() -> None:
+    sweep = _load(REPO / ".github/workflows/daily-sweep.yml")["jobs"]["sweep"]
+    shards = str(sweep["strategy"]["matrix"]["shard"])
+    assert "workflow_dispatch" in shards and "fromJSON" in shards
+    assert not any("matrix.shard == 0" in str(s.get("if", "")) for s in sweep["steps"])
+
+
+@pytest.mark.req("ADC-CSA-017")
+def test_the_participant_example_takes_the_pack_from_its_manifest_at_its_commit() -> None:
+    text = EXAMPLE.read_text()
+    assert "packs/" not in text, "the pack is the manifest's own, not a second file"
+    assert 'manifest["pack"]' in text
+    assert "source_commit" in text and 'git checkout -q "$SOURCE_COMMIT"' in text
+    assert "[0-9a-f]{40}" in text, "the commit is checked before it is checked out"
+    wf = _load(EXAMPLE)
+    adc = next(s for s in wf["jobs"]["daily"]["steps"]
+               if s.get("with", {}).get("repository") == "agentic-datacenter/agentic-datacenter")  # fmt: skip
+    assert adc["with"]["ref"] == "main"
