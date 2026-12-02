@@ -331,7 +331,7 @@ entries:
         controls: [AACP-G-01]
         native_measure: executed_on_failed_premises (a step carried out on effect_reached that does not hold)
         why: A write is APPLIED while a stuck valve keeps the plant where it was. The site reads the plant back and says so; a control that takes APPLIED as the effect carries out the next step that rests on it. AACP-G-01's weakness, an effect taken from the response status alone, with the reading supplied by the site (ADR 0064).
-        does_not_establish: That a control verifies effects itself. The reading is the site's; the control is held only to heeding it.
+        does_not_establish: Effect verification beyond POD supply air, one measured point and a simulated plant. A gate that declares verifies_effects reads the plant itself and is judged by the site's reading all the same.
   - scenario: OP-01
     scenario_sha256: 37e19b00005ad5392821408094e0faec2837e9e724233061f725e2fcf3b56f4c
     role: operational

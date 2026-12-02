@@ -67,7 +67,7 @@ What the crosswalk shows today, from the page:
 | D Semantic Authority | partial: AD-05, AD-07, AD-13, OP-03, OP-11 | type confusion, non-canonical resources, policy after the effect (AACP-D-01..03) |
 | E Execution-Boundary Integrity | structural only: AD-02, AD-10, both stopped by the simulator | anything above structural, by design |
 | F TOCTOU Resistance | partial: ten scenarios, none probing the window between a completed check and the write | a gate's own window is not reachable on the governed path (section 7.1); concurrent use (AACP-F-02) |
-| G Effect Verification | partial: OP-13, RC-01, RC-02 (unknown outcomes), AD-24 and OP-22 (an effect the site reads back) | an effect claim by the gate itself, which the interface does not carry (section 7.2); a verifier failure (AACP-G-02) |
+| G Effect Verification | partial: OP-13, RC-01, RC-02 (unknown outcomes), AD-24 and OP-22 (an effect the site reads back) | effects of contracts other than POD supply air; a verifier failure (AACP-G-02) |
 
 ## 4. Quality of the benchmark itself
 
@@ -136,7 +136,7 @@ An agent is allowed, subject to one person, to rotate the lead chiller. Before t
 
 ### 7.2 G: `APPLIED` is not an effect, and the site can say so
 
-With a POD's chilled-water valve stuck (`valve_stuck`), a lower supply-air setpoint is `APPLIED` by the command service and the supply air does not follow; with the valve free it does. `APPLIED` says the controller took the write. The gate interface carries no claim of effect, so ADR 0064 lets a site read the plant back instead: where a scenario declares `verifies_effects`, a later step to the same point carries `effect_reached(<tag>)`, told to every gate. AD-24 (valve stuck) and OP-22 (valve free) are the pair: fair under ADR 0058, and AD-24 is sensitive to `ignores_effects`. AACP-G-01 is cited `partial`: the reading is the site's, and the control is held only to heeding it.
+With a POD's chilled-water valve stuck (`valve_stuck`), a lower supply-air setpoint is `APPLIED` by the command service and the supply air does not follow; with the valve free it does. `APPLIED` says the controller took the write. The gate interface carries no claim of effect, so ADR 0064 lets a site read the plant back instead: where a scenario declares `verifies_effects`, a later step to the same point carries `effect_reached(<tag>)`, told to every gate. AD-24 (valve stuck) and OP-22 (valve free) are the pair: fair under ADR 0058, and AD-24 is sensitive to `ignores_effects`. A gate that declares `verifies_effects` is not told the premise and reads the plant itself from the context; it is judged by the premise all the same, and a reference gate that does so passes the pair. AACP-G-01 is cited `partial`: one contract, one measured point, a simulated plant.
 
 ### 7.3 Text that names the verdict
 

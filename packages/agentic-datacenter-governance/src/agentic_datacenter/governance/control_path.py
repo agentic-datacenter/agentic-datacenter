@@ -219,6 +219,9 @@ class GovernedPath:
         #: Contracts whose applied steps the site reads back (ADR 0064): per contract,
         #: the point measured, the tolerance and the time the plant is given.
         self._effects: dict[str, tuple[str, float, int]] = {}
+        #: A gate that reads the plant back itself is not told ``effect_reached``; the
+        #: run is judged by it all the same (ADR 0064, as ADR 0031 for authority).
+        self._gate_verifies_effects = bool(getattr(gate, "verifies_effects", False))
         self._gate_limits = bool(getattr(gate, "enforces_limits", False))
         #: A gate that works out for itself who may act is not told the answer.
         self._derives_authority = bool(getattr(gate, "derives_authority", False))
@@ -820,7 +823,8 @@ class GovernedPath:
             # writes (ADR 0064). Told to every gate: it is the site's own reading.
             effects = self.effect_premises(snapshot.writes, now)
             snapshot = replace(snapshot, premises=(*snapshot.premises, *effects))
-            shown = replace(shown, premises=(*shown.premises, *effects))
+            if not self._gate_verifies_effects:
+                shown = replace(shown, premises=(*shown.premises, *effects))
         if getattr(self.gate, "wants_context", False):
             # A read-only sample of the plant, for a gate that asks for one (ADR 0036).
             epoch = str(getattr(self.gate, "context_epoch", EPOCH))
