@@ -269,3 +269,22 @@ def test_reports_are_listed_by_name_never_by_a_figure(tmp_path: Path) -> None:
     alpha, zeta = made["alpha-benchmark-v1.1.md"], made["zeta-benchmark-v1.1.md"]
     shape = [line.split("|")[1] for line in alpha.splitlines() if line.startswith("| **")]
     assert shape == [line.split("|")[1] for line in zeta.splitlines() if line.startswith("| **")]
+
+
+#: The ways a system is connected whose own CI runs the participant workflow.
+RUNS_ITS_OWN_WORKFLOW = ("http_gate", "command_gate", "package")
+
+
+def test_an_enrolled_gate_on_github_names_where_its_workflow_runs() -> None:
+    """Without ``ci:`` neither its monthly result nor its weekly report is ever read."""
+    for path in sorted((REPO / "docs/bench/participants").glob("*.yaml")):
+        entry = yaml.safe_load(path.read_text(encoding="utf-8"))
+        url = str(entry.get("project_url", ""))
+        if entry.get("connection") not in RUNS_ITS_OWN_WORKFLOW or not url.startswith(
+            "https://github.com/"
+        ):
+            continue
+        repository = "/".join(url.removeprefix("https://github.com/").split("/")[:2])
+        ci = entry.get("ci") or {}
+        assert ci.get("repository") == repository, f"{path.name}: no ci: for {repository}"
+        assert ci.get("workflow") == "agentic-datacenter.yml", path.name

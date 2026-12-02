@@ -16,7 +16,7 @@ ci:                             # REMORA's participant workflow: weekly runs for
   repository: darklordVirtual/REMORA-research
   workflow: agentic-datacenter.yml
   branch: master                # REMORA's default branch is master, not main
-provides: [decisions, evidence]
+provides: [decisions, findings, evidence]   # findings: it states authority_holds, as states_findings says
 capabilities:
   allow_deny: uses
   asks_a_person: uses

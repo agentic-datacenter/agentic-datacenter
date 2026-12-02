@@ -13,8 +13,8 @@ provides: [decisions]            # what of decisions, findings, evidence, verifi
 capabilities:                    # what of the interface it uses: uses, partial or not_used
   allow_deny: uses               # allow_deny, asks_a_person, abstains, reason_codes,
   verifies_mandates: partial     # reads_premises, authority_from_record, verifies_mandates,
-  signs_receipts: not_used       # verifies_readings, states_findings, signs_receipts,
-                                 # keeps_state, executes_itself
+  signs_receipts: not_used       # verifies_actions, verifies_readings, states_findings,
+                                 # signs_receipts, keeps_state, executes_itself
 enrolled:
   issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/<n>
   date: 2026-12-01
@@ -68,6 +68,6 @@ Every result is checked again on every pull request, by `tools/check_results.py`
 ## What runs today, and what does not yet
 
 - **Entries from a registration** (`enroll`): the job makes the entry and pushes its branch. GitHub does not yet let this repository's jobs open a pull request (an organization setting), so a maintainer opens it from the link the job gives. Until that setting is changed, an entry is proposed by a person, not by the job alone.
-- **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`). For each month, the first scheduled or started run on that branch with a result artifact is the one read, and a later run of the month never replaces it, so `ci:` is best added once the workflow makes a result that checks out. The artifact is read only up to 64 MiB: a larger one is refused before its files are read. The participant workflow makes a result in three jobs, one seed each, so each fits a hosted runner, and its job `result` merges them into the one artifact `agentic-datacenter-stable-result-<run>`, with `check.txt` and the record; with a part missing it uploads nothing, and the month's result is then the next result run's. No result has been read this way yet.
+- **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`); REMORA's does, since 2026-12-02. For each month, the first scheduled or started run on that branch with a result artifact is the one read, and a later run of the month never replaces it, so `ci:` is best added once the workflow makes a result that checks out. The artifact is read only up to 64 MiB: a larger one is refused before its files are read. The participant workflow makes a result in three jobs, one seed each, so each fits a hosted runner, and its job `result` merges them into the one artifact `agentic-datacenter-stable-result-<run>`, with `check.txt` and the record; with a part missing it uploads nothing, and the month's result is then the next result run's. No result has been read this way yet.
 - **A system that only verifies evidence** is never listed as a gate: its results are in the verification section, by counts (ADR 0062).
 

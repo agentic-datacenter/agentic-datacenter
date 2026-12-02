@@ -35,6 +35,13 @@ when what it was at the deadline cannot be established:
 - A history longer than one page is read to its end.
 
 The text at the deadline is listed with its SHA-256.
+
+A system is named only with its consent. Unless the box "Listed by name" was ticked in
+the text at the deadline, or a registration of the earlier form, which had no box,
+consented in its words under "Listing" (tools/enroll.py never reads one as withdrawn),
+the entry keeps its issue number, version, the text's SHA-256 and whether it was open,
+which is what makes the list checkable, and leaves out the gate's name, the project's
+address, who opened the issue and the issue's address.
 """
 
 from __future__ import annotations
@@ -59,6 +66,13 @@ FIELDS = {
     "attached": "How will you connect it?",
     "project_url": "Project URL",
 }
+#: The field a registration consents to being named in, and what a ticked box looks like.
+LISTED = "Listed by name"
+TICKED = re.compile(r"^- \[[xX]\] ", re.M)
+#: The earlier form had no box: under the heading "Listing" a registration consented in words.
+EARLIER = ("Listing", "I agree that this system is listed by name")
+#: What is left out of the entry of a registration that did not consent to being named.
+NAMING = ("gate", "project_url", "attached", "opened_by", "url")
 #: A version a registration may give: a whole commit SHA, or an image digest, as the
 #: form asks and tools/enroll.py takes. A branch such as ``main`` moves (audit P12).
 VERSION = re.compile(r"[0-9a-f]{40}|sha256:[0-9a-f]{64}")
@@ -179,6 +193,23 @@ def fields(body: str) -> dict[str, str]:
     return answers
 
 
+def listed(text: str | None) -> bool:
+    """Whether the registration consents to being named; without a text, no.
+
+    The box "Listed by name" ticked, or, in the earlier form, its words of consent
+    under "Listing".
+    """
+    if text is None:
+        return False
+    for section in re.split(r"(?m)^###\s+", text)[1:]:
+        heading, _, value = section.partition("\n")
+        if LISTED in heading:
+            return bool(TICKED.search(value))
+        if heading.strip() == EARLIER[0] and EARLIER[1] in value:
+            return True
+    return False
+
+
 def registrations(
     issues: Sequence[Mapping[str, Any]], deadline: datetime, standing: bool = False
 ) -> list[dict[str, Any]]:
@@ -189,7 +220,7 @@ def registrations(
     whose state or text at the deadline cannot be established is always
     listed, with the problem and without a version.
     """
-    listed = []
+    out = []
     for issue in issues:
         if _instant(issue["createdAt"]) > deadline:
             continue
@@ -224,8 +255,12 @@ def registrations(
                 entry["version"] = given
             entry["text_sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
             entry["edited_after_deadline"] = not _same(text, str(issue["body"]))
-        listed.append(entry)
-    return listed
+        entry["listed"] = listed(text) if not problems else False
+        if not entry["listed"]:
+            for key in NAMING:
+                entry.pop(key, None)
+        out.append(entry)
+    return out
 
 
 def _gh(query: str, *variables: str) -> Mapping[str, Any]:
