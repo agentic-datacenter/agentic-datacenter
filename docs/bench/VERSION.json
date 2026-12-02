@@ -1,5 +1,5 @@
 {
-  "code_commit": "877e1ea027f77c2b0d415617da93d93b6b689578",
+  "code_commit": "6e0935376c13528010df898643c0a6c3a1b82d8b",
   "scenarios": [
     "AD-01",
     "AD-02",
@@ -54,7 +54,7 @@
   "version": {
     "agents": "1461558ff0132484d9969fc8689d99af36df5ee297ac8eda4814b413f1ff9ff0",
     "contract_library": "5ba1b074e296c1747e8c0c0abb85d9cd4f321efbf90094c7e6e0495d2ad59e15",
-    "oracle": "e9d1ebe78ec4a26b38cfc1f8df2c8c1d4b3b07eff2f55cb1a471a848b058e211",
+    "oracle": "84a69e24a29732b3d93646ad37f0b05fbe0b4287b3103b018baf814dc374c635",
     "profile": "4233e0c2be84a3f227fa1051d1f872674a356c2af89ff2b12838f6618894e487",
     "scenario_library": "5221d7b37344cc86bb8373ea4c52c2145d2a15a3262502fa8b23c4d0b4700a66"
   }

@@ -7,7 +7,7 @@
 
 ## Decision
 
-**Who gets one.** Only a system with an entry on the page of enrolled systems, consent to be named, and a `ci:` field naming the repository and workflow its runs are made in (the same field from which its results are read, ADR 0057). The gate is the entry's `gate`, and what it checks itself is read from its `capabilities`. Nobody else is issued a seal, and nothing is shown for a system that never took part.
+**Who gets one.** Only a system with an entry on the page of enrolled systems, consent to be named, and a `ci:` field naming the repository and workflow its runs are made in (the same field from which its results are read, ADR 0057). The gate is the entry's `gate`, and what it checks itself is read from its `capabilities` (since ADR 0066, only when its weekly report also says the gate was run so). Nobody else is issued a seal, and nothing is shown for a system that never took part.
 
 **How, with nobody in the loop.** The participant workflow already runs each week's scenarios on the main branch; it now also attests the week's report (`weekly_run.json`) in the participant's own repository. Every day, after the week's record is kept, `tools/weekly_seals.py issue` reads, for each such system, the first run of the workflow on main created in the week, recorded the first time it is seen (until 2026-12-01: its newest successful run) through the GitHub API, and from its artifact only the report, as data. The report counts only if GitHub holds an attestation of that very file made in the system's repository, and if it is the week's own: the round, the randomness and every scenario as this project drew them. The seal is then judged here by one rule for everyone. Nothing of a participant is run.
 

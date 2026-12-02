@@ -1,0 +1,50 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the evidence was written under docs/remediation/evidence/, which .gitignore excludes (evidence/ anywhere); the test read the working tree, so it passed locally only",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "ebcaa6bcef84b14d6aed58c9c3895a53a4c4c043",
+  "description": "the evidence is in docs/remediation/runs/; the test requires each file to be tracked by git",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "CI: test_the_remora_finding_is_verified_by_the_committed_regression_run failed: the evidence files were not in the repository"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "ebcaa6bcef84b14d6aed58c9c3895a53a4c4c043",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-011",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the test failed on 76979fb with the files untracked and passes on ebcaa6b",
+  "tests": [
+   "tests/daily/test_remediation.py::test_the_remora_finding_is_verified_by_the_committed_regression_run"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

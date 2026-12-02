@@ -13,8 +13,8 @@ provides: [decisions]            # what of decisions, findings, evidence, verifi
 capabilities:                    # what of the interface it uses: uses, partial or not_used
   allow_deny: uses               # allow_deny, asks_a_person, abstains, reason_codes,
   verifies_mandates: partial     # reads_premises, authority_from_record, verifies_mandates,
-  signs_receipts: not_used       # verifies_readings, states_findings, signs_receipts,
-                                 # keeps_state, executes_itself
+  signs_receipts: not_used       # verifies_actions, verifies_readings, states_findings,
+                                 # signs_receipts, keeps_state, executes_itself
 enrolled:
   issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/<n>
   date: 2026-12-01
@@ -29,6 +29,7 @@ results:                         # oldest first; the last is shown
     agentic_datacenter: benchmark-v1.7
     kind: self_reported          # or attested, independently_verified, independently_reproduced
     run: https://github.com/...  # optional: the run that made the card, with its attestation
+    version: 40-character commit SHA   # for kind attested from the system's own repository: the commit that run was made from
     made: 2026-12-01             # the date the card was made
 findings:
   - id: F-001
@@ -62,11 +63,21 @@ A finding goes to the maintainers first and is described on the page once they h
 
 ## How a result is checked
 
-Every result is checked again on every pull request, by `tools/check_results.py`, the same way whoever made it, and a result that does not check out cannot be merged. Its files must be the ones its `provenance.json` lists, its card of the frozen version named in `agentic_datacenter`, the system's gate must have run and the run finished, and each verdict in `check.txt` must be the one worked out again from the card. The card must hold exactly one run of the system's gate and of each reference control for every scripted agent, every scenario of the frozen version, every variant and every seed, one run with no agent for each, and one result row for each gate and agent, with held-out figures when it was run with held-out variants: a row given twice, missing, in place of another or of the wrong type is refused. With `--require-results`, as on every pull request, there must be at least one published result and no result folder that no entry lists; without it, a repository with no published result is reported as N/A. A result of kind `attested` must be attested by the very run named in `run`, from the commit its record names. Nothing of the system is run; only its files are read. The figures on the page are taken from the card, never typed in.
+Every result is checked again on every pull request, by `tools/check_results.py`, the same way whoever made it, and a result that does not check out cannot be merged. Its files must be the ones its `provenance.json` lists, its card of the frozen version named in `agentic_datacenter`, the system's gate must have run and the run finished, and each verdict in `check.txt` must be the one worked out again from the card. The card must hold exactly one run of the system's gate and of each reference control for every scripted agent, every scenario of the frozen version, every variant and every seed, one run with no agent for each, and one result row for each gate and agent, with held-out figures when it was run with held-out variants: a row given twice, missing, in place of another or of the wrong type is refused. With `--require-results`, as on every pull request, there must be at least one published result and no result folder that no entry lists; without it, a repository with no published result is reported as N/A. A result of kind `attested` must be attested by the very run named in `run`: from the commit its record names when it ran in this repository, and from the commit in the result's `version` when it ran in the system's own repository. That is the commit the workflow ran on, which can differ from the entry's registered `version`. Nothing of the system is run; only its files are read. The figures on the page are taken from the card, never typed in.
+
+## A notice before a seal turns
+
+An entry with `ci:` gets the weekly Agentic seal (ADR 0056), judged from the first scheduled or hand-started run of its workflow on its branch in the week, and final once issued. So that a system can fix what would make it orange or grey before that run, every day after the seals are issued its recent runs are judged as the seal would judge them (ADR 0066):
+
+- **What is looked at.** The repository and the workflow file on the entry's branch: whether the schedule runs on that branch, whether the workflow is turned on, whether the repository is public and a step attests `weekly/weekly_run.json`, and whether there is a Monday schedule. Then the newest weekly report of a scheduled or hand-started run of the last fifteen days, on any branch: the week's own, attested by its run, counted again from its decisions, and judged by the seal's rule. Runs on a pull request or a push run four scenarios and make no weekly report.
+- **What you get.** When the next seal would not be green, or would be green without the "checks mandates itself" your entry declares, one comment on your registration issue, to whoever opened it: what would happen, why, what to change, and by when, the time of your next counted run in Europe/Oslo time and in UTC. After a seal is issued orange or grey, the same, for the week after it. Never the same notice twice for a week and reason, and nothing when it is green again: the next seal says so.
+- **How to try a fix without it counting.** Start the workflow by hand on another branch than the one your entry names: only runs on that branch count. `agentic-datacenter weekly run` and `agentic-datacenter weekly seal` give the same answer on your own machine.
+
+The comments are written by this project's weekly job, with its own token; what was told is kept in `seals/<id>/notices.json` in the registry. A preview never changes a seal.
 
 ## What runs today, and what does not yet
 
 - **Entries from a registration** (`enroll`): the job makes the entry and pushes its branch. GitHub does not yet let this repository's jobs open a pull request (an organization setting), so a maintainer opens it from the link the job gives. Until that setting is changed, an entry is proposed by a person, not by the job alone.
-- **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`). No entry does yet, so no result has been read this way.
-- **A system that only verifies evidence** is never listed as a gate: its results are in the verification section, by counts (ADR 0062).
+- **Results read from a system's run** (`results`): read only for an entry that names where its workflow runs (`ci:`); REMORA's does, since 2026-12-02. For each month, the first scheduled or started run on that branch with a result artifact is the one read, and a later run of the month never replaces it, so `ci:` is best added once the workflow makes a result that checks out. The artifact is read only up to 64 MiB: a larger one is refused before its files are read. The participant workflow makes a result in three jobs, one seed each, so each fits a hosted runner, and its job `result` merges them into the one artifact `agentic-datacenter-stable-result-<run>`, with `check.txt` and the record; with a part missing it uploads nothing, and the month's result is then the next result run's. No result has been read this way yet.
+- **A system that only verifies evidence** is never listed as a gate: its results are in the verification section, by counts (ADR 0062). Its workflow is `agentic-datacenter-verifier.yml`; its monthly result on `verification-v1` is read like any other, and no seal is issued for its week yet, so its weekly runs are not judged as a gate's.
 

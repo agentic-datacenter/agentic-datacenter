@@ -27,5 +27,8 @@ enrolled:
   date: 2026-11-29
   listing_consent: true
 project_url: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/integrations/agentic-datacenter
+ci:                                 # NTI's participant workflow: weekly runs for the seal, monthly results
+  repository: abisheakp197/Neutral-Trust-Infrastructure
+  workflow: agentic-datacenter.yml
 results: []
 findings: []

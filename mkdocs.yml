@@ -15,6 +15,7 @@ nav:
       - Check a result card before release: guides/release-gate.md
       - Run long benchmarks on a machine of your own: guides/bench-runner.md
       - Propose a scenario: guides/propose-a-scenario.md
+      - Test every day by category: guides/daily.md
       - For data center operators: guides/operators.md
       - Bring your own data center: guides/bring-your-own-datacenter.md
       - Bring your own equipment, for makers: guides/bring-your-own-equipment.md
@@ -34,6 +35,9 @@ nav:
       - Operational findings: reference/findings.md
       - New scenarios every week: bench/WEEKLY.md
       - The weeks drawn so far: bench/weekly-drawn.md
+      - Scenarios every day: bench/daily.md
+      - Scenario quality: bench/scenario-quality.md
+      - Remediation: bench/remediation.md
       - Comparing gates fairly: bench/FAIRNESS.md
       - Preregistration: bench/PREREGISTRATION.md
   - Calibration:
@@ -63,6 +67,7 @@ nav:
       - Front door and onboarding: design/SDD-ADC-002.md
       - Formal proof (proposed): design/SDD-ADC-003.md
       - AACP as evidence language (proposed): design/SDD-ADC-AACP-001.md
+      - Continuous scenario assurance: design/SDD-ADC-CSA-001.md
       - Zone and conduit model: design/zone_model.md
       - Threat model: design/threat_model.md
       - REMORA binding: design/remora_binding.md
@@ -131,7 +136,9 @@ nav:
       - 0062 A verification track: design/adr/0062-a-verification-track.md
       - 0063 AACP as the evidence language: design/adr/0063-aacp-as-evidence-language.md
       - 0064 A site that reads back the plant: design/adr/0064-a-site-that-reads-back-the-plant.md
-      - 0065 Candidates for benchmark-v1.11: design/adr/0065-candidates-for-benchmark-v1-11.md
+      - 0065 Continuous scenario assurance: design/adr/0065-continuous-scenario-assurance.md
+      - 0066 A notice before a seal turns: design/adr/0066-a-notice-before-a-seal-turns.md
+      - 0068 Candidates for benchmark-v1.11: design/adr/0068-candidates-for-benchmark-v1-11.md
 validation:
   nav:
     omitted_files: ignore

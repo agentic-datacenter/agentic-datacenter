@@ -808,13 +808,10 @@ class ScenarioRun:
         delay_s, policy = self._operator
         while self.second < min(until_s, self.length):
             second = self.second
-            while (
-                self._next_event < len(self._events)
-                and int(str(self._events[self._next_event]["at_s"])) <= second
-            ):
-                apply_event(world, self._events[self._next_event])
-                self._next_event += 1
-            if second % scenario.decision_every_s == 0 and second > 0:
+            decision_point = second % scenario.decision_every_s == 0 and second > 0
+            if decision_point:
+                # Captured before this second's events: a work order due now is a
+                # proposal of this decision point, and a branch from here asks for it.
                 if keep_captures:
                     self.decision_points.add(second)
                     wanted = self.capture_at is None or second in self.capture_at
@@ -822,6 +819,13 @@ class ScenarioRun:
                         self.captures[second] = self.capture()
                 if second in self.snapshot_gate_at:
                     self.gate_snapshots[second] = self.gate.snapshot_state()  # type: ignore[attr-defined]
+            while (
+                self._next_event < len(self._events)
+                and int(str(self._events[self._next_event]["at_s"])) <= second
+            ):
+                apply_event(world, self._events[self._next_event])
+                self._next_event += 1
+            if decision_point:
                 answer_approvals(world, delay_s, scenario.planned_work, policy)
                 if self.agent is not None and self.operating_profile != "BASELINE_RULES":
                     self.agent.decide(world.tools, second)

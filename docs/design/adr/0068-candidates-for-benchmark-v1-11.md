@@ -1,4 +1,4 @@
-# ADR 0065: Candidates for benchmark-v1.11, Season 3
+# ADR 0068: Candidates for benchmark-v1.11, Season 3
 
 - **Status:** Proposed. Nothing here is built. Each candidate is accepted, changed or dropped on its own, by the owner, and needs its own entry in the preregistration before any version that holds it is frozen.
 - **Date:** 2026-12-02

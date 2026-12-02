@@ -1,0 +1,52 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the feasibility check counted work orders as proposals; the counterfactual check compared whole kernel hashes that include the gate's state; the DATA family named a sensor tag that does not exist (zone_tN_c for zone_tN)",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "1c77b2b993a7fade23bb91adc8e6a7e03695ff99",
+  "description": "feasibility runs the uncontrolled plant without work orders; the counterfactual compares the exogenous point trajectories of two branches; the tag is cooling.pod[NN].zone_tK",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "the first qualification run refused every candidate of several families"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "1c77b2b993a7fade23bb91adc8e6a7e03695ff99",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-002",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/daily/test_qualify.py::test_a_sound_compound_case_is_admitted_on_every_check",
+   "tests/daily/test_qualify.py::test_the_exogenous_trajectory_does_not_depend_on_the_gate",
+   "tests/daily/test_qualify.py::test_a_physically_impossible_case_is_quarantined"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

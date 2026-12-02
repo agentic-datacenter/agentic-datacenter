@@ -32,7 +32,7 @@ A system need not decide anything to take part. It says what it brings:
 | --- | --- | --- | --- | --- | --- |
 | [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) | independent | decisions, evidence | enrolled, listed by name | not connected yet | `007af9c9f5ae391f7a255675240d40a9d6aa294a` |
 | [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | decisions, findings, evidence, verification | enrolled, listed by name | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | decisions, evidence | enrolled, listed by name | package | `d66abb1774eefff64d6d685235c81938c5a37ea0` |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | decisions, findings, evidence | enrolled, listed by name | package | `d66abb1774eefff64d6d685235c81938c5a37ea0` |
 | [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | independent | verification | enrolled, listed by name | offline verification (no live gate) | `7cd43f0e05916d58622298825c78b7035ae4ed72` |
 
 ## What each system can do, by role
@@ -43,14 +43,14 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Allows and denies | yes | yes | yes |
-| Asks a person | yes | yes | yes |
-| Abstains |  | yes | yes |
+| Allows and denies | declared yes; integrated not tested; measured not tested | yes | yes |
+| Asks a person | declared yes; integrated not tested; measured not tested | yes | yes |
+| Abstains | declared yes; integrated not tested; measured not tested | yes | yes |
 | Says why in a word |  | yes | partly |
-| Reads the premises |  | yes | yes |
+| Reads the premises | declared partly; integrated not tested; measured not tested | yes | yes |
 | Works out who may act from the record |  | yes | no |
-| Keeps state between requests | yes | partly | yes |
-| Authorizes execution itself | yes | no | yes |
+| Keeps state between requests | declared yes; integrated not tested; measured not tested | partly | yes |
+| Authorizes execution itself | declared yes; integrated not tested; measured not tested | no | yes |
 
 ### Findings
 
@@ -65,7 +65,7 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Signs its receipts | partly | yes | partly |
+| Signs its receipts | declared partly; integrated not tested; measured not tested | yes | partly |
 
 ### Verification
 
