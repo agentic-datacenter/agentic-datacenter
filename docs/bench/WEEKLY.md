@@ -122,6 +122,8 @@ ci:
   branch: main                      # optional: the branch whose runs count, main when not given
 ```
 
-The gate is the `gate` of your entry, as your weekly report names it. A gate connected through `command_gate` or `http_gate` is found by the name it runs under, `ADC_GATE_NAME`, which the participant workflow sets. What it checks itself is read from its `capabilities`.
+The gate is the `gate` of your entry, as your weekly report names it. A gate connected through `command_gate` or `http_gate` is found by the name it runs under, `ADC_GATE_NAME`, which the participant workflow sets. What it checks itself is shown on the seal only when your report says the gate was run so (`ADC_CHECKS_ITSELF` in the participant workflow, recorded by `weekly run` as `checks_itself`) and your entry's `capabilities` declare it (ADR 0066).
 
 Every day the newest week is sealed from your attested report, checked against the week's draw and its generator. The first scheduled or started run of your workflow on main (or the entry's `ci.branch`) in the week is the one that counts, whatever it came to: a run that fails, is deleted, is run again or gives no good report makes the week grey, and a later run of the same week is listed beside the seal and never replaces it (since 2026-12-01). The seal is published at `https://agentic-datacenter.github.io/agentic-datacenter/seals/<id>/latest.svg` (and `latest-badge.svg` for a README). `agentic-datacenter weekly seal` makes a preview from a local report, marked as one.
+
+Before a seal would turn orange or grey, you are told on your registration issue, once for a week and reason, with what to change and by when (ADR 0066; [what participants get](participants/README.md#a-notice-before-a-seal-turns)).

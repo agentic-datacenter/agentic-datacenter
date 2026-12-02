@@ -1,0 +1,270 @@
+"""A notice before a seal turns orange or grey, so it can be fixed in time (ADR 0066).
+
+The GitHub API is replaced by a stand-in serving a participant's repository, its
+workflow file, its runs, their artifacts and jobs, and the registration issue with
+its comments. Each preview is judged as the seal is; a notice is posted once for a
+week and reason, on the registration issue, to the one who opened it. The label of
+what a system checks itself comes from its run, not from its entry alone.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+import yaml
+
+sys.path.insert(0, str(Path(__file__).parent))
+import test_weekly_seals as base  # noqa: E402
+from test_weekly_seals import world  # noqa: E402, F401 - the fixture
+
+from agentic_datacenter.scenarios import weekly, weekly_seal  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+WEEK = base.WEEK
+EXAMPLE = (REPO / "examples/ci/agentic-datacenter.yml").read_text(encoding="utf-8")
+ISSUE = "https://github.com/agentic-datacenter/agentic-datacenter/issues/89"
+#: A Tuesday of the week, 11:00 in Oslo.
+TUESDAY = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)
+pytestmark = pytest.mark.req("ADC-BEN-016")
+
+
+def _without_attest() -> str:
+    data = yaml.safe_load(EXAMPLE)
+    del data["jobs"]["attest"]
+    return yaml.safe_dump(data)
+
+
+class Site(base.Runs):
+    """One participant's repository and this project's registration issue, as GitHub answers."""
+
+    def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]], workflow: str = EXAMPLE,
+                 default: str = "main", attest: str = "success") -> None:  # fmt: skip
+        super().__init__(runs)
+        self.workflow, self.default, self.attest = workflow, default, attest
+        self.comments: list[dict[str, Any]] = []
+        self.posted: list[str] = []
+
+    def __call__(self, url: str) -> bytes:
+        if "/issues/89" in url:
+            if url.endswith("/comments?per_page=100"):
+                return json.dumps(self.comments).encode()
+            return json.dumps({"user": {"login": "maintainer"}}).encode()
+        if "/contents/" in url:
+            content = base64.b64encode(self.workflow.encode()).decode()
+            return json.dumps({"content": content}).encode()
+        if "/jobs?" in url:
+            jobs = [{"id": 1, "name": "gate (canary)", "conclusion": "success"},
+                    {"id": 2, "name": "attest", "conclusion": self.attest}]  # fmt: skip
+            if "attest:" not in self.workflow:
+                jobs = jobs[:1]
+            return json.dumps({"jobs": jobs, "total_count": len(jobs)}).encode()
+        if url.endswith("/actions/workflows/agentic-datacenter.yml"):
+            path = ".github/workflows/agentic-datacenter.yml"
+            return json.dumps({"state": "active", "path": path}).encode()
+        if url.endswith("/repos/someone/nti"):
+            return json.dumps({"default_branch": self.default, "private": False}).encode()
+        return super().__call__(url)
+
+    def post(self, url: str, body: dict[str, Any]) -> dict[str, Any]:
+        assert url.endswith("/repos/agentic-datacenter/agentic-datacenter/issues/89/comments")
+        self.comments.append({"body": body["body"]})
+        self.posted.append(body["body"])
+        return {"html_url": f"{ISSUE}#issuecomment-{len(self.posted)}"}
+
+
+@pytest.fixture
+def people(world: dict[str, Path]) -> dict[str, Path]:  # noqa: F811 - the fixture
+    """The world of the seal tests, with the entry's registration issue of this project."""
+    for path in world["people"].glob("*.yaml"):
+        entry = yaml.safe_load(path.read_text())
+        entry["enrolled"]["issue"] = ISSUE
+        path.write_text(yaml.safe_dump(entry))
+    return world
+
+
+def _notify(people: dict[str, Path], site: Site, verify: Any = None, now: datetime = TUESDAY,
+            tool: Any = None, dry_run: bool = False) -> list[str]:  # fmt: skip
+    tool = tool or base._tool()
+    return list(tool.notify(people["registry"], site, people["people"], verify or base.verified(),
+                            now, site.post, dry_run))  # fmt: skip
+
+
+def _report(checks: str | None = "mandates", **given: Any) -> bytes:
+    report = json.loads(base._report(**given))
+    if checks is not None:
+        report["gates"][0]["checks_itself"] = checks
+    return json.dumps(report).encode()
+
+
+def test_a_preview_that_is_green_tells_nothing(people: dict[str, Path]) -> None:
+    site = Site([(base.run_of(7), _report())])
+    assert _notify(people, site) == []
+    assert site.posted == []
+
+
+def test_a_preview_that_is_orange_is_told_once_with_why_and_by_when(
+    people: dict[str, Path],
+) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))])
+    tool = base._tool()
+    _notify(people, site, tool=tool)
+    assert len(site.posted) == 1, "one comment, and none for the entries without consent or ci"
+    text = site.posted[0]
+    assert text.startswith("<!-- agentic-datacenter:seal-notice nti 2026-W50 orange -->")
+    assert "@maintainer" in text and "will be ORANGE" in text
+    assert "a step without a mandate was carried out" in text
+    assert "/actions/runs/7" in text and "What to change" in text
+    # The week has no counted run yet: one started by hand counts, else the schedule's.
+    assert "the first run of `agentic-datacenter.yml` on `main` you start by hand" in text
+    assert "2026-W51, Monday 14 December 2026 at 05:17 Europe/Oslo time (04:17 UTC)" in text
+    assert text.rstrip().endswith("(docs/bench/participants/README.md)."), "nothing after it"
+    # The same state the next day, and the day after: nothing more.
+    _notify(people, site, tool=tool)
+    _notify(people, site, tool=tool, now=TUESDAY.replace(day=9))
+    assert len(site.posted) == 1
+    kept = json.loads((people["registry"] / "seals/nti/notices.json").read_text())
+    assert [(t["week"], t["code"]) for t in kept["told"]] == [(WEEK, "orange")]
+
+
+def test_a_notice_on_the_issue_already_is_not_posted_again(people: dict[str, Path]) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))])
+    site.comments.append({"body": "<!-- agentic-datacenter:seal-notice nti 2026-W50 orange -->"})
+    _notify(people, site)
+    assert site.posted == []
+
+
+def test_once_a_week_is_counted_the_notice_is_for_the_next_and_says_when_it_runs(
+    people: dict[str, Path],
+) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))])
+    tool = base._tool()
+    issued = tool.issue(people["registry"], WEEK, site, people["people"], base.verified())
+    assert [s["status"] for s in issued] == ["ORANGE"]
+    _notify(people, site, tool=tool)
+    assert len(site.posted) == 1, "the seal issued and the preview, for one reason: one comment"
+    text = site.posted[0]
+    assert "seal-notice nti 2026-W51 orange" in text
+    assert "the seal of 2026-W50 was issued ORANGE, and it stays so" in text
+    assert "Monday 14 December 2026 at 05:17 Europe/Oslo time (04:17 UTC)" in text
+    seal = json.loads((people["registry"] / f"seals/nti/{WEEK}.json").read_text())
+    assert seal["status"] == "ORANGE", "a notice changes no seal"
+
+
+def test_grey_for_want_of_the_attest_job_names_it(people: dict[str, Path]) -> None:
+    site = Site([(base.run_of(7), _report())], workflow=_without_attest())
+    _notify(people, site, verify=base.none)
+    assert len(site.posted) == 1
+    assert "nti 2026-W50 no_attest_job" in site.posted[0] and "will be GREY" in site.posted[0]
+    assert "job `attest`" in site.posted[0]
+
+
+def test_grey_because_a_run_was_not_attested_says_what_its_attest_job_came_to(
+    people: dict[str, Path],
+) -> None:
+    site = Site([(base.run_of(7), _report())], attest="failure")
+    _notify(people, site, verify=base.none)
+    assert len(site.posted) == 1 and "not_attested" in site.posted[0]
+    assert "its job `attest` came to failure" in site.posted[0]
+
+
+def test_scheduled_runs_on_another_branch_than_the_entry_counts_are_told(
+    people: dict[str, Path],
+) -> None:
+    site = Site([(base.run_of(7), _report())], default="master")
+    _notify(people, site)
+    assert len(site.posted) == 1 and "seal-notice nti 2026-W50 branch" in site.posted[0]
+    assert "`master`" in site.posted[0] and "ci.branch" in site.posted[0]
+
+
+def test_an_entry_without_ci_or_consent_is_told_nothing(people: dict[str, Path]) -> None:
+    path = people["people"] / "nti.yaml"
+    entry = yaml.safe_load(path.read_text())
+    del entry["ci"]
+    path.write_text(yaml.safe_dump(entry))
+    site = Site([(base.run_of(7), _report(executed=1))])
+    _notify(people, site)
+    assert site.posted == []
+
+
+def test_a_dry_run_prints_the_comment_and_posts_and_keeps_nothing(
+    people: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))])
+    _notify(people, site, dry_run=True)
+    assert site.posted == []
+    assert "would comment on" in capsys.readouterr().out
+    assert not (people["registry"] / "seals/nti/notices.json").exists()
+
+
+def test_a_label_the_entry_declares_and_the_run_does_not_show_is_told(
+    people: dict[str, Path],
+) -> None:
+    site = Site([(base.run_of(7), _report(checks=""))])
+    _notify(people, site)
+    assert len(site.posted) == 1 and "seal-notice nti 2026-W50 label" in site.posted[0]
+    assert "ADC_CHECKS_ITSELF: mandates" in site.posted[0]
+    # A report made before reports said so tells nothing about it.
+    site = Site([(base.run_of(7), _report(checks=None))])
+    (people["registry"] / "seals/nti/notices.json").unlink()
+    _notify(people, site)
+    assert site.posted == []
+
+
+# --- what a system checks itself comes from its run ---
+
+
+@pytest.mark.parametrize(
+    ("declared", "ran", "label"),
+    [({"verifies_mandates": "uses"}, "mandates", "mandates"),
+     ({"verifies_mandates": "uses"}, "", ""),
+     ({"verifies_mandates": "uses"}, None, ""),
+     ({"verifies_mandates": "partial"}, "mandates", ""),
+     ({}, "mandates", ""),
+     ({"verifies_actions": "uses"}, "actions", "actions"),
+     ({"verifies_actions": "uses"}, "mandates", "actions"),
+     ({"verifies_mandates": "uses"}, "actions", ""),
+     ({"verifies_mandates": "uses"}, "checks everything, certified", "")],
+)  # fmt: skip
+def test_the_label_needs_both_the_run_and_the_entry(
+    declared: dict[str, str], ran: str | None, label: str
+) -> None:
+    report = json.loads(_report(checks=ran))
+    entry = {"gate": "nti", "capabilities": declared}
+    assert base._tool().checks_itself(entry, report) == label
+
+
+def test_an_issued_seal_shows_the_label_only_when_the_run_says_so(people: dict[str, Path]) -> None:
+    tool = base._tool()
+    seals = people["registry"] / "seals" / "nti"
+    tool.issue(people["registry"], WEEK, base.GitHub(_report(checks="mandates")),
+               people["people"], base.verified())  # fmt: skip
+    seal = json.loads((seals / f"{WEEK}.json").read_text())
+    assert seal["checks_itself"] == "mandates"
+    assert "checks mandates itself" in (seals / "latest.svg").read_text()
+    for name in (f"{WEEK}.json", f"{WEEK}.svg", "first-runs/2026-W50.json"):
+        (seals / name).unlink()
+    tool.issue(people["registry"], WEEK, base.GitHub(_report(checks=None)), people["people"],
+               base.verified())  # fmt: skip
+    seal = json.loads((seals / f"{WEEK}.json").read_text())
+    assert seal["checks_itself"] == "", "a report that does not say so gives no label"
+    assert "checks mandates itself" not in (seals / "latest.svg").read_text()
+
+
+def test_the_weekly_report_says_what_the_gate_was_run_as(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(weekly, "run_scenario", lambda *a, **k: SimpleNamespace(records=[]))
+
+    def gate(**given: Any) -> Any:
+        return lambda contracts: SimpleNamespace(name="mine", profile="GOVERNED", **given)
+
+    report = weekly.run(WEEK, base._randomness(), None, None, {  # type: ignore[arg-type]
+        "plain": gate(), "mandates": gate(verifies_mandates=True),
+        "actions": gate(verifies_actions=True)})  # fmt: skip
+    assert [r["checks_itself"] for r in report["gates"]] == ["", "mandates", "actions"]
+    assert weekly_seal.judge(report, "mandates")["checks_itself"] == "", "judge takes it as given"
