@@ -406,3 +406,10 @@ def test_a_report_whose_counts_were_written_by_hand_is_not_sealed(world: dict[st
     issued = tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"], verified())
     assert [seal["status"] for seal in issued] == ["GREY"]
     assert "counted again from its decisions" in issued[0]["why_grey"]
+
+
+def test_reports_are_counted_again_from_the_first_week_that_carries_decisions() -> None:
+    tool = _tool(recounted=False)
+    assert tool.recounted("2026-W50") and tool.recounted("2027-W01")
+    # A week reported before reports carried decisions is judged as it was then.
+    assert not tool.recounted("2026-W49")

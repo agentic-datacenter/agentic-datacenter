@@ -355,6 +355,17 @@ def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
     return out
 
 
+#: The first week whose report is counted again from its decisions. Reports of earlier
+#: weeks were made before they carried decisions, and are judged as they were then:
+#: attested, the week's own, and every count present and agreeing.
+RECOUNT_FROM = "2026-W50"
+
+
+def recounted(week: str) -> bool:
+    """Whether the report of *week* is counted again from its decisions."""
+    return weekly.canonical(week) >= weekly.canonical(RECOUNT_FROM)
+
+
 def recount(report: Mapping[str, Any], gate: str) -> list[str]:
     """The week run again here on the report's decisions: where its counts differ."""
     from agentic_datacenter.core.profile import load_profile  # noqa: PLC0415
@@ -416,7 +427,7 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
                         raise Final(why)
                 else:
                     # Its counts are worked out again here, from its own decisions (audit).
-                    again = recount(report, str(entry["gate"]))
+                    again = recount(report, str(entry["gate"])) if recounted(week) else []
                     if again:
                         raise Final("its counts are not counted again from its decisions: "
                                     + "; ".join(again[:3]))  # fmt: skip
