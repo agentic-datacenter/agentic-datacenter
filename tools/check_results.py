@@ -100,6 +100,21 @@ def results(entries: Path = ENTRIES) -> list[tuple[str, str, Mapping[str, Any]]]
     return out
 
 
+def card_gate(card: Mapping[str, Any], gate: str) -> str:
+    """The name *gate* runs under on *card*.
+
+    A gate reached through a binding (``command_gate``, ``http_gate``) runs under the
+    binding's name, with its own name kept as ``gate_reported_name``; an entry names
+    the gate by its own name. Only a binding that every run of that name agrees on is
+    taken: two bindings reporting the same name leave *gate* as it is.
+    """
+    runs = [r for r in card.get("runs", []) if isinstance(r, Mapping)]
+    if any(r.get("gate") == gate for r in runs):
+        return gate
+    bindings = {str(r.get("gate")) for r in runs if r.get("gate_reported_name") == gate}
+    return bindings.pop() if len(bindings) == 1 else gate
+
+
 def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str]:
     """What is wrong with one result, from its own files alone."""
     card_path = repo / str(result.get("card", ""))
@@ -130,6 +145,7 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
     if odd:
         # A gate's name goes into the command that makes the card again (audit P9).
         problems.append(f"the card names a gate that is not an identifier: {odd[0]!r}")
+    gate = card_gate(card, gate)
     if gate not in gates:
         problems.append(f"the gate {gate} did not run on the card")
     else:

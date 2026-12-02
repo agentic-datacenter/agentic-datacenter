@@ -91,3 +91,26 @@ def test_an_attestation_counts_only_from_the_run_and_commit_named(copy: Path) ->
     assert tool.attestation(_result(), copy, lambda path, repo: [])
     assert tool.attestation(_result() | {"run": "somewhere"}, copy, _attested(RUN, COMMIT))
     assert tool.attestation(_result() | {"kind": "self_reported"}, copy, lambda p, r: []) == []
+
+
+def test_a_gate_reached_through_a_binding_is_found_by_its_own_name() -> None:
+    runs = [{"gate": "command_gate", "gate_reported_name": "my_system"},
+            {"gate": "null_gate", "gate_reported_name": "null_gate"}]  # fmt: skip
+    assert tool.card_gate({"runs": runs}, "my_system") == "command_gate"
+    assert tool.card_gate({"runs": runs}, "null_gate") == "null_gate"
+    assert tool.card_gate({"runs": runs}, "someone_else") == "someone_else"
+    # Two bindings that report the same name: which one is the entry's is not said.
+    both = [*runs, {"gate": "http_gate", "gate_reported_name": "my_system"}]
+    assert tool.card_gate({"runs": both}, "my_system") == "my_system"
+
+
+def test_a_published_card_of_a_command_gate_is_checked_under_the_entrys_name(copy: Path) -> None:
+    card_path = copy / SOURCE / "result_card.json"
+    text = card_path.read_text()
+    renamed = text.replace('"gate": "remora_governed"', '"gate": "command_gate"').replace(
+        '"gate_reported_name": "remora_governed"', '"gate_reported_name": "my_system"'
+    )
+    assert renamed != text
+    card_path.write_text(renamed)
+    problems = tool.offline("my_system", _result(), copy)
+    assert not any("did not run" in p for p in problems), problems
