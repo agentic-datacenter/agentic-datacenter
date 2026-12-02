@@ -76,8 +76,8 @@ jobs:
       - name: Tell an enrolled system, once, when its next seal would not be green
         # Judges its recent runs as the seal does, and comments once for a week and reason on
         # its registration issue, with this job's own token; what was told is kept in the
-        # registry (ADR 0066). A notice that cannot be sent stops nothing.
-        continue-on-error: true
+        # registry (ADR 0066). A notice that cannot be sent stops nothing: the tool says
+        # so as a warning and exits 0, so no failure is hidden from the log.
         run: uv run python tools/weekly_seals.py notify --registry registry
         env:
           GITHUB_TOKEN: ${{ github.token }}

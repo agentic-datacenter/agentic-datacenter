@@ -1015,7 +1015,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                       help="Print each comment instead of posting it; keep nothing.")  # fmt: skip
     args = parser.parse_args(argv)
     if args.action == "notify":
-        notify(args.registry, dry_run=args.dry_run)
+        # A notice that cannot be sent stops nothing: the seals are already issued and
+        # kept. It is said in the job's log as a warning, not swallowed (ADR 0066).
+        try:
+            notify(args.registry, dry_run=args.dry_run)
+        except Exception as exc:  # noqa: BLE001 - whatever stopped the notices
+            print(f"::warning title=Seal notices not sent::{type(exc).__name__}: {exc}")
         return 0
     kept = registry.records(args.registry)
     # The newest week and the one before: a report made late on Monday is sealed the

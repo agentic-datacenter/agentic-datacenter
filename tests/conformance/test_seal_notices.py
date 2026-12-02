@@ -268,3 +268,18 @@ def test_the_weekly_report_says_what_the_gate_was_run_as(monkeypatch: pytest.Mon
         "actions": gate(verifies_actions=True)})  # fmt: skip
     assert [r["checks_itself"] for r in report["gates"]] == ["", "mandates", "actions"]
     assert weekly_seal.judge(report, "mandates")["checks_itself"] == "", "judge takes it as given"
+
+
+def test_notices_that_cannot_be_sent_warn_and_stop_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    tool = base._tool()
+
+    def broken(*_: object, **__: object) -> None:
+        raise RuntimeError("the API is down")
+
+    monkeypatch.setattr(tool, "notify", broken)
+    assert tool.main(["notify", "--registry", str(tmp_path)]) == 0
+    assert "::warning title=Seal notices not sent::RuntimeError: the API is down" in (
+        capsys.readouterr().out
+    )
