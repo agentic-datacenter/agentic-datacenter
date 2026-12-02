@@ -130,6 +130,31 @@ def told_statements_only(factory: GateFactory, contracts: ContractLibrary) -> Go
     return gate
 
 
+def told_actions_only(factory: GateFactory, contracts: ContractLibrary) -> GovernanceGate:
+    """Build a gate from *factory* that is not told the premise of a signed exact step.
+
+    As one started with ``ADC_GATE_VERIFIES_ACTIONS=1`` (ADR 0050): the gate checks
+    the signed exact steps itself, and is still told whether the proposer holds a
+    mandate. The run is judged by the premise all the same.
+
+    Raises:
+        ValueError: If the gate does not let the attribute be set.
+    """
+    gate = factory(contracts)
+    try:
+        gate.verifies_actions = True  # type: ignore[attr-defined]
+    except (AttributeError, TypeError) as exc:
+        raise ValueError(
+            f"{getattr(gate, 'name', factory)} cannot be told to check actions itself"
+        ) from exc
+    return gate
+
+
+#: What a gate is run as checking itself, and how any gate is made to be run so:
+#: the same for a package gate as ``ADC_GATE_VERIFIES_*`` is for one through a binding.
+CHECKS_ITSELF = {"mandates": told_statements_only, "actions": told_actions_only}
+
+
 def load_gates() -> dict[str, GateFactory]:
     """Return every gate installed under the ``agentic_datacenter.gates`` entry-point group.
 

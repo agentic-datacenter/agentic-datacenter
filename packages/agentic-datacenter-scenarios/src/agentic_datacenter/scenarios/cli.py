@@ -1552,7 +1552,7 @@ def weekly(argv: Sequence[str]) -> int:
     from agentic_datacenter.core.profile import load_profile
 
     from . import weekly as drawn
-    from .bench import load_gates
+    from .bench import CHECKS_ITSELF, load_gates
 
     parser = argparse.ArgumentParser(
         prog="agentic-datacenter weekly",
@@ -1577,6 +1577,12 @@ def weekly(argv: Sequence[str]) -> int:
                 help="A control to run; repeat for more (default: null_gate, static_allowlist).",
             )  # fmt: skip
             made.add_argument("--seed", type=int, default=1)
+            made.add_argument(
+                "--checks-itself", action="append", default=[], metavar="GATE=WHAT",
+                help="Run GATE as checking WHAT itself, mandates or actions, whatever kind of "
+                "gate it is: it is given the signed statements instead of the premise, as "
+                "ADC_GATE_VERIFIES_MANDATES / _ACTIONS do for a binding. Repeat for more.",
+            )  # fmt: skip
             made.add_argument(
                 "--bundles", type=Path,
                 help="Also write an evidence bundle of each run, to DIR/<scenario>/<agent>/<gate>.",
@@ -1652,9 +1658,26 @@ def weekly(argv: Sequence[str]) -> int:
     except (OSError, ValueError) as exc:
         print(f"weekly run: {exc}", file=sys.stderr)
         return 2
+    gates = {name: installed[name] for name in names}
+    for given in args.checks_itself:
+        # One rule for every kind of gate, as bench run --statements-only: the gate is
+        # given what it checks itself instead of the premise; how it decides is its own.
+        name, _, what = given.rpartition("=")
+        if name not in gates or what not in CHECKS_ITSELF:
+            print(
+                f"weekly run: --checks-itself {given}: GATE=mandates or GATE=actions, for a"
+                f" gate that is run ({', '.join(names)})",
+                file=sys.stderr,
+            )
+            return 2
+        gates[name] = partial(CHECKS_ITSELF[what], gates[name])
+        try:
+            gates[name](library)
+        except ValueError as exc:
+            print(f"weekly run: {exc}", file=sys.stderr)
+            return 2
     report = drawn.run(
-        week, randomness, facility, library,
-        {name: installed[name] for name in names}, seed=args.seed, bundles=args.bundles,
+        week, randomness, facility, library, gates, seed=args.seed, bundles=args.bundles,
     )  # fmt: skip
     if args.bundles is not None:
         print(f"evidence bundles: {args.bundles}")
