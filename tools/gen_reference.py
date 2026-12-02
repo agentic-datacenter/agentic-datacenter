@@ -84,7 +84,8 @@ def requirements_page() -> str:
     current = tomllib.loads((REPO / "pyproject.toml").read_text("utf-8"))["tool"][
         "agentic-datacenter"
     ]["stage"]
-    known = sorted(trace.sdd_requirements(text))
+    defined = trace.defined_requirements(REPO)
+    known = sorted(defined)
     gaps = []
     for req in known:
         missing = [

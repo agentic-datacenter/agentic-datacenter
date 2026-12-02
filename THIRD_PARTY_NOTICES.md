@@ -30,7 +30,7 @@ Whoever runs Agentic-Datacenter on a measured dataset of their own gives the att
 
 | Service | Used by | What is taken from it |
 | --- | --- | --- |
-| drand "quicknet" randomness beacon, run by the League of Entropy, read through the relays `api.drand.sh` and `drand.cloudflare.com` | `tools/heldout_beacon.py` | One public random value per public-test season, the secret of the held-out variants (`docs/bench/PUBLIC_TEST.md`). Nothing is stored or redistributed but that value. |
+| drand "quicknet" randomness beacon, run by the League of Entropy, read through the relays `api.drand.sh` and `drand.cloudflare.com` | `tools/heldout_beacon.py`; the weekly and daily draws (ADR 0047, 0065), which also verify each daily round against the chain's published public key | One public random value per public-test season, the secret of the held-out variants (`docs/bench/PUBLIC_TEST.md`). Nothing is stored or redistributed but that value. |
 
 ## Standards cited
 
@@ -92,6 +92,7 @@ As installed from `uv.lock` on 2026-11-27, with the licence each project declare
 | `pyiec61850-ng`, carrying `libiec61850` 1.6.1 and Mbed TLS | 1.6.1.10 | GPLv3; Mbed TLS Apache-2.0 | `agentic-datacenter-iec61850` only, on Linux only (ADR 0017). That distribution is GPL-3.0-or-later; its licence text is `packages/agentic-datacenter-iec61850/LICENSE` |
 | `anthropic` (with `httpx2`, `httpcore2`, `jiter`, `docstring-parser`, `sniffio`, `truststore`, and `httpx2-jsfetch` on Emscripten only) | 2.14.0 | Apache-2.0; `httpx2`, `httpcore2` and `httpx2-jsfetch` BSD-3-Clause; `jiter`, `docstring-parser` and `truststore` MIT; `sniffio` MIT or Apache-2.0 | the optional group `llm` only, for a language-model agent (ADR 0035); never installed by default |
 | `openai` (with the packages of `anthropic` above) | 3.59.0 | Apache-2.0 | the optional group `llm` only, for a language-model agent (ADR 0035); never installed by default |
+| `py_ecc` (`py-ecc`, with `eth-utils`, `eth-typing`, `eth-hash`, `toolz`, `cytoolz`) | 8.0.0 (`eth-utils` 6.0.0, `eth-typing` 6.0.0, `eth-hash` 0.8.0, `toolz` 1.2.0, `cytoolz` 1.2.0) | MIT; `eth-utils`, `eth-typing` and `eth-hash` MIT by their classifiers; `toolz` and `cytoolz` BSD-3-Clause | the `beacon` dependency group and the `beacon` extra of `agentic-datacenter-scenarios`: the BLS check of a daily beacon round (ADR 0065) |
 
 The two SDKs of the `llm` group call the API of a model provider over the network, under that provider's own terms of use, with the user's own key. Nothing of a provider is in this repository, and a run replayed from its transcript calls no provider.
 

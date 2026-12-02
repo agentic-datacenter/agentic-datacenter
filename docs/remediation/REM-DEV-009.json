@@ -1,0 +1,52 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "#173 took ADR 0063 and added two library scenarios (benchmark-v1.10) and changed sources the plan pins",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "fd3be52756231b3b532fa8d337ec0b2b4e9b04ea",
+  "description": "the continuous scenario assurance ADR is 0065; AD-24 and OP-22 are mapped; the plan of generator 1, never drawn from, is made again with the same first day; the goldens are recomputed on main 4fc8187 and are the same on this tree",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "merge with main (#173): two ADR 0063, AD-24 and OP-22 missing from the catalogue, the plan no longer the tree's, the frozen goldens changed"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "fd3be52756231b3b532fa8d337ec0b2b4e9b04ea",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-009",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/daily/test_taxonomy.py::test_the_catalogue_is_valid_and_covers_the_library_and_every_family",
+   "tests/daily/test_plan.py::test_the_committed_plan_is_what_this_tree_draws_with",
+   "tests/daily/test_frozen.py::test_library_scenario_hashes_are_unchanged"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

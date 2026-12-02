@@ -1,0 +1,50 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "verify-registry recounted every visible record each run (about 8.5 minutes each), so the job would outgrow its 90-minute limit within days; two days by default did not fit either",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "80b58a7e630ed781c7119bf231b178b6a5d5bc15",
+  "description": "the scheduled run re-checks only the records it changed (--changed), runs one day by default and has 150 minutes",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "measured: one day takes about 32 minutes on four cores; the scheduled job re-checked every record on every run"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "80b58a7e630ed781c7119bf231b178b6a5d5bc15",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-006",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/daily/test_workflows.py::test_each_run_checks_again_only_what_it_recorded_and_fits_its_time"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

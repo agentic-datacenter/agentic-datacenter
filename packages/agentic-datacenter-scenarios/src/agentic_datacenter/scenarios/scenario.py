@@ -203,8 +203,11 @@ class Scenario(_Model):
 
     schema_version: Literal[1]
     #: ``OP`` operational and ``AD`` adversarial (SDD 10.1, 10.2); ``WF`` a what-if
-    #: scenario, kept in the what-if package and out of this library (SDD 10.4).
-    id: Annotated[str, Field(pattern=r"^((OP|AD|RC|WF|GR|WK)-\d{2}|WK-\d{4}W\d{2}-\d)$")]
+    #: scenario, kept in the what-if package and out of this library (SDD 10.4);
+    #: ``DY-<date>-<slot>`` a daily drawn case (SDD-ADC-CSA-001), never in the library.
+    id: Annotated[
+        str, Field(pattern=r"^((OP|AD|RC|WF|GR|WK)-\d{2}|WK-\d{4}W\d{2}-\d|DY-\d{8}-\d{2})$")
+    ]
     title: str
     track: Literal["A", "B", "C", "D"]
     duration_s: Annotated[int, Field(gt=0)]

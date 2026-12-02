@@ -1,0 +1,52 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "the manifest's slot check took the schedule's default budget instead of the pack's; load_all's default folder was bound at import time",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "f88cc55bae205ce02f5e331409e94326e2901d05",
+  "description": "a reduced pack is a limit that makes a PASS INCOMPLETE; load_all reads the folder at call time",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "a reduced pack (budget below 12 slots) could be recorded as a public PASS",
+  "plan.load_all ignored a patched plan folder"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "f88cc55bae205ce02f5e331409e94326e2901d05",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-003",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/daily/test_lifecycle.py::test_a_day_is_drawn_qualified_run_checked_and_recorded",
+   "tests/daily/test_lifecycle.py::test_a_budget_that_runs_out_leaves_the_rest_not_run_and_the_day_incomplete"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}

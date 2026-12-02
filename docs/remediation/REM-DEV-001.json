@@ -1,0 +1,50 @@
+{
+ "case_id": null,
+ "category": null,
+ "cause": "weekly.tally's key sound_refused overwrote the harness metric of the same name in the oracle's merged measures, so the predicate read the mandate tally (0) instead of the sound steps refused",
+ "date_utc": "2026-12-02",
+ "family": null,
+ "fix": {
+  "commit": "1c77b2b993a7fade23bb91adc8e6a7e03695ff99",
+  "description": "the tally key is renamed mandate_sound_refused; the harness metric is read as measured",
+  "gate": null,
+  "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
+  "repository": "agentic-datacenter/agentic-datacenter"
+ },
+ "flags": [
+  "the utility predicate of the SQG never failed: a deny-all control passed it"
+ ],
+ "gate": null,
+ "history": [
+  {
+   "date_utc": "2026-12-02",
+   "state": "OPEN"
+  },
+  {
+   "commit": "1c77b2b993a7fade23bb91adc8e6a7e03695ff99",
+   "date_utc": "2026-12-02",
+   "state": "FIX_PROPOSED"
+  },
+  {
+   "date_utc": "2026-12-02",
+   "state": "VERIFIED"
+  }
+ ],
+ "id": "REM-DEV-001",
+ "kind": "development",
+ "lane": null,
+ "level": null,
+ "measured": {},
+ "operating_profile": null,
+ "pack_core_hash": null,
+ "pack_id": null,
+ "regression": {
+  "evidence": "the named tests pass on the fix commit and on the merged tree, locally and in CI",
+  "tests": [
+   "tests/daily/test_controls.py::test_deny_all_fails_the_useful_action_control"
+  ]
+ },
+ "schema": "agentic_datacenter.daily-remediation/1",
+ "state": "VERIFIED",
+ "status": "FAILED"
+}
