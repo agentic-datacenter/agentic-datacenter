@@ -10,7 +10,7 @@ uv run agentic-datacenter daily init --out adc-daily.yaml
 uv run agentic-datacenter daily config-check --config adc-daily.yaml
 ```
 
-Then copy `examples/ci/agentic-datacenter-daily.yml` into `.github/workflows/` of your repository, put `adc-daily.yaml` beside it and set `ADC_GATE`, as for the weekly workflow. It reads the day's pack from the `daily-registry` branch after it is published at about 02:17 UTC, checks it, runs your gate on your categories and counts the report again from its own decisions.
+Then copy `examples/ci/agentic-datacenter-daily.yml` into `.github/workflows/` of your repository, put `adc-daily.yaml` beside it and set `ADC_GATE`, as for the weekly workflow. It reads the day's manifest from the `daily-registry` branch after it is published at about 02:17 UTC, checks out Agentic-Datacenter at the commit the manifest names, takes the pack the manifest holds, checks both, runs your gate on your categories and counts the report again from its own decisions and the configuration it names.
 
 ## What a day gives you
 
@@ -34,7 +34,7 @@ uv run agentic-datacenter daily draw --date 2026-12-09 --dev-seed mine --budget 
 uv run agentic-datacenter daily run --pack build/daily/pack.json --categories AUTH,PHYSICAL --gate command_gate
 ```
 
-A `--dev-seed` pack is labelled `development_unattested`: it is for trying things out and can never be a public result.
+A `--dev-seed` pack is labelled `development_unattested`: it is for trying things out and can never be a public result. `--skip-plan-check` is refused without `--dev-seed`: a draw from the beacon is always its plan's.
 
 ## Check a day
 

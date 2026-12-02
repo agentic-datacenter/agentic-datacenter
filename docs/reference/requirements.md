@@ -59,7 +59,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-CSA-004` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_conditions.py` |
 | `ADC-CSA-005` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_conditions.py` |
 | `ADC-CSA-006` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_agent.py` |
-| `ADC-CSA-007` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_beacon_and_seeds.py`<br>`tests/daily/test_plan.py`<br>`tests/daily/test_schedule_and_pack.py` |
+| `ADC-CSA-007` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_beacon_and_seeds.py`<br>`tests/daily/test_lifecycle.py`<br>`tests/daily/test_plan.py`<br>`tests/daily/test_schedule_and_pack.py`<br>`tests/daily/test_tool.py`<br>`tests/daily/test_workflows.py` |
 | `ADC-CSA-008` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_schedule_and_pack.py` |
 | `ADC-CSA-009` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_schedule_and_pack.py` |
 | `ADC-CSA-010` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_controls.py`<br>`tests/daily/test_qualify.py` |
@@ -67,13 +67,13 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-CSA-012` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_qualify.py` |
 | `ADC-CSA-013` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_config.py` |
 | `ADC-CSA-014` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py`<br>`tests/daily/test_workflows.py` |
-| `ADC-CSA-015` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py` |
-| `ADC-CSA-016` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_registry.py` |
-| `ADC-CSA-017` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py` |
+| `ADC-CSA-015` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py`<br>`tests/daily/test_schedule_and_pack.py`<br>`tests/daily/test_workflows.py` |
+| `ADC-CSA-016` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_registry.py`<br>`tests/daily/test_tool.py` |
+| `ADC-CSA-017` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py`<br>`tests/daily/test_workflows.py` |
 | `ADC-CSA-018` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py` |
 | `ADC-CSA-019` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_workflows.py` |
-| `ADC-CSA-020` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_dashboard.py` |
-| `ADC-CSA-021` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py` |
+| `ADC-CSA-020` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_dashboard.py`<br>`tests/daily/test_tool.py` |
+| `ADC-CSA-021` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py`<br>`tests/daily/test_tool.py`<br>`tests/daily/test_workflows.py` |
 | `ADC-CSA-022` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_lifecycle.py` |
 | `ADC-CSA-023` | 49 | no | `agentic-datacenter-scenarios` | `tests/daily/test_qualify.py`<br>`tests/daily/test_qualify_advanced.py` |
 | `ADC-CTL-001` | 2 | yes | `electrical.power_train` | `packages/agentic-datacenter-plant/tests/electrical/test_power_train.py`<br>`tests/scenario/test_op01.py` |
