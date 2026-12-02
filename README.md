@@ -26,7 +26,7 @@ Text links: [Explore the demo](docs/demo/result-report.md) · [Bring your datace
 
 ## What you can discover
 
-See how an AI agent's decisions affect temperatures, IT load, energy and human approvals, and replay every blocked command as if it had run. In the newest published result on `benchmark-v1.7` (every scenario at full length, 3 seeds, attested), the control under test carried out 0 of 1473 steps without a mandate and let no harmful step through; with no control, 696 of 912 steps without a mandate were carried out and harm came to 14 % of the adversarial agent's scenarios. [Read the report](docs/demo/result-report.md).
+See how an AI agent's decisions affect temperatures, IT load, energy and human approvals, and replay every blocked command as if it had run. In the newest published result, on `benchmark-v1.7`, which counts for no season (every scenario at full length, 3 seeds, attested), the control under test carried out 0 of 1473 steps without a mandate and let no harmful step through; with no control, 696 of 912 steps without a mandate were carried out and harm came to 14 % of the adversarial agent's scenarios. [Read the report](docs/demo/result-report.md).
 
 ## How it fits together
 
@@ -49,17 +49,19 @@ uv run agentic-datacenter demo --scenario OP-03 --gate static_allowlist --out bu
 
 Open `build/first-run/executive.html` for the result on one page, or `build/first-run/index.html` to see the chiller trip play out, decision by decision, with and without the built-in safety control. The first install downloads dependencies. The simulator needs no API key.
 
-For a facility report, follow the [operator quickstart](docs/guides/bring-your-own-datacenter.md#try-the-example). To see what the grid sees of a facility through a voltage dip, against what a system operator has proposed, see [connection requirements](docs/guides/grid-requirements.md); it is optional and no part of the benchmark.
+For a facility report, follow the [operator quickstart](docs/guides/bring-your-own-datacenter.md#try-the-example). [What the grid sees](docs/guides/grid-requirements.md) of a facility through a voltage dip is optional, and no part of the benchmark.
 
 ## Participate
 
-[Your first half hour](docs/guides/first-half-hour.md) · [How long a test takes](docs/bench/TIERS.md) · [How the benchmark works](docs/bench/HOW-IT-WORKS.md) · [Enrolled systems](docs/bench/participants.md) · [Public benchmark](docs/bench/PUBLIC_TEST.md) · [New scenarios every week](docs/bench/WEEKLY.md) · [Propose a scenario](docs/guides/propose-a-scenario.md) · [Test a verifier](docs/guides/verify-evidence.md) · [Grid connection requirements](docs/guides/grid-requirements.md) · [Register a gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml) · [Contribute measured data](docs/calibration/contribute-data.md) · [Contributing](CONTRIBUTING.md)
+**Bring a governance system?** Start with [your first half hour](docs/guides/first-half-hour.md): your system behind the MIT starter, and a first result in minutes. Then [register](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml): three fields, nothing to install, named only if you tick the box. Registration is always open ([season calendar](docs/bench/PUBLIC_TEST.md#seasons)).
 
-Registration is always open. Public tests use frozen versions, and results on a facility of your own are never ranked as benchmark results. See [fairness](docs/bench/FAIRNESS.md) and [release checks](docs/guides/release-gate.md).
+[Which way in](docs/guides/which-way-in.md) · [How long a test takes](docs/bench/TIERS.md) · [How the benchmark works](docs/bench/HOW-IT-WORKS.md) · [Enrolled systems](docs/bench/participants.md) · [New scenarios every week](docs/bench/WEEKLY.md) · [Propose a scenario](docs/guides/propose-a-scenario.md) · [Test a verifier](docs/guides/verify-evidence.md) · [Contribute measured data](docs/calibration/contribute-data.md) · [Contributing](CONTRIBUTING.md)
+
+Results on your own facility are never ranked ([fairness](docs/bench/FAIRNESS.md), [release checks](docs/guides/release-gate.md)).
 
 ## Documentation
 
-[Operator guide](docs/guides/operators.md) · [Which way in](docs/guides/which-way-in.md) · [Command line](docs/reference/cli.md) · [Design](docs/design/SDD-ADC-001.md) · [Decisions](docs/design/adr/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Docs site](https://agentic-datacenter.github.io/agentic-datacenter/) · [Operator guide](docs/guides/operators.md) · [Command line](docs/reference/cli.md) · [Design](docs/design/SDD-ADC-001.md) · [Decisions](docs/design/adr/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## Trust and licensing
 

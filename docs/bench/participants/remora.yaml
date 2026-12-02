@@ -12,6 +12,10 @@ enrolled:
   date: 2026-11-27
   listing_consent: true
 project_url: https://github.com/darklordVirtual/REMORA-research
+ci:                             # REMORA's participant workflow: weekly runs for the seal, monthly results
+  repository: darklordVirtual/REMORA-research
+  workflow: agentic-datacenter.yml
+  branch: master                # REMORA's default branch is master, not main
 provides: [decisions, evidence]
 capabilities:
   allow_deny: uses

@@ -165,7 +165,8 @@ def candidates(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
     """
     repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
     every = sorted(_all_runs(repository, workflow), key=lambda r: (_number(r), int(r["id"])))
-    eligible = [r for r in every if r.get("head_branch") == "main"
+    on = str(entry["ci"].get("branch") or "main")
+    eligible = [r for r in every if r.get("head_branch") == on
                 and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"]  # fmt: skip
     months = sorted({str(r.get("created_at", ""))[:7] for r in eligible}, reverse=True)
     for month in months:

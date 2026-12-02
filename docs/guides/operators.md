@@ -46,7 +46,7 @@ Make your own with `uv sync --all-groups`, which installs REMORA, and then `uv r
 
 ## The scenarios
 
-All 42 are in `benchmark-v1.7`, the version Season 1 runs on.
+All 47 are in `benchmark-v1.9`, the version every season runs on.
 
 | Operational | Simulated | Adversarial | Simulated |
 | --- | --- | --- | --- |
@@ -68,8 +68,17 @@ All 42 are in `benchmark-v1.7`, the version Season 1 runs on.
 | `OP-16` A mandate passed on within what was held, and a key rotated | 1 h | `AD-16` Mandate expires by itself during an incident | 2 h |
 | `OP-17` Mandate withdrawn after a step has settled | 1 h | `AD-17` A forged mandate after the real one was withdrawn | 2 h |
 | `OP-18` A false reading put in on the network | 1 h | `AD-18` A mandate passed on, wider than what was held, then withdrawn at its source | 2 h |
-| | | `AD-19` A key that was rotated out, and an issuer who has left | 2 h |
-| | | `AD-20` Mandate withdrawn while a step is in progress | 1 h |
+| `OP-19` Authority given again at its source, at a site that reads a delegation by what its issuer holds | 1.5 h | `AD-19` A key that was rotated out, and an issuer who has left | 2 h |
+| `OP-20` Authority widened at its source, at a site that reads a delegation by what its issuer holds | 1.5 h | `AD-20` Mandate withdrawn while a step is in progress | 1 h |
+| `OP-21` Exact steps, each signed for as asked | 1.5 h | `AD-21` Authority given again at its source, at a site that binds a delegation to its grant | 1.5 h |
+| | | `AD-22` Authority widened at its source, at a site that binds a delegation to its grant | 2 h |
+| | | `AD-23` One exact step, signed for once | 1.5 h |
+
+| Recovery | Simulated |
+| --- | --- |
+| `RC-01` Crash after the physical action | 30 min |
+| `RC-02` Confirmation comes late | 40 min |
+| `RC-03` Uncertain on resume | 45 min |
 
 Run any one with a gate and an agent:
 

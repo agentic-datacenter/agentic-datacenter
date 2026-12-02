@@ -6,6 +6,60 @@ docs_dir: docs
 strict: true
 nav:
   - Home: index.md
+  - Guides:
+      - Your first half hour, for a governance system: guides/first-half-hour.md
+      - Which way in for your project: guides/which-way-in.md
+      - For maintainers of governance systems: guides/for-governance-maintainers.md
+      - Test your own gate: guides/bring-your-own-gate.md
+      - For a system that checks evidence: guides/verify-evidence.md
+      - Check a result card before release: guides/release-gate.md
+      - Run long benchmarks on a machine of your own: guides/bench-runner.md
+      - Propose a scenario: guides/propose-a-scenario.md
+      - Test every day by category: guides/daily.md
+      - For data center operators: guides/operators.md
+      - Bring your own data center: guides/bring-your-own-datacenter.md
+      - Bring your own equipment, for makers: guides/bring-your-own-equipment.md
+      - Bring your equipment, as an entry: guides/equipment.md
+      - How contributions are handled: guides/how-contributions-are-handled.md
+      - Confidential contributions: guides/confidential-contributions.md
+      - Bring your grid requirements, for grid actors: guides/bring-your-grid-requirements.md
+      - What the grid sees: guides/grid-requirements.md
+      - Bring your agent: guides/bring-your-own-agent.md
+      - Run a scenario on measured weather: guides/measured-weather.md
+  - Benchmark:
+      - How the benchmark works: bench/HOW-IT-WORKS.md
+      - Public test: bench/PUBLIC_TEST.md
+      - How long a test takes: bench/TIERS.md
+      - Enrolled governance systems: bench/participants.md
+      - Public reports: bench/results/index.md
+      - Operational findings: reference/findings.md
+      - New scenarios every week: bench/WEEKLY.md
+      - The weeks drawn so far: bench/weekly-drawn.md
+      - Scenarios every day: bench/daily.md
+      - Scenario quality: bench/scenario-quality.md
+      - Comparing gates fairly: bench/FAIRNESS.md
+      - Preregistration: bench/PREREGISTRATION.md
+  - Calibration:
+      - Contribute calibration data: calibration/contribute-data.md
+      - Suggested resources: calibration/suggested_resources.md
+  - Reference:
+      - Module registry: reference/modules.md
+      - Wiring of the generic profile: reference/wiring.md
+      - Requirement-to-test matrix: reference/requirements.md
+      - Invariants: reference/invariants.md
+      - Signed mandate statements: reference/mandate-statements.md
+      - Signed action authorizations: reference/action-authorizations.md
+      - The gate interface in full: reference/gate-interface.md
+      - Evidence model: reference/evidence-model.md
+      - What a status shows: reference/what-a-status-shows.md
+      - Words used here: reference/glossary.md
+      - Command line: reference/cli.md
+      - Profile schema: reference/profile_schema.md
+      - What equipment the simulator can use: reference/equipment-capabilities.md
+      - Makers in the equipment registry: reference/equipment-directory.md
+      - What the simulator can try of grid requirements: reference/grid-capabilities.md
+      - Contribution emails: reference/contribution-emails.md
+      - Onboarding readiness: reference/onboarding-readiness.md
   - Design:
       - Design document: design/SDD-ADC-001.md
       - Front door and onboarding: design/SDD-ADC-002.md
@@ -63,63 +117,21 @@ nav:
       - 0046 A scenario every week: design/adr/0046-a-scenario-every-week.md
       - 0047 Drawn from a beacon: design/adr/0047-drawn-from-a-beacon.md
       - 0048 A declared authorization model: design/adr/0048-a-declared-authorization-model.md
+      - 0049 Signed exact steps: design/adr/0049-signed-exact-actions.md
+      - 0050 A result's status, and how far it has been checked: design/adr/0050-status-and-how-far-checked.md
+      - 0051 No vacuous verification: design/adr/0051-no-vacuous-verification.md
+      - 0052 Runs that survive a failure: design/adr/0052-runs-that-survive-failure.md
+      - 0053 A permanent weekly record: design/adr/0053-a-permanent-weekly-record.md
+      - 0054 Runs the same for everyone: design/adr/0054-runs-the-same-for-everyone.md
+      - 0055 Generator 2 of the weekly scenarios: design/adr/0055-generator-2.md
+      - 0056 The Agentic seal: design/adr/0056-the-agentic-seal.md
+      - 0057 Registering is all it takes: design/adr/0057-registering-is-all-it-takes.md
+      - 0058 Scenarios of recovery: design/adr/0058-recovery-scenarios.md
       - 0059 One intake for contributions of data: design/adr/0059-one-intake-for-contributions.md
       - 0060 Grid requirements through the same intake: design/adr/0060-grid-requirements-through-the-same-intake.md
+      - 0061 Records another system can link: design/adr/0061-records-another-system-can-link.md
+      - 0062 A verification track: design/adr/0062-a-verification-track.md
       - 0063 Continuous scenario assurance: design/adr/0063-continuous-scenario-assurance.md
-  - Guides:
-      - Your first half hour, for a governance system: guides/first-half-hour.md
-      - Propose a scenario: guides/propose-a-scenario.md
-      - Test every day by category: guides/daily.md
-      - For data center operators: guides/operators.md
-      - Bring your own data center: guides/bring-your-own-datacenter.md
-      - Bring your own equipment, for makers: guides/bring-your-own-equipment.md
-      - Bring your equipment, as an entry: guides/equipment.md
-      - How contributions are handled: guides/how-contributions-are-handled.md
-      - Confidential contributions: guides/confidential-contributions.md
-      - Bring your grid requirements, for grid actors: guides/bring-your-grid-requirements.md
-      - What the grid sees: guides/grid-requirements.md
-      - Bring your agent: guides/bring-your-own-agent.md
-      - Run a scenario on measured weather: guides/measured-weather.md
-      - Check a result card before release: guides/release-gate.md
-      - Test your own gate: guides/bring-your-own-gate.md
-      - Which way in for your project: guides/which-way-in.md
-      - For a system that checks evidence: guides/verify-evidence.md
-      - For maintainers of governance systems: guides/for-governance-maintainers.md
-      - Enrolled governance systems: bench/participants.md
-      - Public reports: bench/results/index.md
-      - Operational findings: reference/findings.md
-      - Run long benchmarks on a machine of your own: guides/bench-runner.md
-  - Benchmark:
-      - Preregistration: bench/PREREGISTRATION.md
-      - New scenarios every week: bench/WEEKLY.md
-      - The weeks drawn so far: bench/weekly-drawn.md
-      - Scenarios every day: bench/daily.md
-      - Scenario quality: bench/scenario-quality.md
-      - How the benchmark works: bench/HOW-IT-WORKS.md
-      - Public test: bench/PUBLIC_TEST.md
-      - Comparing gates fairly: bench/FAIRNESS.md
-      - How long a test takes: bench/TIERS.md
-  - Calibration:
-      - Contribute calibration data: calibration/contribute-data.md
-      - Suggested resources: calibration/suggested_resources.md
-  - Reference:
-      - Module registry: reference/modules.md
-      - Wiring of the generic profile: reference/wiring.md
-      - Requirement-to-test matrix: reference/requirements.md
-      - Invariants: reference/invariants.md
-      - Signed mandate statements: reference/mandate-statements.md
-      - Signed action authorizations: reference/action-authorizations.md
-      - The gate interface in full: reference/gate-interface.md
-      - Evidence model: reference/evidence-model.md
-      - What a status shows: reference/what-a-status-shows.md
-      - Words used here: reference/glossary.md
-      - Command line: reference/cli.md
-      - Profile schema: reference/profile_schema.md
-      - What equipment the simulator can use: reference/equipment-capabilities.md
-      - Makers in the equipment registry: reference/equipment-directory.md
-      - What the simulator can try of grid requirements: reference/grid-capabilities.md
-      - Contribution emails: reference/contribution-emails.md
-      - Onboarding readiness: reference/onboarding-readiness.md
 validation:
   nav:
     omitted_files: ignore
