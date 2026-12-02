@@ -6,7 +6,7 @@
  "family": null,
  "fix": {
   "commit": "4e7536215471b72a9c57ad9585e474076f42e078",
-  "description": "the job's limit is 50 minutes, with the measured times in the workflow",
+  "description": "the job's limit is 45 minutes, the same change as #176/#177, above the 34 to 36 minutes measured",
   "gate": null,
   "pr": "https://github.com/agentic-datacenter/agentic-datacenter/pull/172",
   "repository": "agentic-datacenter/agentic-datacenter"
