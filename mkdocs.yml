@@ -140,6 +140,7 @@ nav:
       - 0065 Continuous scenario assurance: design/adr/0065-continuous-scenario-assurance.md
       - 0066 A notice before a seal turns: design/adr/0066-a-notice-before-a-seal-turns.md
       - 0067 A dot for each day under the seal: design/adr/0067-a-dot-for-each-day-under-the-seal.md
+      - 0068 Candidates for benchmark-v1.11: design/adr/0068-candidates-for-benchmark-v1-11.md
 validation:
   nav:
     omitted_files: ignore

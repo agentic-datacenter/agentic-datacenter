@@ -249,7 +249,9 @@ def bench(argv: Sequence[str]) -> int:
     check.add_argument("--gate", action="append", help="Gate to check; repeat for several.")
     check.add_argument(
         "--publication", action="store_true",
-        help="Also require the frozen benchmark version: the check for a reported result.",
+        help="Also require the frozen benchmark version, and the reference controls' rows "
+        "the maintainers computed for it where they keep them (from benchmark-v1.10): the "
+        "check for a reported result.",
     )  # fmt: skip
     check.add_argument(
         "--report", type=Path,
@@ -631,9 +633,21 @@ def _check(
               "season is checked against, was not found; run it from the repository",
               file=sys.stderr)  # fmt: skip
         return 2
+    canonical = None
+    if publication and version_file is not None:
+        # The reference controls' rows the maintainers computed for the card's version,
+        # kept beside the record it was found by; none before benchmark-v1.10 (K3).
+        from agentic_datacenter.scenarios import canonical as canonical_rows  # noqa: PLC0415
+
+        try:
+            canonical = canonical_rows.for_card(card, version_file.resolve().parents[2])
+        except (OSError, ValueError) as exc:
+            print(f"agentic-datacenter bench check: the canonical rows cannot be read: {exc}",
+                  file=sys.stderr)  # fmt: skip
+            return 2
     found: dict[str, Any] = {}
     for gate in gates:
-        report = gate_status(card, gate, publication, frozen)
+        report = gate_status(card, gate, publication, frozen, canonical)
         verdict = "passed" if report.passed else "REFUSED"
         print(f"{gate}: {report.status} ({verdict}), {report.runs_checked} runs checked")
         for line in report.violations:

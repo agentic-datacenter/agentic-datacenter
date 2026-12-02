@@ -21,7 +21,11 @@ and its files lie beside its card. Whoever made it, it is checked here again:
    run with no agent for each place, and one result row for each gate and agent,
    with held-out figures when it was run with held-out variants. The figures a page
    shows are worked out again from those runs.
-6. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
+6. From ``benchmark-v1.10`` (Season 2), its reference controls' rows are the canonical
+   rows the maintainers computed for its version (``results/canonical/<version>.json``,
+   release check K3). A result of a version with none, ``benchmark-v1.9`` and older, is
+   not checked against them, and the check says so.
+7. With ``--attestations``: an ``attested`` result's ``provenance.json`` is attested
    (``gh attestation verify``) in the repository of the run the entry names, by that
    very run, from the commit the record names.
 
@@ -41,6 +45,7 @@ from typing import Any
 
 import yaml
 
+from agentic_datacenter.scenarios import canonical
 from agentic_datacenter.scenarios.provenance import (
     RECORD_NAME,
     VERIFICATION_CARD,
@@ -191,7 +196,28 @@ def offline(gate: str, result: Mapping[str, Any], repo: Path = REPO) -> list[str
         # What the release check said is part of a result; without it nothing is compared.
         problems.append("no check.txt: the release check's verdict is not published with it")
     problems += shown_figures(card, gate, kept)
+    problems += reference_rows(card, version, repo).violations
     return problems
+
+
+def reference_rows(card: Mapping[str, Any], version: str, repo: Path = REPO) -> canonical.Finding:
+    """The card's reference controls' rows against the canonical rows of *version* (K3)."""
+    try:
+        kept = canonical.for_version(version, repo) if version else None
+    except (OSError, ValueError) as exc:
+        return canonical.Finding(violations=[f"the canonical rows of {version} cannot be read: "
+                                             f"{exc}"])  # fmt: skip
+    return canonical.compare(card, kept)
+
+
+def canonical_said(result: Mapping[str, Any], repo: Path = REPO) -> str:
+    """What a checked result's line says of its reference rows: checked, or not and why."""
+    card_path = repo / str(result.get("card", ""))
+    if card_path.name == VERIFICATION_CARD:
+        return ""
+    card = json.loads(card_path.read_text(encoding="utf-8"))
+    found = reference_rows(card, str(result.get("agentic_datacenter") or ""), repo)
+    return "; " + "; ".join(found.notes) if found.notes else ""
 
 
 def check_txt(card: Mapping[str, Any], text: str, gate: str) -> list[str]:
@@ -507,7 +533,7 @@ def main(argv: Sequence[str] | None = None, repo: Path = REPO, entries: Path = E
                 print(f"  {problem}", file=sys.stderr)
         else:
             how = "with" if args.attestations else "without"
-            print(f"{name}: checked again, {how} its attestation")
+            print(f"{name}: checked again, {how} its attestation{canonical_said(result, repo)}")
     for folder in unlisted(found, repo):
         if args.require_results:
             failed += 1
