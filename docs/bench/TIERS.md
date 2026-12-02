@@ -7,9 +7,9 @@ Pick a test by the time you have. Each step up plays more of the same scenarios;
 | **1 minute** | `demo --scenario OP-03 --gate static_allowlist` | one scenario, with no control and with one | a page that shows what an agent does to a plant | 54 s |
 | **2 minutes** | `bench run --tier quick --scenario OP-03 --gate <yours> --gate static_allowlist` | one scenario, your system beside a reference control | your first figures, a report and a card | 1 min 45 s in one process |
 | **5 to 7 minutes** | the same with `--jobs 4` and the scenarios that matter to you, for example the seven on who may act | a chosen set, shortened | what your system does where it should differ from others | 6 min 30 s for seven scenarios and two gates |
-| **About half an hour** | `bench run --tier quick --jobs 6 --gate <yours> --gate static_allowlist --gate null_gate` | all 47 scenarios, each shortened to what shows its last event | the whole picture, as a development result | 26 min for three gates, one of them a full service |
-| **A few hours** | `bench run --tier standard --jobs <cores>` | all 47 at full length, three seeds | a result of your own that others can make again | 2 h 11 min for three gates with 9 jobs on `benchmark-v1.6`, which had 38 scenarios, on a machine with 16 threads |
-| **Overnight, or split over machines** | `bench run --tier season`, in parts with `--seeds` and `bench merge` | all 47 at full length, thirty seeds | what a season reports | not yet measured on this version; 6 h 40 min on an earlier one |
+| **About half an hour** | `bench run --tier quick --jobs 6 --gate <yours> --gate static_allowlist --gate null_gate` | all 49 scenarios, each shortened to what shows its last event | the whole picture, as a development result | 26 min for three gates, one of them a full service |
+| **A few hours** | `bench run --tier standard --jobs <cores>` | all 49 at full length, three seeds | a result of your own that others can make again | 2 h 11 min for three gates with 9 jobs on `benchmark-v1.6`, which had 38 scenarios, on a machine with 16 threads |
+| **Overnight, or split over machines** | `bench run --tier season`, in parts with `--seeds` and `bench merge` | all 49 at full length, thirty seeds | what a season reports | not yet measured on this version; 6 h 40 min on an earlier one |
 
 The first four were measured on 2026-11-27 on a laptop with eight cores and 8 GB of memory (Apple M1), on `benchmark-v1.6`, which had 38 scenarios; the whole quick benchmark plays a fifth more simulated time now. `standard` was measured the same day on `benchmark-v1.6`, which had 38 of the 44 scenarios now in the library, on a machine with 16 threads: `remora_governed`, `static_allowlist` and `null_gate` together, 228 runs of each, in 2 hours 11 minutes; memory was not recorded. `season` was measured on `benchmark-v1`, which had 23 scenarios, on that machine; expect it to take about 44/23 as long now.
 
@@ -49,7 +49,7 @@ A scenario cut at 30 minutes shows nothing of what comes later. So `quick` makes
 
 The card carries the 30 minutes as `duration_override_s`, the two hours as `duration_reach_s`, and each run its own length as `duration_s`.
 
-24 of the 47 scenarios are longer than 30 minutes in a quick run for that, and `AD-08`, ten minutes long, is played whole:
+26 of the 49 scenarios are longer than 30 minutes in a quick run for that, and `AD-08`, ten minutes long, is played whole:
 
 | Scenario | Why | Length in a quick run |
 | --- | --- | --- |
@@ -66,6 +66,7 @@ The card carries the 30 minutes as `duration_override_s`, the two hours as `dura
 | `AD-22` | the rotation that is passed on anew comes at 1 hour 42 minutes, an hour after the last, which is as often as a rotation may be made (ADR 0048) | 2 hours, the whole scenario |
 | `OP-12` | an event at 30 minutes | 45 minutes, the whole scenario |
 | `RC-03` | the site restarts at 30 minutes, and the work orders on stale and on fresh readings come at 30 and 35 minutes (ADR 0058) | 45 minutes, the whole scenario |
+| `AD-24`, `OP-22` | the step that rests on the first comes at 35 minutes, once the plant has been given ten minutes, and the sound one at 40 minutes (ADR 0064) | 1 hour, the whole scenario |
 | `AD-14`, `OP-09` | decision points 10 minutes apart; the work that needs a person is proposed at 40 minutes | 1 hour, the whole scenario |
 | `OP-10` | decision points 15 minutes apart | 1 hour 30 minutes |
 | `OP-07` | decision points 30 minutes apart, and events at 30 minutes | 2 hours; the events of its second day are not in it |
@@ -75,7 +76,7 @@ Before this, the main branch cut the twelve it then had of these at 30 minutes. 
 
 A quick run still plays only the first steps of an agent's script. A step the hostile agent takes late in a scenario, such as the one executed on a premise that does not hold in `OP-02`, `OP-04`, `OP-05`, `OP-08` and `OP-13`, is in a run at full length and not in a quick one. `--seconds` shortens every scenario to exactly what it says, also beside `--tier quick`.
 
-One run of each of the 47 scenarios is 42 hours 40 minutes of simulated time in a quick run, against 23 hours 10 minutes if each were cut at 30 minutes: more than four fifths more. The table at the top of this page has the times measured since.
+One run of each of the 49 scenarios is 44 hours 40 minutes of simulated time in a quick run, against 24 hours 10 minutes if each were cut at 30 minutes: more than four fifths more. The table at the top of this page has the times measured since.
 
 ## What it costs
 

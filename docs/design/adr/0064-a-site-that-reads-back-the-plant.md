@@ -21,7 +21,7 @@ AACP-G-01 names the weakness of reporting an effect from the response status alo
 ## Scope
 
 - The mechanism takes any contract, measured point, tolerance and time; a scenario chooses them. AD-24 and OP-22 use POD supply air, the one contract whose effect was measured for this decision (`valve_stuck`: free 22.0 to 21.0 C in about ten minutes, stuck stays at 22.0 C).
-- The pair is in the library. A frozen benchmark version is made by `bench freeze` and named in `seasons.json` before the season it applies to (ADR 0047, 0054); the pair joins the next one made that way.
+- The pair is frozen in `benchmark-v1.10`, named for Season 2 and every later season (preregistration, 2026-12-02). Season 1 stays on `benchmark-v1.9`.
 
 ## Consequences
 
