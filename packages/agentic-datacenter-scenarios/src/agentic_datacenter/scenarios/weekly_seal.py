@@ -16,6 +16,10 @@ checked itself, and says it is a weekly result and not a certification. It is as
 trustworthy as the report it was made from: a seal made in a participant's own
 attested workflow says where it came from; one made anywhere else is the
 maker's word.
+
+An issued seal also carries the days of its week (ADR 0067): a dot for each day,
+Monday to Sunday, below the seal, from the participant's daily run of that day.
+The days are information only: they never change the seal's status.
 """
 
 from __future__ import annotations
@@ -29,6 +33,12 @@ SCHEMA = "agentic_datacenter.weekly-seal/1"
 COLOURS = {"GREEN": "#2ea043", "ORANGE": "#f57c00", "GREY": "#8b949e"}
 NAVY, CYAN, DEEP = "#0d1b2a", "#5fd4f4", "#1f6f99"
 CHECKS = {"mandates": "checks mandates itself", "actions": "checks signed steps itself"}
+#: What a day's dot can be (ADR 0067): every case of the day's pack passed, one did not,
+#: a run that could not be counted, or no run that day (or the day has not come).
+DAYS = {"GREEN": "every case passed", "ORANGE": "a case did not pass",
+        "GREY": "a run that could not be counted", "NONE": "no daily run"}  # fmt: skip
+LETTERS = "MTWTFSS"
+MUTED = "#8b949e"
 
 
 def _whole(value: object) -> int | None:
@@ -130,6 +140,62 @@ def judge(report: Mapping[str, Any], gate: str, name: str = "", checks: str = ""
     return seal
 
 
+def days_of(seal: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The seal's seven days, Monday first, each with its date and status; none if it has none.
+
+    Anything but seven days, each with a known status, is shown as no days at all.
+    """
+    days = seal.get("days")
+    if not isinstance(days, list) or len(days) != 7:
+        return []
+    out = []
+    for day in days:
+        if not isinstance(day, Mapping) or day.get("status") not in DAYS:
+            return []
+        out.append({"date": str(day.get("date", "")), "status": str(day["status"])})
+    return out
+
+
+def _line(seal: Mapping[str, Any]) -> str:
+    """The week and how many of its runs passed, in the words under the dots."""
+    if seal["status"] == "GREY":
+        return f"{seal.get('week') or 'no week'} · not judged"
+    return f"{seal['week']} · {seal['passed']}/{seal['runs']} passed"
+
+
+def _dot(x: float, y: float, r: float, status: str, what: str, line: float) -> str:
+    """One day: filled in the colour of its status, or an empty ring for no run."""
+    title = f"<title>{escape(what)}</title>"
+    if status == "NONE":
+        return (f'<circle cx="{x:g}" cy="{y:g}" r="{r - line / 3:g}" fill="none" stroke="{MUTED}"'
+                f' stroke-width="{line:g}">{title}</circle>')  # fmt: skip
+    return f'<circle cx="{x:g}" cy="{y:g}" r="{r:g}" fill="{COLOURS[status]}">{title}</circle>'
+
+
+def _dots(days: list[dict[str, str]], seal: Mapping[str, Any]) -> str:
+    """The row of seven dots below the seal, a letter under each, and the week's line."""
+    out = ['<g font-family="Verdana,DejaVu Sans,sans-serif">']
+    for n, day in enumerate(days):
+        x = 48 + 24 * n
+        out.append(_dot(x, 262, 7, day["status"], f"{day['date']}: {DAYS[day['status']]}", 1.5))
+        out.append(f'<text x="{x}" y="284" font-size="9" text-anchor="middle"'
+                   f' fill="{MUTED}">{LETTERS[n]}</text>')  # fmt: skip
+    out.append(f'<text x="120" y="306" font-size="10.5" text-anchor="middle" fill="{MUTED}"'
+               f' letter-spacing="0.5">{escape(_line(seal))}</text></g>')  # fmt: skip
+    return "".join(out)
+
+
+def _badge_days(days: list[dict[str, str]], x: int) -> str:
+    """The days as seven small dots at the badge's end, on its dark ground; none without days."""
+    if not days:
+        return ""
+    out = [f'<rect x="{x}" width="{8 + 9 * len(days)}" height="20" fill="#24292f"/>']
+    for n, day in enumerate(days):
+        what = f"{day['date']}: {DAYS[day['status']]}"
+        out.append(_dot(x + 8 + 9 * n, 10, 3.25, day["status"], what, 1))
+    return "".join(out)
+
+
 def badge(seal: Mapping[str, Any]) -> str:
     """Return the seal as a small flat badge for a README, its facts in its title."""
     left = "agentic seal" if seal.get("issued_by") else "agentic seal preview"
@@ -140,7 +206,8 @@ def badge(seal: Mapping[str, Any]) -> str:
     if seal.get("checks_itself") in CHECKS:
         right += f" · {CHECKS[seal['checks_itself']]}"
     width_left, width_right = 8 + 7 * len(left), 10 + 7 * len(right)
-    total = width_left + width_right
+    days = days_of(seal)
+    total = width_left + width_right + (8 + 9 * len(days) if days else 0)
     title = (
         f"{seal['name']}: {seal['status']} for {seal.get('week')}, generator "
         f"{seal.get('generator')}, beacon round {seal.get('round')}. {seal['statement']}"
@@ -155,7 +222,7 @@ def badge(seal: Mapping[str, Any]) -> str:
         '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">'
         f'<text x="6" y="14">{escape(left)}</text>'
         f'<text x="{width_left + 6}" y="14">{escape(right)}</text>'
-        "</g></svg>\n"
+        "</g>" + _badge_days(days, width_left + width_right) + "</svg>\n"
     )
 
 
@@ -172,7 +239,9 @@ def svg(seal: Mapping[str, Any]) -> str:
     After the project's draft mark: a navy disc, two rings, AGENTIC above and DATACENTER
     below, a circuit A between rows of racks, and under it the week and how many of its
     runs passed. Green when every run passed, orange when one did not, grey when nothing
-    could be judged.
+    could be judged. A seal with its days (ADR 0067) has below it a row of seven dots,
+    Monday to Sunday, a letter under each, and the week's line; the dots take no part in
+    the colour of the rings.
     """
     ring = COLOURS[str(seal["status"])]
     if seal["status"] == "GREY":
@@ -200,10 +269,17 @@ def svg(seal: Mapping[str, Any]) -> str:
             ("M126 140 L126 150", 126, 150),
         )
     )
-    label = escape(f"Agentic seal: {seal['status']}, {week}", {'"': "&quot;"})
+    days = days_of(seal)
+    said = f"Agentic seal: {seal['status']}, {week}"
+    if days:
+        said += "; days: " + ", ".join(f"{LETTERS[n]} {DAYS[d['status']]}"
+                                       for n, d in enumerate(days))  # fmt: skip
+    label = escape(said, {'"': "&quot;"})
+    # With its days the picture is taller: the dots are below the seal, never on it.
+    high = 316 if days else 240
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"'
-        f' role="img" aria-label="{label}">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="240" height="{high}"'
+        f' viewBox="0 0 240 {high}" role="img" aria-label="{label}">'
         f"<title>{escape(_title(seal))}</title>"
         "<defs>"
         '<path id="top" d="M30 120 A90 90 0 0 1 210 120"/>'
@@ -246,5 +322,6 @@ def svg(seal: Mapping[str, Any]) -> str:
             ' font-family="Verdana,DejaVu Sans,sans-serif" opacity="0.8">'
             "PREVIEW · NOT ISSUED</text>"
         )
+        + (_dots(days, seal) if days else "")
         + "</svg>\n"
     )

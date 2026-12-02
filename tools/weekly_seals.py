@@ -25,6 +25,12 @@ Then the seal is judged here, by one rule for everyone (``weekly_seal.judge``), 
 written to ``seals/<id>/<week>.json`` and ``.svg`` in the registry, with
 ``latest.svg`` and ``latest-badge.svg``. A system that took part before and not this
 week gets a grey seal for the week, so an old green is never shown for a new week.
+
+A seal also carries the seven days of its week, a dot for each, from the system's daily
+runs (ADR 0067, ``seal_days.py``); they are looked up again until each is settled, and
+never change the seal's status. A run named as a daily run (``DAILY_TITLE``) is never
+the run that counts for a week.
+
 Nothing of a participant is run. A token is read from ``ADC_SEALS_TOKEN`` or
 ``GITHUB_TOKEN``.
 """
@@ -148,6 +154,16 @@ def branch(entry: Mapping[str, Any]) -> str:
 
 #: The events of the participant workflow that make the week's report (examples/ci).
 WEEKLY_EVENTS = ("schedule", "workflow_dispatch")
+#: The name the participant workflow gives a daily run (``run-name``). A daily run is
+#: never the run that counts for a week; it gives a day under the seal (ADR 0067).
+DAILY_TITLE = "agentic-datacenter daily"
+
+
+def daily(run: Mapping[str, Any]) -> bool:
+    """Whether a run is named as a daily run of the participant workflow."""
+    return run.get("display_title") == DAILY_TITLE
+
+
 #: Pages of runs read for a week, of 100 each.
 MAX_PAGES = 20
 
@@ -250,7 +266,8 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
     )  # fmt: skip
     candidates = [
         r for r in runs if r.get("head_branch") == branch(entry) and r.get("event") in WEEKLY_EVENTS
-    ]
+        and not daily(r)
+    ]  # fmt: skip
     record = seals / "first-runs" / f"{week}.json"
     if record.is_file():
         kept = json.loads(record.read_text(encoding="utf-8"))
@@ -453,6 +470,28 @@ def _over(week: str) -> bool:
     return weekly.canonical(week) < weekly.canonical(weekly.this_week())
 
 
+def _days(entry: Mapping[str, Any], week: str, kept: Any, get: Get, seals: Path,
+          verify: Verify) -> list[dict[str, str]]:  # fmt: skip
+    """The seven days under the seal, from the system's daily runs (ADR 0067, seal_days.py)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import seal_days  # noqa: PLC0415
+
+        return seal_days.days(entry, week, kept, get, seals, verify)
+    except Exception:  # noqa: BLE001 - the days never stop a seal; they stay as they were
+        return list(kept) if isinstance(kept, list) else []
+
+
+def _write(seals: Path, week: str, seal: Mapping[str, Any]) -> None:
+    """Write a seal of *week*, and the latest pictures when it is the newest week."""
+    (seals / f"{week}.json").write_text(json.dumps(seal, indent=2, sort_keys=True) + "\n")
+    (seals / f"{week}.svg").write_text(weekly_seal.svg(seal))
+    newest = max(p.stem for p in seals.glob("*-W*.json"))
+    if newest == week:
+        (seals / "latest.svg").write_text(weekly_seal.svg(seal))
+        (seals / "latest-badge.svg").write_text(weekly_seal.badge(seal))
+
+
 def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
           verify: Verify = _gh_verify) -> list[dict[str, Any]]:  # fmt: skip
     """Issue the seal of *week* to every system that took part; return what was issued.
@@ -481,6 +520,11 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
                 if listed != kept.get("later_runs", []):
                     kept["later_runs"] = listed
                     kept_path.write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n")
+            # The days under it go on until the week ends; its status never changes.
+            days = _days(entry, week, kept.get("days"), get, seals, verify)
+            if days != kept.get("days"):
+                kept["days"] = days
+                _write(seals, week, kept)
             print(f"{entry['id']}: {week} keeps the seal it has, {kept.get('status')}")
             continue
         seal, why, final = None, "", ""
@@ -538,12 +582,8 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
             " report, checked against the week's draw. A weekly result, not a certification."
         )
         seals.mkdir(parents=True, exist_ok=True)
-        (seals / f"{week}.json").write_text(json.dumps(seal, indent=2, sort_keys=True) + "\n")
-        (seals / f"{week}.svg").write_text(weekly_seal.svg(seal))
-        newest = max(p.stem for p in seals.glob("*-W*.json"))
-        if newest == week:
-            (seals / "latest.svg").write_text(weekly_seal.svg(seal))
-            (seals / "latest-badge.svg").write_text(weekly_seal.badge(seal))
+        seal["days"] = _days(entry, week, None, get, seals, verify)
+        _write(seals, week, seal)
         print(f"{entry['id']}: {seal['status']} for {week}")
         issued.append(seal)
     return issued
@@ -759,7 +799,8 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
                       _advice("no_schedule", entry))  # fmt: skip
     span = f"created={(now - LOOK_BACK).date().isoformat()}..{now.date().isoformat()}"
     runs = sorted((r for r in _listing(get, repository, workflow, span)
-                   if r.get("status") == "completed" and r.get("event") in WEEKLY_EVENTS),
+                   if r.get("status") == "completed" and r.get("event") in WEEKLY_EVENTS
+                   and not daily(r)),  # a daily run is never the week's (ADR 0067)
                   key=lambda r: (_number(r), int(r["id"])),
                   reverse=True)[:PREVIEW_RUNS]  # fmt: skip
     why_none: list[str] = []
