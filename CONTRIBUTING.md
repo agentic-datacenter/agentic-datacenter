@@ -12,6 +12,8 @@ Most of what this project needs from others takes no pull request, no setup and 
 | Take part with a system of your own | [Register](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml) | Three fields; your code stays where it is |
 | Share a result | The "Gate result" form | The card your run wrote |
 | Report something that does not work, or is unclear | The "Problem or question" form | What you ran and what you saw |
+| Test a system that checks evidence, not one that decides | [The verification track](docs/guides/verify-evidence.md) | One command that reads one evidence bundle |
+| Add a maker's equipment to the registry | [Send one datasheet](docs/guides/bring-your-own-equipment.md), by e-mail or [the equipment form](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=equipment-registration.yml) | A link or a document |
 | Add a country's grid connection requirements, or correct or complete one | [The grid form](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=grid-requirements.yml), in words | The document you read, and its numbers |
 | Offer measured data from a plant | [Contribute data](docs/calibration/contribute-data.md), privately | An e-mail |
 
@@ -21,7 +23,7 @@ Everything from here on is for a change to the simulator's own code.
 
 ## Setup and checks
 
-Requires [uv](https://docs.astral.sh/uv/). Python 3.12 is selected by `.python-version` and fetched by `uv` if missing.
+Requires [uv](https://docs.astral.sh/uv/) ([how to install it](https://docs.astral.sh/uv/getting-started/installation/)). Python 3.12 is selected by `.python-version` and fetched by `uv` if missing.
 
 ```sh
 uv sync                 # eight of the ten packages and the tools, without REMORA and the IEC 61850 server
@@ -39,7 +41,7 @@ uv run python tools/core_contracts.py build/importlinter-core.toml && uv run lin
 uv run agentic-datacenter modules lock --check
 uv run agentic-datacenter profile schema --check
 uv run python tools/gen_reference.py --check
-uv run mkdocs build --strict
+uv run --group docs mkdocs build --strict
 uv run pytest -n auto --dist loadfile     # about 8 minutes on eight cores, against about 45 in one process
 ```
 

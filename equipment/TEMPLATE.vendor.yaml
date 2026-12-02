@@ -1,6 +1,7 @@
 # A maker's own entry (ADR 0034). Copy it to equipment/<module>/<id>.yaml, fill it in,
 # add your source to sources.yaml (see TEMPLATE.source.yaml) and run:
 #   uv run agentic-datacenter equipment check equipment/<module>/<id>.yaml
+# Before it is in sources.yaml, name its file instead: --source your-source.yaml.
 # An entry from a maker is under CC-BY-4.0 (equipment/licences/CC-BY-4.0.txt), with the
 # attribution its source names. It is not under the contribution terms of CONTRIBUTING.md.
 id: example.maker_model_variant
