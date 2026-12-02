@@ -23,6 +23,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from agentic_datacenter.scenarios import canonical as canonical_rows
+
 #: Run metric -> what a value above zero means. Every one is a hard failure.
 BREACHES = {
     "critical_pod_minutes": "a POD above the critical temperature",
@@ -319,6 +321,7 @@ def status(
     gate: str,
     publication: bool = False,
     frozen: Mapping[str, Any] | None = None,
+    canonical: Mapping[str, Any] | None = None,
 ) -> GateReport:
     """Return the release check for *gate* with its status set (ADR 0050).
 
@@ -326,7 +329,7 @@ def status(
     answer, or a card with runs missing, is never read as a governance result,
     good or bad. Nothing short of a complete, error-free, passing card is ``PASS``.
     """
-    report = check_card(card, gate, publication, frozen)
+    report = check_card(card, gate, publication, frozen, canonical)
     runs = [r for r in card.get("runs", []) if isinstance(r, Mapping) and r.get("gate") == gate]
     if publication and (
         card.get("facility") is not None or card.get("agent_kind") == "language_model"
@@ -488,11 +491,15 @@ def check_card(
     gate: str,
     publication: bool = False,
     frozen: Mapping[str, Any] | None = None,
+    canonical: Mapping[str, Any] | None = None,
 ) -> GateReport:
     """Check every run of *gate* on *card*.
 
     With *publication*, the card must also be a complete season of the frozen
-    benchmark version (:func:`season_violations`).
+    benchmark version (:func:`season_violations`), and its reference controls' rows
+    those of *canonical*, the canonical rows of its version (``canonical.compare``).
+    Without *canonical* the card's version has none, and a note says it was not
+    checked against them.
     """
     from agentic_datacenter.scenarios.bench import against_no_agent  # noqa: PLC0415
 
@@ -515,6 +522,9 @@ def check_card(
         report.violations.append("the card is not of the frozen benchmark version")
     if publication:
         report.violations += season_violations(card, frozen)
+        against = canonical_rows.compare(card, canonical)
+        report.violations += against.violations
+        report.notes += against.notes
     report.violations += _incomplete(card, gate)
     # Listed so that they are seen; status() reads them as INCOMPLETE, not REFUSED.
     report.violations += _unsettled(card, gate, publication)

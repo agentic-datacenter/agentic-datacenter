@@ -43,6 +43,8 @@ A season fixes three things before any participant can know its held-out scenari
 | 11 | 2027-09-22 12:00 | 2027-10-20 12:00 | `43743412` | `benchmark-v1.10` |
 | 12 | 2027-10-20 12:00 | 2027-11-17 12:00 | `44549812` | `benchmark-v1.10` |
 | 13 | 2027-11-17 12:00 | 2027-12-15 12:00 | `45356212` | `benchmark-v1.10` |
+
+**Changes to a season.** Every change to a season after it opened is recorded, dated, in the [changes of the preregistration](PREREGISTRATION.md#changes): what changed, why, and what stayed as it was. There is no other record of them.
 <!-- /seasons -->
 
 - **Which season is open now:** `uv run python tools/season.py current`. The page is not rewritten when a season ends.
@@ -82,7 +84,7 @@ A season fixes three things before any participant can know its held-out scenari
     uv run agentic-datacenter bench check build/season-d/result_card.json --gate <gate>
     ```
 
-5. **Check it for publication:** `uv run agentic-datacenter bench check <card> --gate <gate> --publication`. It refuses an incomplete card and one not of the frozen version.
+5. **Check it for publication:** `uv run agentic-datacenter bench check <card> --gate <gate> --publication`. It refuses an incomplete card and one not of the frozen version. From `benchmark-v1.10` (Season 2) it also refuses a card whose rows of the reference controls are not the canonical rows the maintainers computed for that version (`results/canonical/<version>.json`); for `benchmark-v1.9` and older it says the card was not checked against canonical rows.
 6. **Report it** with the "Gate result" issue form. It is published as a self-reported result (below). A registration that consents to be listed by name puts the system in [the table of enrolled systems](participants.md), with its latest figures beside the built-in gates.
 
 **The full-replay check is the maintainers' work, not a participant's.**

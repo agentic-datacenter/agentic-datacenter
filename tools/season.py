@@ -31,6 +31,12 @@ PLAN = REPO / "docs/bench/seasons.json"
 PAGE = REPO / "docs/bench/PUBLIC_TEST.md"
 START = "<!-- seasons: made by tools/season.py from docs/bench/seasons.json; do not edit -->"
 END = "<!-- /seasons -->"
+#: Under the calendar: where every change to a season is recorded. There is no other record.
+CHANGES = (
+    "**Changes to a season.** Every change to a season after it opened is recorded, dated, "
+    "in the [changes of the preregistration](PREREGISTRATION.md#changes): what changed, why, "
+    "and what stayed as it was. There is no other record of them."
+)
 
 
 def load(path: Path = PLAN) -> dict[str, Any]:
@@ -91,6 +97,7 @@ def calendar(plan: Mapping[str, Any] | None = None) -> str:
             t.replace("T", " ").replace(":00Z", "") for t in (s["opens"], s["deadline"])
         )
         lines.append(f"| {number} | {opens} | {closes} | `{s['round']}` | `{s['version']}` |")
+    lines += ["", CHANGES]
     return "\n".join(lines)
 
 

@@ -131,6 +131,7 @@ nav:
       - 0062 A verification track: design/adr/0062-a-verification-track.md
       - 0063 AACP as the evidence language: design/adr/0063-aacp-as-evidence-language.md
       - 0064 A site that reads back the plant: design/adr/0064-a-site-that-reads-back-the-plant.md
+      - 0065 Candidates for benchmark-v1.11: design/adr/0065-candidates-for-benchmark-v1-11.md
 validation:
   nav:
     omitted_files: ignore

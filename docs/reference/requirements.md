@@ -45,7 +45,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-BEN-014` | 37 | no | none | `tests/bench/test_cache.py` |
 | `ADC-BEN-015` | 38 | no | none | `tests/conformance/test_weekly_generator_2.py` |
 | `ADC-BEN-016` | 44 | no | none | `tests/conformance/test_audit2_seals.py`<br>`tests/conformance/test_status_controls.py`<br>`tests/conformance/test_weekly_recount.py`<br>`tests/conformance/test_weekly_seal.py`<br>`tests/conformance/test_weekly_seals.py` |
-| `ADC-BEN-017` | 39 | no | none | `tests/conformance/test_check_results.py`<br>`tests/conformance/test_check_results_inventory.py` |
+| `ADC-BEN-017` | 39 | no | none | `tests/conformance/test_canonical_rows.py`<br>`tests/conformance/test_check_results.py`<br>`tests/conformance/test_check_results_inventory.py` |
 | `ADC-BEN-018` | 41 | no | none | `tests/conformance/test_recovery_scenarios.py` |
 | `ADC-BEN-019` | 46 | no | none | `tests/conformance/test_status_controls.py`<br>`tests/conformance/test_verification_track.py` |
 | `ADC-CI-001` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_ci.py`<br>`tests/conformance/test_traceability.py` |

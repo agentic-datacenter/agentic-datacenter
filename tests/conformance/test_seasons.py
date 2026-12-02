@@ -100,6 +100,14 @@ def test_the_calendar_on_the_page_is_the_one_the_rule_gives(tool: ModuleType) ->
         assert f"| {number} | " in page and str(tool.season(number)["round"]) in page
 
 
+def test_the_calendar_says_where_every_change_to_a_season_is_recorded(tool: ModuleType) -> None:
+    """The dated entries of the preregistration are the record; there is no other ledger."""
+    made = tool.calendar()
+    assert "after it opened" in made and "(PREREGISTRATION.md#changes)" in made
+    preregistration = (REPO / "docs/bench/PREREGISTRATION.md").read_text(encoding="utf-8")
+    assert "\n## Changes\n" in preregistration
+
+
 def test_the_command_says_which_season_is_open(
     tool: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
