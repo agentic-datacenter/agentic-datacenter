@@ -101,6 +101,7 @@ jobs:
     needs: record
     if: needs.record.outputs.recorded == 'true'
     runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 10
     permissions:
       contents: read
@@ -111,6 +112,7 @@ jobs:
         with:
           name: daily-records
           path: records
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: records/**/*.json

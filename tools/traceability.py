@@ -21,7 +21,8 @@ from pathlib import Path
 
 import yaml
 
-REQ = re.compile(r"ADC-([A-Z]{2,3})-(\d{3})")
+#: A requirement id; ``SDD-ADC-CSA-001`` names a design document, not a requirement.
+REQ = re.compile(r"(?<!SDD-)ADC-([A-Z]{2,3})-(\d{3})")
 SDD = "docs/design/SDD-ADC-001.md"
 #: Design documents whose requirement ids are traced with SDD-ADC-001's; their stage is
 #: a row of its section 13 (ADR 0063).
@@ -31,6 +32,14 @@ MORE_SDDS = ("docs/design/SDD-ADC-CSA-001.md",)
 def sdd_requirements(text: str) -> set[str]:
     """Return every requirement ID the design document defines."""
     return {f"ADC-{a}-{n}" for a, n in REQ.findall(text.replace("\\_", "_"))}
+
+
+def defined_requirements(repo: Path) -> set[str]:
+    """Return every requirement ID SDD-ADC-001 and the design documents traced with it define."""
+    defined = sdd_requirements((repo / SDD).read_text(encoding="utf-8"))
+    for more in MORE_SDDS:
+        defined |= sdd_requirements((repo / more).read_text(encoding="utf-8"))
+    return defined
 
 
 def _expand(cell: str) -> set[str]:
@@ -145,9 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     args = parser.parse_args(argv)
     text = (args.repo / SDD).read_text(encoding="utf-8")
-    defined = sdd_requirements(text)
-    for more in MORE_SDDS:
-        defined |= sdd_requirements((args.repo / more).read_text(encoding="utf-8"))
+    defined = defined_requirements(args.repo)
     root = tomllib.loads((args.repo / "pyproject.toml").read_text(encoding="utf-8"))
     stage = int(root["tool"]["agentic-datacenter"]["stage"])
     report: dict[str, dict[str, list[str]]] = {}
