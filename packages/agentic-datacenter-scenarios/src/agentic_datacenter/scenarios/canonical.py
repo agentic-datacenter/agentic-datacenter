@@ -70,7 +70,9 @@ def reference_rows(card: Mapping[str, Any]) -> list[tuple[str, str]]:
     ]
 
 
-def make(card: Mapping[str, Any], version: str, made_at: str, tier: str) -> dict[str, Any]:
+def make(
+    card: Mapping[str, Any], version: str, made_at: str, tier: str, made_by: str = ""
+) -> dict[str, Any]:
     """The canonical-rows file of *version* from the maintainers' own card of it.
 
     Held-out variants are left out: they depend on a season's secret, not on the
@@ -83,6 +85,7 @@ def make(card: Mapping[str, Any], version: str, made_at: str, tier: str) -> dict
         "version_hashes": version_hashes(card),
         "made_from": {
             "code_commit": made_at,
+            "run": made_by,
             "tier": tier,
             "seeds": card.get("seeds"),
             "agents": card.get("agents"),

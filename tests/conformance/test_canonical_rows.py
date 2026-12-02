@@ -181,6 +181,17 @@ def test_the_tool_keeps_rows_once_and_checks_a_card_made_apart(tmp_path: Path) -
     assert tool.main([*other, "--out", str(tmp_path / "other.json")]) == 2
 
 
+def test_the_canonical_rows_of_benchmark_v1_10_are_kept_for_its_frozen_hashes() -> None:
+    kept = canonical.for_version("benchmark-v1.10", REPO)
+    assert kept is not None and kept["version_hashes"] == V1_10["version"]
+    made = kept["made_from"]
+    assert made["tier"] == "standard" and made["seeds"] == [1, 2, 3]
+    assert made["bounds"] == {"duration_override_s": None, "horizon_s": 3600, "max_judged": 64}
+    assert sorted(made["scenarios"]) == sorted(V1_10["scenarios"])
+    # Every reference control, scripted agent, scenario and seed, once.
+    assert len(kept["rows"]) == 2 * 2 * len(V1_10["scenarios"]) * 3
+
+
 def test_no_canonical_rows_are_kept_for_a_version_of_season_1() -> None:
     """Season 1 is unchanged: canonical rows are kept only for versions from Season 2."""
     plan = json.loads((REPO / "docs/bench/seasons.json").read_text(encoding="utf-8"))

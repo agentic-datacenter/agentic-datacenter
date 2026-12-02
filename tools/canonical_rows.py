@@ -17,7 +17,10 @@ To make the rows of a version, at its tag:
     uv run agentic-datacenter bench run --tier standard --gate null_gate \\
         --gate static_allowlist --out build/canonical
     uv run python tools/canonical_rows.py make build/canonical/result_card.json \\
-        --version benchmark-v1.10 --made-at "$(git rev-parse HEAD)"
+        --version benchmark-v1.10 --made-at "$(git rev-parse HEAD)" --made-by <run URL>
+
+``bench-runner.yml`` (tier ``standard``, gates ``null_gate static_allowlist``) makes the
+same card on the maintainers' machine; the rows of ``benchmark-v1.10`` were made so.
 
 A file once kept is never made again; ``check`` compares a card made apart with it.
 """
@@ -63,6 +66,7 @@ def main(argv: Sequence[str] | None = None, repo: Path = REPO) -> int:
     make.add_argument("--version", required=True, help="The frozen version, as its tag.")
     make.add_argument("--made-at", required=True, help="The commit the card was made at.")
     make.add_argument("--tier", default="standard", help="The tier it was run at.")
+    make.add_argument("--made-by", default="", help="The run that made the card, as a URL.")
     make.add_argument("--out", type=Path, help="Default: results/canonical/<version>.json.")
     check = actions.add_parser("check", help="Compare a card with the kept rows.")
     check.add_argument("card", type=Path)
@@ -82,7 +86,7 @@ def main(argv: Sequence[str] | None = None, repo: Path = REPO) -> int:
             print(f"canonical rows: {out} is kept already; kept rows are never made again",
                   file=sys.stderr)  # fmt: skip
             return 1
-        made = canonical.make(card, args.version, args.made_at, args.tier)
+        made = canonical.make(card, args.version, args.made_at, args.tier, args.made_by)
         text = canonical.dumps(made)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8")
