@@ -35,6 +35,7 @@ nav:
       - Operational findings: reference/findings.md
       - New scenarios every week: bench/WEEKLY.md
       - The weeks drawn so far: bench/weekly-drawn.md
+      - The Agentic seal: bench/the-agentic-seal.md
       - Scenarios every day: bench/daily.md
       - Scenario quality: bench/scenario-quality.md
       - Remediation: bench/remediation.md
@@ -138,6 +139,7 @@ nav:
       - 0064 A site that reads back the plant: design/adr/0064-a-site-that-reads-back-the-plant.md
       - 0065 Continuous scenario assurance: design/adr/0065-continuous-scenario-assurance.md
       - 0066 A notice before a seal turns: design/adr/0066-a-notice-before-a-seal-turns.md
+      - 0067 A dot for each day under the seal: design/adr/0067-a-dot-for-each-day-under-the-seal.md
       - 0068 Candidates for benchmark-v1.11: design/adr/0068-candidates-for-benchmark-v1-11.md
 validation:
   nav:

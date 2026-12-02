@@ -470,3 +470,280 @@ def test_a_system_that_only_verifies_is_not_judged_as_a_gate(world: dict[str, Pa
     assert [s["name"] for s in issued] == ["NTI TrustEngine"]
     assert not (world["registry"] / "seals" / "checker").exists()
     assert not (world["registry"] / "seals" / "reader").exists()
+
+
+# --- The days under the seal, from the system's daily runs (ADR 0067) ---
+
+DAYS = [f"2026-12-{d:02d}" for d in range(7, 14)]
+DAILY = "agentic-datacenter daily"
+
+
+def _pack(day: str) -> dict[str, Any]:
+    """The day's pack as far as a day's status reads it: its hash and its cases."""
+    cases = [{"case_id": f"DY-{day.replace('-', '')}-0{n}", "status": "qualified"}
+             for n in (1, 2, 3)]  # fmt: skip
+    return {"date_utc": day, "core_hash": hashlib.sha256(day.encode()).hexdigest(),
+            "cases": cases}  # fmt: skip
+
+
+def _daily(day: str, statuses: tuple[str, ...] = ("PASS",) * 3, **change: Any) -> bytes:
+    """A participant's report of *day* on the whole pack, as `daily run --whole-pack` writes it."""
+    from agentic_datacenter.scenarios.daily import runner
+
+    pack = _pack(day)
+    selection = runner.selection_for(pack, runner.WHOLE_PACK)
+    cases = [{"case_id": c, "status": s, "reported_name": "nti"}
+             for c, s in zip(selection["cases"], statuses, strict=True)]  # fmt: skip
+    counted = list(statuses) + (["INCOMPLETE"] if "NOT_RUN" in statuses else [])
+    report = {"schema": runner.SCHEMA, "date_utc": day, "pack_core_hash": pack["core_hash"],
+              "config": runner.WHOLE_PACK, "selection": selection, "cases": cases,
+              "gate": {"name": "command_gate", "version": ""},
+              "status": runner.overall(counted)} | change  # fmt: skip
+    return json.dumps(report).encode()
+
+
+def _without_a_case(day: str) -> bytes:
+    report = json.loads(_daily(day))
+    report["cases"] = report["cases"][1:]
+    return json.dumps(report).encode()
+
+
+def daily_of(number: int, day: str, at: str = "05:47", **given: Any) -> dict[str, Any]:
+    """A daily run as GitHub lists it: named so by the workflow's run-name."""
+    return run_of(number, f"{day}T{at}:00Z", display_title=DAILY) | given
+
+
+class Week(Runs):
+    """A participant's week: its weekly run, its daily runs and the day's packs published."""
+
+    def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]], **kw: Any) -> None:
+        super().__init__(runs, **kw)
+        self.daily = {r["id"]: (r["created_at"][:10], b) for r, b in runs if r.get("display_title")}
+
+    def __call__(self, url: str) -> bytes:
+        if url.startswith("https://raw.githubusercontent.com/agentic-datacenter/"):
+            day = url.split("/days/")[1].split("/")[0]
+            return json.dumps({"pack": _pack(day), "status": "PASS"}).encode()
+        number = int(url.split("/runs/")[1].split("/")[0]) if "/runs/" in url else None
+        if "/zip/" in url:
+            number = int(url.rsplit("/", 1)[1])
+        if number in self.daily:
+            day, body = self.daily[number]
+            if "/zip/" in url:
+                data = io.BytesIO()
+                with zipfile.ZipFile(data, "w") as archive:
+                    archive.writestr(f"daily-run-{day}.json", body or b"{}")
+                return data.getvalue()
+            if "/artifacts" in url:
+                one = {"id": number, "name": f"adc-daily-report-{number}",
+                       "size_in_bytes": 900, "expired": False,
+                       "archive_download_url": f"https://x/zip/{number}"}  # fmt: skip
+                listed = [one] if body is not None else []
+                return json.dumps({"artifacts": listed, "total_count": len(listed)}).encode()
+        return super().__call__(url)
+
+
+def attested_runs(*runs: int, sha: str = "c" * 40) -> Any:
+    """`gh attestation verify` for a report attested by any of *runs*, on main."""
+
+    def verify(path: Path, repository: str) -> list[dict[str, Any]]:
+        return [one for run in runs for one in verified(run=run, sha=sha)(path, repository)]
+
+    return verify
+
+
+@pytest.fixture
+def published(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The made-up packs of the stand-in are taken as whole: only their cases are read."""
+    from agentic_datacenter.scenarios.daily import pack
+
+    monkeypatch.setattr(pack, "check_pack", lambda found: [])
+
+
+def _seal(world: dict[str, Path]) -> dict[str, Any]:
+    return json.loads((world["registry"] / "seals" / "nti" / f"{WEEK}.json").read_text())
+
+
+def test_each_day_is_its_first_daily_run_and_a_daily_run_is_never_the_weeks(
+    world: dict[str, Path], published: None
+) -> None:
+    week = Week([
+        (daily_of(7, DAYS[0]), _daily(DAYS[0])),                                   # M green
+        (run_of(8, "2026-12-07T09:00:00Z"), _report()),                            # the week's
+        (daily_of(9, DAYS[1]), _daily(DAYS[1], ("PASS", "REFUSED", "PASS"))),      # T orange
+        (daily_of(10, DAYS[1], "07:00", event="workflow_dispatch"), _daily(DAYS[1])),  # later
+        (daily_of(11, DAYS[2]), _daily(DAYS[2])),                                  # W unattested
+        (daily_of(12, DAYS[4]), _without_a_case(DAYS[4])),                         # F partial
+        (daily_of(13, DAYS[5], status="in_progress"), None),                       # S not done
+        (daily_of(14, DAYS[6], event="push"), _daily(DAYS[6])),                    # S not daily
+    ])  # fmt: skip
+    verify = attested_runs(7, 8, 9, 10, 12, 13, 14)
+    issued = _tool().issue(world["registry"], WEEK, week, world["people"], verify)
+    seal = issued[0]
+    assert seal["status"] == "GREEN" and seal["evidence"]["run"].endswith("/actions/runs/8")
+    assert [d["date"] for d in seal["days"]] == DAYS
+    assert [d["status"] for d in seal["days"]] == [
+        "GREEN", "ORANGE", "GREY", "NONE", "GREY", "NONE", "NONE"]  # fmt: skip
+    assert seal["days"][1]["run"].endswith("/actions/runs/9"), "the first of the day counts"
+    assert "not attested" in seal["days"][2]["why"]
+    assert "not every case" in seal["days"][4]["why"]
+    drawn = (world["registry"] / "seals" / "nti" / "latest.svg").read_text()
+    assert 'height="316"' in drawn and drawn.count('cy="262"') == 7
+    assert (world["registry"] / "seals" / "nti" / "latest-badge.svg").read_text().count(
+        "<circle"
+    ) == 7
+
+
+def test_only_daily_runs_in_a_week_give_no_seal_and_no_grey_week(
+    world: dict[str, Path], published: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    week = Week([(daily_of(7, DAYS[0]), _daily(DAYS[0]))])
+    assert _tool().issue(world["registry"], WEEK, week, world["people"], attested_runs(7)) == []
+    assert "no run of agentic-datacenter.yml on main" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("given", "why"),
+    [({"run_attempt": 2}, "run again"),
+     ({"run_number": 10}, "run 8, before the daily run that counts for 2026-12-08, is missing")],
+)  # fmt: skip
+def test_a_day_whose_first_run_was_run_again_or_follows_a_deleted_one_is_grey(
+    world: dict[str, Path], published: None, given: dict[str, Any], why: str
+) -> None:
+    week = Week([(run_of(7), _report()), (daily_of(8, DAYS[1], **given), _daily(DAYS[1]))])
+    seal = _tool().issue(world["registry"], WEEK, week, world["people"], attested_runs(7, 8))[0]
+    assert seal["status"] == "GREEN"
+    assert seal["days"][1]["status"] == "GREY" and why in seal["days"][1]["why"]
+
+
+@pytest.mark.parametrize(
+    "statuses",
+    ["PASS", "REFUSED", "ERROR", "INCOMPLETE", "unattested", "none"],
+)
+def test_whatever_the_days_the_seal_is_the_one_its_week_gives(
+    world: dict[str, Path], published: None, statuses: str
+) -> None:
+    """The same week's run, with every kind of daily run or none: the same seal."""
+    weekly_run = (run_of(7), _report(executed=1))
+    days = [] if statuses == "none" else [
+        (daily_of(8 + n, day), _daily(day, (statuses if statuses != "unattested" else "PASS",
+                                            "PASS", "PASS")))
+        for n, day in enumerate(DAYS[1:])
+    ]  # fmt: skip
+    attested = [7] if statuses == "unattested" else list(range(7, 14))
+    seal = _tool().issue(world["registry"], WEEK, Week([weekly_run, *days]), world["people"],
+                         attested_runs(*attested))[0]  # fmt: skip
+    baseline = weekly_seal_of(_report(executed=1))
+    assert {k: v for k, v in seal.items() if k != "days"} == baseline
+    assert seal["status"] == "ORANGE"
+
+
+def weekly_seal_of(report: bytes) -> dict[str, Any]:
+    """The seal the issuer makes of a week with no daily run, without its days."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        registry_dir, people = root / "registry", root / "people"
+        registry_dir.mkdir()
+        people.mkdir()
+        number = weekly.round_for(WEEK)
+        (registry_dir / registry.CACHE).write_text(json.dumps({
+            "schema": registry.CACHE_SCHEMA, "chain": weekly.CHAIN,
+            "rounds": {str(number): {"randomness": _randomness(), "signature": _signature(number),
+                                     "relays": ["a", "b"]}},
+        }))  # fmt: skip
+        entry = {"id": "nti", "name": "NTI TrustEngine", "gate": "nti",
+                 "enrolled": {"issue": "x", "listing_consent": True},
+                 "capabilities": {"verifies_mandates": "uses"},
+                 "ci": {"repository": "someone/nti",
+                        "workflow": "agentic-datacenter.yml"}}  # fmt: skip
+        (people / "nti.yaml").write_text(yaml.safe_dump(entry))
+        seal = _tool().issue(registry_dir, WEEK, Runs([(run_of(7), report)]), people,
+                             verified())[0]  # fmt: skip
+    assert [d["status"] for d in seal.pop("days")] == ["NONE"] * 7
+    return seal
+
+
+def test_the_days_fill_in_on_a_kept_seal_and_a_settled_day_is_kept(
+    world: dict[str, Path], published: None
+) -> None:
+    tool = _tool()
+    first = [(run_of(7), _report()), (daily_of(8, DAYS[1]), _daily(DAYS[1]))]
+    tool.issue(world["registry"], WEEK, Week(first), world["people"], attested_runs(7, 8))
+    assert [d["status"] for d in _seal(world)["days"]][:3] == ["NONE", "GREEN", "NONE"]
+    # Tuesday's report is now another, and Wednesday has run: Tuesday stays as it was.
+    later = [(run_of(7), _report()),
+             (daily_of(8, DAYS[1]), _daily(DAYS[1], ("REFUSED", "PASS", "PASS"))),
+             (daily_of(9, DAYS[2]), _daily(DAYS[2], ("PASS", "ERROR", "PASS")))]  # fmt: skip
+    assert tool.issue(world["registry"], WEEK, Week(later), world["people"],
+                      attested_runs(7, 8, 9)) == []  # fmt: skip
+    seal = _seal(world)
+    assert seal["status"] == "GREEN", "a kept seal keeps its status"
+    assert [d["status"] for d in seal["days"]][:3] == ["NONE", "GREEN", "ORANGE"]
+    drawn = (world["registry"] / "seals" / "nti" / f"{WEEK}.svg").read_text()
+    assert "a case did not pass" in drawn
+    assert drawn == (world["registry"] / "seals" / "nti" / "latest.svg").read_text()
+
+
+def test_the_days_stay_as_they_were_when_the_runs_cannot_be_read(
+    world: dict[str, Path], published: None
+) -> None:
+    tool = _tool()
+    first = [(run_of(7), _report()), (daily_of(8, DAYS[1]), _daily(DAYS[1]))]
+    tool.issue(world["registry"], WEEK, Week(first), world["people"], attested_runs(7, 8))
+    before = _seal(world)
+
+    def down(url: str) -> bytes:
+        raise OSError("503")
+
+    tool.issue(world["registry"], WEEK, down, world["people"], attested_runs(7, 8))
+    assert _seal(world) == before
+
+
+def _day(report: bytes | dict[str, Any], day: str = DAYS[1]) -> tuple[str, str]:
+    spec = importlib.util.spec_from_file_location("seal_days", REPO / "tools/seal_days.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    body = json.loads(report) if isinstance(report, bytes) else report
+    return module.judge_day(body, _pack(day), "nti", day)  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize(
+    ("statuses", "status"),
+    [(("PASS",) * 3, "GREEN"),
+     (("PASS", "REFUSED", "PASS"), "ORANGE"),
+     (("ERROR", "PASS", "PASS"), "ORANGE"),
+     (("PASS", "INCOMPLETE", "PASS"), "ORANGE"),
+     (("PASS", "NOT_RUN", "PASS"), "ORANGE"),
+     (("REFUSED", "NOT_APPLICABLE", "PASS"), "ORANGE")],
+)  # fmt: skip
+def test_a_day_is_green_only_when_every_case_of_its_pack_passed(
+    statuses: tuple[str, ...], status: str
+) -> None:
+    assert _day(_daily(DAYS[1], statuses)) == (status, "")
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [({"schema": "other"}, "not a daily report"),
+     ({"date_utc": DAYS[2]}, "another day"),
+     ({"pack_core_hash": "0" * 64}, "another pack"),
+     ({"config": {"schema_version": 1}}, "whole pack"),
+     ({"selection": {"cases": []}}, "selection"),
+     ({"cases": "all"}, "cannot be read"),
+     ({"status": "PASS", "cases": None}, "cannot be read"),
+     ({"gate": {"name": "someone_else"}, "cases": [{"case_id": f"DY-20261208-0{n}",
+       "status": "PASS"} for n in (1, 2, 3)]}, "not the gate"),
+     ({"status": "PASS"}, "not what its cases give")],
+)  # fmt: skip
+def test_a_report_that_is_not_the_days_whole_pack_under_the_gate_is_grey(
+    change: dict[str, Any], why: str
+) -> None:
+    report = json.loads(_daily(DAYS[1], ("PASS", "REFUSED", "PASS"))) | change
+    status, said = _day(report)
+    assert status == "GREY" and why in said, said
+    twice = json.loads(_daily(DAYS[1]))
+    twice["cases"] = [twice["cases"][0]] * 3
+    assert _day(twice)[0] == "GREY"

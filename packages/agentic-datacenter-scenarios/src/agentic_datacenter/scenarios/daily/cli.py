@@ -108,6 +108,11 @@ def main(argv: Sequence[str]) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 -
     p.add_argument("--config", type=Path)
     p.add_argument("--categories", help="Comma-separated categories, instead of a config.")
     p.add_argument("--max-cases", type=int, default=4)
+    p.add_argument(
+        "--whole-pack",
+        action="store_true",
+        help="Run every qualified case of the pack, as the daily dots under a seal ask.",
+    )
     p.add_argument("--gate", required=True)
     p.add_argument("--gate-version", default="")
     p.add_argument("--profile", type=Path, default=Path("profiles/generic_dc.yaml"))
@@ -364,7 +369,13 @@ def _run(args: argparse.Namespace, repo: Path) -> int:
     try:
         pack = packs.read(args.pack)
         budget: float | None = None
-        if args.config:
+        if args.whole_pack and (args.config or args.categories):
+            raise cfg.ConfigError("--whole-pack runs every case: no --config or --categories")
+        # A whole pack: every qualified case, as a report under WHOLE_PACK names it.
+        config: cfg.DailyConfig | None = None
+        if args.whole_pack:
+            pass
+        elif args.config:
             config = cfg.load(args.config, repo)
             budget = config.wall_time_budget_minutes * 60.0
         else:
@@ -372,7 +383,7 @@ def _run(args: argparse.Namespace, repo: Path) -> int:
             config = cfg.parse({"schema_version": 1, "daily": {
                 "categories": cats or list(cfg.DEFAULT_CATEGORIES), "max_cases": args.max_cases,
             }}, repo)  # fmt: skip
-        raw = dict(config.raw)
+        raw = dict(runner.WHOLE_PACK) if config is None else dict(config.raw)
         gates = load_gates()
         if args.gate in ("csa_reference",):
             factory = control_factory("reference")

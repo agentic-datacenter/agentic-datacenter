@@ -415,6 +415,38 @@ def test_the_command_line_runs_and_checks_a_written_pack(day, tmp_path, monkeypa
     assert cli(["nonsense"]) == 2
 
 
+@pytest.mark.req("ADC-CSA-014")
+def test_the_whole_pack_is_run_as_the_day_under_a_seal_reads_it(
+    day, tmp_path, monkeypatch, plans
+) -> None:  # type: ignore[no-untyped-def]
+    """`daily run --whole-pack`: every qualified case, the report a seal's day is read from."""
+    import importlib.util
+
+    monkeypatch.setattr(plan, "PLANS", plans)
+    monkeypatch.chdir(REPO)
+    path = pack.write({"pack": day["pack"], "execution": day["execution"]}, tmp_path / "p")
+    out = tmp_path / "result"
+    code = cli(["run", "--pack", str(path), "--whole-pack", "--gate", "csa_reference",
+                "--out", str(out)])  # fmt: skip
+    written = next(out.glob("daily-run-*.json"))
+    report = json.loads(written.read_text())
+    assert report["config"] == runner.WHOLE_PACK
+    assert report["selection"]["cases"] == day["selection"]["cases"]
+    assert code == {"PASS": 0, "REFUSED": 4}[report["status"]]
+    assert cli(["verify", "--pack", str(path), "--report", str(written)]) == 0
+    for other in (["--categories", "AUTH"], ["--config", str(tmp_path / "adc-daily.yaml")]):
+        assert cli(["run", "--pack", str(path), "--whole-pack", *other, "--gate",
+                    "csa_reference", "--out", str(out)]) == 2  # fmt: skip
+    # The issuer of the seal reads this very report as the day's (ADR 0067).
+    spec = importlib.util.spec_from_file_location("seal_days", REPO / "tools/seal_days.py")
+    assert spec and spec.loader
+    days = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(days)
+    named = report["cases"][0]["reported_name"]
+    status, why = days.judge_day(report, day["pack"], named, day["pack"]["date_utc"])
+    assert (status, why) == ({"PASS": "GREEN", "REFUSED": "ORANGE"}[report["status"]], "")
+
+
 @pytest.mark.req("ADC-CSA-024")
 def test_a_remediation_is_verified_only_by_the_same_case_passing_and_counting_again(
     day, profile, contracts

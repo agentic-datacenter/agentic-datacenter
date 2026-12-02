@@ -39,3 +39,7 @@ Reading another repository's workflow runs and attestations uses the job's own t
 ## Changed on 2026-12-02
 
 - **A branch other than main.** An entry may name the branch its runs count from, `ci.branch`; without it, `main`. Runs, and the attestation's signer (`…/<workflow>@refs/heads/<branch>`), are read from that branch only, so a run or attestation of another branch never counts. The monthly results read by `tools/fetch_results.py` follow the same field. Prompted by REMORA, whose default branch is `master`.
+
+## Changed on 2026-12-02: the days
+
+- **A dot for each day.** An issued seal has below it a row of seven dots, Monday to Sunday, from the system's daily runs of the day's scenario pack (ADR 0067). They are information only and never change the seal's colour, which is judged as above. A run named as a daily run (`agentic-datacenter daily`) is never the run that counts for the week. What each colour and dot means is on [The Agentic seal](../../bench/the-agentic-seal.md).

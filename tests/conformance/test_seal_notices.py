@@ -109,6 +109,17 @@ def test_a_preview_that_is_green_tells_nothing(people: dict[str, Path]) -> None:
     assert site.posted == []
 
 
+def test_a_daily_run_is_never_the_run_a_notice_is_about(people: dict[str, Path]) -> None:
+    """A daily run has no weekly report, and is never the week's run (ADR 0067)."""
+    daily = base.run_of(9, "2026-12-08T05:47:00Z", display_title=base.DAILY)
+    site = Site([(base.run_of(7), _report()), (daily, None)])
+    assert _notify(people, site) == [] and site.posted == []
+    # The weekly run gave no report: the notice names it, not the newer daily run.
+    site = Site([(base.run_of(7), None), (daily, None)])
+    _notify(people, site)
+    assert len(site.posted) == 1 and "run 7 (success) gives no weekly report" in site.posted[0]
+
+
 def test_a_preview_that_is_orange_is_told_once_with_why_and_by_when(
     people: dict[str, Path],
 ) -> None:
