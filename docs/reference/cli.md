@@ -8,13 +8,13 @@ Each command added by a package has its own `--help`. The list below is what the
 
 ```text
 usage: agentic-datacenter [-h]
-                          {modules,profile,run,agent,bench,daily,data,demo,equipment,facility,gate,grid,scenario,verify,weekly,whatif}
+                          {modules,profile,run,agent,bench,data,demo,equipment,facility,gate,grid,scenario,verify,weekly,whatif}
                           ...
 
 Data center OT simulator.
 
 positional arguments:
-  {modules,profile,run,agent,bench,daily,data,demo,equipment,facility,gate,grid,scenario,verify,weekly,whatif}
+  {modules,profile,run,agent,bench,data,demo,equipment,facility,gate,grid,scenario,verify,weekly,whatif}
     modules             Inspect the installed plant modules.
     profile             Check facility profiles.
     run                 Run a profile for a number of simulated seconds.
@@ -22,8 +22,6 @@ positional arguments:
                         and the language-model providers.
     bench               Benchmark gates over the scenario library, and merge,
                         freeze and check results.
-    daily               The ``daily`` command (entry point of
-                        ``agentic_datacenter.commands``).
     data                Write and check the manifest of a measured input
                         series.
     demo                Record a demo with a baseline and one or more gates.
