@@ -17,7 +17,7 @@ body:
 
         Only the exact version this issue names **at a season's deadline** is eligible for that season's hidden Track D. You may update the version at any time; a change counts from the next deadline. Close the issue to leave.
 
-        **What happens next.** Tick "Listed by name" and your entry, `docs/bench/participants/<id>.yaml`, is made from this form by itself and proposed for a maintainer to merge; you are told here. Then copy one workflow file and set one line, `ADC_GATE`. Without the tick your system is never named. [What an entry holds](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/bench/participants/README.md)
+        **What happens next.** Tick "Listed by name" and your entry, `docs/bench/participants/<id>.yaml`, is made from this form by itself and proposed for a maintainer to merge; you are told here. Then copy one workflow file and set one line, `ADC_GATE` (or `ADC_VERIFIER`, for a system that checks evidence). Without the tick your system is never named. [What an entry holds](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/bench/participants/README.md)
 
         [How the public test works](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/bench/PUBLIC_TEST.md) · [Integration guide](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/guides/bring-your-own-gate.md)
 
@@ -77,7 +77,7 @@ body:
     id: ci_repository
     attributes:
       label: Repository that runs the workflow (optional)
-      description: "Where you put examples/ci/agentic-datacenter.yml, such as owner/project. With it, each month's result of that workflow is read from its attested files, checked again here and added to your entry, with nothing to send."
+      description: "Where you put examples/ci/agentic-datacenter.yml (or, for a system that checks evidence, examples/ci/agentic-datacenter-verifier.yml, under that name), such as owner/project. It must be public, and the result is read from its main branch. With it, each month's result of that workflow is read from its attested files, checked again here and added to your entry, with nothing to send."
       placeholder: "owner/project"
 
   - type: textarea

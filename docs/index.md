@@ -4,7 +4,7 @@ Test autonomous data center operations before they reach production. A simulatio
 
 ## Try it
 
-[Open it in GitHub Codespaces](https://codespaces.new/agentic-datacenter/agentic-datacenter), or run it on your own machine, with git, Python 3.12 or later and [uv](https://docs.astral.sh/uv/):
+[Open it in GitHub Codespaces](https://codespaces.new/agentic-datacenter/agentic-datacenter), or run it on your own machine, with git, Python 3.12 or later and [uv](https://docs.astral.sh/uv/) ([how to install it](https://docs.astral.sh/uv/getting-started/installation/)):
 
 ```sh
 # no uv yet? curl -LsSf https://astral.sh/uv/install.sh | sh   (or: brew install uv, pipx install uv)
@@ -22,6 +22,8 @@ Open `build/first-run/index.html` to compare the same chiller trip with and with
 - **[Bring your equipment](guides/equipment.md):** use and contribute equipment models, each with its source and rights. Makers: [contribute one datasheet](guides/bring-your-own-equipment.md), by email or a short form; no code needed.
 - **[Bring your grid requirements](guides/bring-your-grid-requirements.md):** system operators, regulators and researchers share one public document or link, by email or a two-field form, and get an executable requirements profile back.
 - **[Bring your agent](guides/bring-your-own-agent.md):** a language model as the agent, through Anthropic, OpenAI, Gemini, Grok or any OpenAI-compatible endpoint. Optional; runs use the scripted agents unless you name a model. An agent of your own served over HTTP is planned.
+- **[Check evidence](guides/verify-evidence.md):** a system that decides nothing and checks records others made is tested on evidence bundles whose verdict is known. No gate is needed.
+- **[Propose a scenario](guides/propose-a-scenario.md):** say in words what should be tested, or write the file and try it.
 - **[Bring your governance](guides/bring-your-own-gate.md):** test your own safety control, then enter the [public test](bench/PUBLIC_TEST.md) ([how the benchmark works](bench/HOW-IT-WORKS.md)). Maintainers: [what you get](guides/for-governance-maintainers.md), and a workflow that keeps testing your system as this project grows.
 
 Agentic-Datacenter never connects to real equipment, and makes no claim of IEC 62443 certification.
