@@ -182,3 +182,18 @@ def test_kept_summaries_are_the_ones_their_cards_give() -> None:
             assert json.loads(kept.read_text()) == json.loads(
                 json.dumps(pr.summarize_result(entry, result))
             )
+
+
+def test_a_verifier_page_says_its_counted_month_and_what_it_came_to() -> None:
+    """VATE's month is counted in its entry: the page says so in both tables, never "none"."""
+    entry = yaml.safe_load((REPO / "docs/bench/participants/vate.yaml").read_text())
+    counted = [r for r in entry.get("results") or [] if (r.get("counted") or {}).get("month")]
+    if not counted:
+        pytest.skip("VATE has no counted month")
+    page = (REPO / "docs/bench/participants/vate/index.md").read_text()
+    monthly = next(line for line in page.splitlines() if line.startswith("| **Monthly result** |"))
+    month = counted[0]["counted"]["month"]
+    assert "None counted yet." not in monthly and f"{month}: **PASS**" in monthly
+    assert "the verification track, not the standard benchmark" in monthly
+    row = next(line for line in page.splitlines() if "verification |" in line)
+    assert "| PASS | 21 of 21 cases correct, 0 called consistent wrongly |" in row

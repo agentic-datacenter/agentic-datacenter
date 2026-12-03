@@ -509,6 +509,8 @@ def demo(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
     gate figures, and a verifier has none. It has its own page among the results.
     """
     found = [(e, r) for e, r in public(entries) if not is_verification(r)]
+    if not found:
+        raise SystemExit("no published result of a gate to show as the example")
     entry, result = max(found, key=lambda p: (str(p[1].get("made", "")), str(p[1]["card"])))
     page = report(entry, result, repo)
     head, _, rest = page.partition("\n\n")
