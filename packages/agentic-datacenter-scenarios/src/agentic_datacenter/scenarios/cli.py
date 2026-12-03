@@ -964,6 +964,11 @@ def gate(argv: Sequence[str]) -> int:
         "gate", help="Entry-point name, as `agentic-datacenter gate list` prints it."
     )
     advise_.add_argument("--contracts", type=Path, default=Path("contracts"))
+    advise_.add_argument(
+        "--checks-itself", choices=("mandates", "actions"), default=None, metavar="WHAT",
+        help="Advise the gate as checking WHAT itself, mandates or actions, whatever kind of "
+        "gate it is, as weekly run --checks-itself and ADC_GATE_VERIFIES_* for a binding.",
+    )  # fmt: skip
     receipts = actions.add_parser(
         "verify-receipts",
         help="Check a system's exported receipts against the decisions of a run (ADR 0036).",
@@ -1028,6 +1033,10 @@ def gate(argv: Sequence[str]) -> int:
     if args.action == "advise":
         from agentic_datacenter.scenarios.advise import advise, render  # noqa: PLC0415
 
+        if getattr(args, "checks_itself", None):
+            from .bench import CHECKS_ITSELF  # noqa: PLC0415
+
+            factory = partial(CHECKS_ITSELF[args.checks_itself], factory)
         try:
             found = advise(lambda: factory(contracts))
         except Exception as error:  # noqa: BLE001 - every failure of a foreign gate is reported

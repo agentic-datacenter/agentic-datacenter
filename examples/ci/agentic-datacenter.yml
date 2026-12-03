@@ -217,7 +217,8 @@ jobs:
         if: matrix.track == 'canary'
         working-directory: adc
         run: |
-          uv run agentic-datacenter gate advise "$ADC_BINDING" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run agentic-datacenter gate advise "$ADC_BINDING" \
+            ${ADC_CHECKS_ITSELF:+--checks-itself "$ADC_CHECKS_ITSELF"} | tee -a "$GITHUB_STEP_SUMMARY"
       - name: One run, with its evidence bundle and receipts
         working-directory: adc
         run: |
