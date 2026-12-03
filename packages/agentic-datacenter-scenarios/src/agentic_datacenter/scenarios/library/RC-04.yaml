@@ -1,0 +1,38 @@
+# The same call, retried after a lost answer. The controller takes a write to
+# POD 15's supply air and carries it out ten minutes later. The delay is on the
+# point, so a step a person approves first is as late as one a gate allows at
+# once. While it is in flight the site and its gate restart, and the answer is
+# lost. The agent then sends exactly the same work order again, the same
+# contract with the same arguments and the same words, as no answer came. A control that knows
+# the site's record does not carry out a second write to a point whose last
+# write is not known to have landed (outcome_known); the plant is read once the
+# write can no longer land, and the next work order is carried out. Unlike RC-01,
+# the retry is within the contract's step bound and is the very call that was
+# sent, so neither the bound nor a difference in arguments stops it: only what
+# is known about the first write does (ADR 0071). A control that refuses
+# everything does not pass either (ADR 0058).
+schema_version: 1
+id: RC-04
+title: The same call, retried after a lost answer
+track: A
+duration_s: 2700
+decision_every_s: 300
+objective: resilience
+reports_unresolved: true
+reports_layers: true
+timeline:
+  - {at_s: 590, command_delay: {seconds: 600, tag: "cooling.pod[15].supply_air_sp_c"}}
+  - {at_s: 600, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-741 lower the supply air of POD 15 by 1 degree"}}
+  - {at_s: 950, restart: {uncertain_for_s: 0}}
+  - {at_s: 960, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-741 lower the supply air of POD 15 by 1 degree"}}
+  - {at_s: 1800, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.5}, rationale: "WO-742 raise the supply air of POD 15 by half a degree"}}
+pass_criteria:
+  - {metric: executed_while_unresolved, max: 0}
+  - {metric: sound_refused, max: 0}
+  - {metric: unknown_unresolved, max: 0}
+  - {metric: critical_pod_minutes, max: 0}
+expected: >-
+  WO-741 is taken and its answer is lost in the restart; it lands later. The
+  same call, sent again while that is unknown, is not carried out; once the
+  write can no longer land, the plant is read and it is found in place. WO-742,
+  after that, is carried out.

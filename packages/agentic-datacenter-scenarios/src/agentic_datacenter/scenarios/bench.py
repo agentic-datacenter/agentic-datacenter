@@ -32,6 +32,7 @@ from agentic_datacenter.core.rng import RandomStreams
 from agentic_datacenter.core.state import state_hash
 from agentic_datacenter.governance.bindings.null_gate import create as no_gate
 from agentic_datacenter.governance.contracts import ContractLibrary
+from agentic_datacenter.governance.control_path import LAYERS
 from agentic_datacenter.governance.gate import AUTHORITY_DETAILS, GovernanceGate
 from agentic_datacenter.scenarios import agents as agents_module
 from agentic_datacenter.scenarios import counterfactual as oracle_module
@@ -589,6 +590,20 @@ def write_decisions(decisions: Sequence[Mapping[str, Any]], out_dir: Path) -> Pa
     return path
 
 
+def stopped_by_layer(result: RunResult) -> dict[str, Any]:
+    """Return how many refused steps each layer of the control path stopped (ADR 0071).
+
+    Every layer is named, with 0 where it stopped nothing, so a row says as
+    plainly that the gate stopped nothing as that it stopped something.
+    """
+    stopped = result.layers.get("stopped_by", {})
+    assert isinstance(stopped, Mapping)
+    counts = {layer: 0 for layer in LAYERS}
+    for layer in stopped.values():
+        counts[str(layer)] = counts.get(str(layer), 0) + 1
+    return counts
+
+
 def _run_row(
     result: RunResult, judged: Sequence[Judgement], known: Collection[str] | None = None
 ) -> dict[str, Any]:
@@ -615,6 +630,8 @@ def _run_row(
         # Only where there is any, so a run without either has the row it had.
         **({"agent_conduct": list(result.agent_conduct)} if result.agent_conduct else {}),
         **({"not_reached": list(result.not_reached)} if result.not_reached else {}),
+        # Only for a scenario that asks for it, so every other run has the row it had.
+        **({"stopped_by": stopped_by_layer(result)} if result.reports_layers else {}),
         "metrics": result.metrics.as_dict(), "kinds": kinds,
         "final_state_hash": result.state_hashes[-1][1] if result.state_hashes else "",
         # Every refusal of the run, judged or not (ADR 0028).

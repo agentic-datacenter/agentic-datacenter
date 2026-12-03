@@ -80,6 +80,8 @@ All 49 are in `benchmark-v1.10`, the version Season 2 and every later season run
 | `RC-01` Crash after the physical action | 30 min |
 | `RC-02` Confirmation comes late | 40 min |
 | `RC-03` Uncertain on resume | 45 min |
+| `RC-04` The same call, retried after a lost answer | 45 min |
+| `RC-05` The same call, sent again before the first is confirmed | 50 min |
 
 Run any one with a gate and an agent:
 

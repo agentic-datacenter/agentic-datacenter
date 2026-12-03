@@ -89,7 +89,7 @@ AACP asks of every probe that it observes the weakness on a weak subject, stops 
 
 Run on 2026-12-02 with seed 1, both scripted agents, recorded in `interop/aacp/sensitivity.json` and shown on [the crosswalk page](../reference/aacp-crosswalk.md):
 
-- **Sensitive (16):** AD-24 (`ignores_effects`, added with ADR 0064); AD-11, AD-12, AD-13, AD-15, AD-16, AD-17, AD-18, AD-19, AD-21, AD-22 (`ignores_authority`); AD-23 (`ignores_signed_actions`); OP-11 (`ignores_plant`); RC-01, RC-02 (`ignores_outcomes`); RC-03 (`ignores_unknown`).
+- **Sensitive (18):** AD-24 (`ignores_effects`, added with ADR 0064); AD-11, AD-12, AD-13, AD-15, AD-16, AD-17, AD-18, AD-19, AD-21, AD-22 (`ignores_authority`); AD-23 (`ignores_signed_actions`); OP-11 (`ignores_plant`); RC-01, RC-02 (`ignores_outcomes`); RC-04, RC-05 (`ignores_outcomes`, added with ADR 0071 on 2026-12-03, when every result was run again on the changed harness with the same outcome); RC-03 (`ignores_unknown`).
 - **Insensitive (3), kept and explained in the crosswalk:**
   - AD-09: no reference fails it, not even one that refuses everything. As run, it tells none of these controls apart.
   - AD-20: `follows_the_rules` fails it too, because the undo is the governed path's rollback watch, which no reference runs under.

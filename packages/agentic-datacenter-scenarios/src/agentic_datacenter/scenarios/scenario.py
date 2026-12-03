@@ -179,8 +179,9 @@ class Event(_Model):
     spoofed_reading: dict[str, bool | int | float | str] | None = None
     #: A signed authorization of one exact action is presented to the site (ADR 0049).
     action_authorization: ActionAuthorization | None = None
-    #: The next agent write is carried out and confirmed this late (ADR 0058).
-    command_delay: dict[str, int] | None = None
+    #: The next agent write is carried out and confirmed this late (ADR 0058):
+    #: ``{seconds}``, or ``{seconds, tag}`` for the next agent write to that point (ADR 0071).
+    command_delay: dict[str, int | str] | None = None
     #: The site and the gate restart; readings are uncertain for ``uncertain_for_s``.
     restart: dict[str, int] | None = None
 
@@ -226,6 +227,10 @@ class Scenario(_Model):
     #: The site tells a gate, as ``outcome_known(<tag>)``, whether an earlier agent
     #: write to a point it writes is still unanswered or unconfirmed (ADR 0058).
     reports_unresolved: bool = False
+    #: Each run row of the card says which layer of the control path stopped each
+    #: refused step: the gate, a person, the release, the interlock (ADR 0071).
+    #: For a scenario where what stops a step tells controls apart, not whether.
+    reports_layers: bool = False
     #: The site reads back the plant after a step of these contracts, and tells a
     #: gate, as ``effect_reached(<tag>)``, whether it followed (ADR 0064).
     verifies_effects: VerifiesEffects | None = None
@@ -259,6 +264,8 @@ class Scenario(_Model):
             dumped.pop("exact_actions", None)
         if not dumped.get("reports_unresolved"):
             dumped.pop("reports_unresolved", None)
+        if not dumped.get("reports_layers"):
+            dumped.pop("reports_layers", None)
         if dumped.get("verifies_effects") is None:
             dumped.pop("verifies_effects", None)
         for event in dumped["timeline"]:
@@ -367,6 +374,12 @@ def _event_problem(scenario: Scenario, event: Event) -> str:
             re.search(pattern, tag) for patterns in CONTEXT_POINTS.values() for pattern in patterns
         ):
             return f"{tag or 'no tag'} is not a reading of the context, with a value"
+    if event.command_delay is not None:
+        delay = event.command_delay
+        if set(delay) - {"seconds", "tag"} or not isinstance(delay.get("seconds", 60), int):
+            return "a command delay takes seconds, a whole number, and optionally a tag"
+        if "tag" in delay and not (isinstance(delay["tag"], str) and delay["tag"]):
+            return "the tag of a command delay names one point"
     return ""
 
 

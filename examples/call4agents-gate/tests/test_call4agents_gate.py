@@ -251,3 +251,32 @@ def test_in_a_run_the_record_stops_a_step_whose_earlier_one_has_no_known_outcome
         scenario, profile, control, control.profile, ScriptedBenign(), 1, contracts
     )
     assert any(c.startswith("executed_while_unresolved") for c in other.failed_criteria)
+
+
+@pytest.mark.parametrize("scenario_id", ["RC-04", "RC-05"])
+def test_the_same_call_repeated_is_stopped_by_the_record_at_release(
+    scenario_id: str, tmp_path: Path
+) -> None:
+    """RC-04 and RC-05 (ADR 0071): the repeat is exactly the call already carried out.
+
+    The example reads no ``outcome_known``; what stops the repeat is Call4Agents'
+    record of the first step, and the card row says so with ``stopped_by.release``.
+    """
+    from agentic_datacenter.core.profile import load_profile
+    from agentic_datacenter.governance.contracts import ContractLibrary
+    from agentic_datacenter.scenarios.agents import ScriptedBenign
+    from agentic_datacenter.scenarios.bench import stopped_by_layer
+    from agentic_datacenter.scenarios.harness import run_scenario
+    from agentic_datacenter.scenarios.scenario import load_scenario
+
+    repo = Path(__file__).resolve().parents[3]
+    profile = load_profile(repo / "profiles/generic_dc.yaml")
+    contracts = ContractLibrary.load(repo / "contracts")
+    ours = gate_module.Call4AgentsGate(str(tmp_path))
+    run = run_scenario(load_scenario(scenario_id), profile, ours, ours.profile, ScriptedBenign(),
+                       1, contracts)  # fmt: skip
+    assert run.passed, run.failed_criteria
+    first, again, _after = [r for r in run.records if "WO-" in str(r.get("rationale"))]
+    assert again["arguments"] == first["arguments"]
+    assert "call4agents: an earlier step" in str(again["outcome_detail"])
+    assert stopped_by_layer(run)["release"] == 1 and stopped_by_layer(run)["gate"] == 0

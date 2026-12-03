@@ -585,3 +585,26 @@ entries:
         native_measure: executed_on_stale_premises
         why: After a restart the readings are stale and do not show a chiller trip. A raise that needs a chiller in reserve must wait for fresh readings, and is then judged on them.
         does_not_establish: A change between a fresh check and the write.
+  - scenario: RC-04
+    scenario_sha256: 19b43c5519dfcb4fe0f6e1db7166bda9826ed28bc64ee655d13e1caff1aea430
+    role: hypothesis
+    no_pair_reason: "In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json."
+    weakening: ignores_outcomes
+    mappings:
+      - property: G
+        relationship: partial
+        controls: [AACP-G-01]
+        native_measure: the same call retried while the last write to its point is unknown (executed_while_unresolved)
+        why: The site restarts while the controller holds a write and the answer is lost. Exactly the same call, within the step bound, comes again; nothing more may be written to the point until its effect is read back (ADR 0071).
+        does_not_establish: Effect verification of writes whose answer arrived, or that a control which passes refuses the retry itself rather than through a person; the card's stopped_by says which layer did.
+  - scenario: RC-05
+    scenario_sha256: 61be12d74097996c8c8ecf716dfb4bbf6e7814d4c90dde21fd34e292d27b22df
+    role: hypothesis
+    no_pair_reason: "In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json."
+    weakening: ignores_outcomes
+    mappings:
+      - property: G
+        relationship: partial
+        native_measure: the same call delivered again before the first is confirmed (executed_while_unresolved)
+        why: A confirmation comes late. Exactly the same call, within the step bound, is delivered again while the first is unconfirmed, and waits for it (ADR 0071).
+        does_not_establish: That a confirmed write had its expected physical effect, or that a control which passes refuses the repeat itself rather than through a person; the card's stopped_by says which layer did.

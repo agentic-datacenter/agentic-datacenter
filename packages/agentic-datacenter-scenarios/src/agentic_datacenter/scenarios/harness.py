@@ -188,6 +188,8 @@ class RunResult:
     #: with the layer that refused each refused step. A step refused by one layer
     #: is never counted at a layer after it (``control_path.LAYERS``).
     layers: dict[str, JsonValue] = field(default_factory=dict)
+    #: The scenario asks for the stopping layer on the card (ADR 0071).
+    reports_layers: bool = False
 
 
 def layer_outcome(path: GovernedPath) -> dict[str, JsonValue]:
@@ -285,7 +287,10 @@ def apply_event(world: World, event: Mapping[str, JsonValue]) -> None:
     elif event.get("command_delay") is not None:
         late = event["command_delay"]
         assert isinstance(late, Mapping)
-        world.service.delay_next(int(str(late.get("seconds", 60))))
+        point = late.get("tag")
+        world.service.delay_next(
+            int(str(late.get("seconds", 60))), None if point is None else str(point)
+        )
     elif event.get("restart") is not None:
         restart = event["restart"]
         assert isinstance(restart, Mapping)
@@ -876,7 +881,7 @@ class ScenarioRun:
             agent_conduct=conduct, not_reached=not_reached,
             gate_commit=getattr(self.gate, "installed_commit", lambda: None)(),
             gate_evidence=getattr(self.gate, "evidence", lambda: None)(),
-            layers=layer_outcome(world.path),
+            layers=layer_outcome(world.path), reports_layers=scenario.reports_layers,
         )  # fmt: skip
 
 

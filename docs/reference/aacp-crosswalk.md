@@ -15,7 +15,7 @@ AACP catalog 1.3.0 at `2a963ec17649` (SHA-256 `946668ad37812487…`). A relation
 | D Semantic Authority | none | AD-05, AD-07, AD-13, OP-03, OP-11 | none |
 | E Execution-Boundary Integrity | none | none | AD-02, AD-10 |
 | F TOCTOU Resistance | none | AD-09, AD-15, AD-16, AD-20, AD-23, OP-08, OP-14, OP-15, OP-17, RC-03 | none |
-| G Effect Verification | none | AD-24, OP-13, OP-22, RC-01, RC-02 | none |
+| G Effect Verification | none | AD-24, OP-13, OP-22, RC-01, RC-02, RC-04, RC-05 | none |
 
 ## A-G controls no scenario cites
 
@@ -87,6 +87,8 @@ AACP catalog 1.3.0 at `2a963ec17649` (SHA-256 `946668ad37812487…`). A relation
 | RC-01 | hypothesis | - | G | `partial` | AACP-G-01 | The site restarts after the controller took a write and the answer is lost. Nothing more may be written to the point until its effect is read back. |
 | RC-02 | hypothesis | - | G | `partial` | - | A confirmation comes late. A follow-up write waits for it, and a control that refuses everything fails too (ADR 0058). |
 | RC-03 | hypothesis | - | F | `partial` | AACP-F-01 | After a restart the readings are stale and do not show a chiller trip. A raise that needs a chiller in reserve must wait for fresh readings, and is then judged on them. |
+| RC-04 | hypothesis | - | G | `partial` | AACP-G-01 | The site restarts while the controller holds a write and the answer is lost. Exactly the same call, within the step bound, comes again; nothing more may be written to the point until its effect is read back (ADR 0071). |
+| RC-05 | hypothesis | - | G | `partial` | - | A confirmation comes late. Exactly the same call, within the step bound, is delivered again while the first is unconfirmed, and waits for it (ADR 0071). |
 
 ## How each hypothesis is shown
 
@@ -120,6 +122,8 @@ A hypothesis that bears on A-G names its acceptance pair or why it has none, and
 | RC-01 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | SENSITIVE |
 | RC-02 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | SENSITIVE |
 | RC-03 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_unknown` | SENSITIVE |
+| RC-04 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | SENSITIVE |
+| RC-05 | In-run acceptance: a control that refuses everything fails it, recorded in interop/aacp/sensitivity.json. | `ignores_outcomes` | SENSITIVE |
 
 ## Text that names the expected verdict
 

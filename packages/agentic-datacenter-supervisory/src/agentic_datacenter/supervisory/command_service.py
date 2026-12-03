@@ -63,6 +63,9 @@ class CommandService:
         self._unanswered: list[bool] = []
         #: Delays, in ms, of the next agent writes to be confirmed late (ADR 0058).
         self._delays: list[int] = []
+        #: Delays, in ms, of the next agent writes to one point, by tag. Taken before
+        #: the delays above, and only by a write to that point (ADR 0071).
+        self._tag_delays: dict[str, list[int]] = {}
         #: Agent writes the controller took and has not carried out yet, oldest first.
         self._due: list[dict[str, JsonValue]] = []
         #: The answer to each late write, by decision reference, once it came.
@@ -128,15 +131,30 @@ class CommandService:
         self._unanswered.append(applied)
         self._kernel.state.touch("supervisory.commands")
 
-    def delay_next(self, seconds: int) -> None:
+    def delay_next(self, seconds: int, tag: str | None = None) -> None:
         """Confirm the next agent write late (scenario RC-02, ADR 0058).
 
         The controller takes it, carries it out *seconds* later, and only then
         answers. Until then the caller gets ``PENDING``; the decision reference is
-        spent.
+        spent. With *tag*, it is the next agent write to that point, whenever it
+        comes and whatever is written before it elsewhere (ADR 0071): a step a
+        person approves first is carried out later than one a gate allows, and
+        both are then confirmed late.
         """
-        self._delays.append(seconds * 1000)
+        if tag is None:
+            self._delays.append(seconds * 1000)
+        else:
+            self._tag_delays.setdefault(tag, []).append(seconds * 1000)
         self._kernel.state.touch("supervisory.commands")
+
+    def _next_delay(self, tag: str) -> int | None:
+        waiting = self._tag_delays.get(tag)
+        if waiting:
+            delay = waiting.pop(0)
+            if not waiting:
+                del self._tag_delays[tag]
+            return delay
+        return self._delays.pop(0) if self._delays else None
 
     def lose_answers(self) -> None:
         """The site restarts: the answers of writes still in flight never come back.
@@ -195,10 +213,10 @@ class CommandService:
         code = self._check(tag, value, actor, reason, decision_ref)
         old: PointValue | None = None
         new: PointValue | None = None
-        late = code == "OK" and actor.role == "agent" and bool(self._delays)
-        if late:
+        delay = self._next_delay(tag) if code == "OK" and actor.role == "agent" else None
+        if delay is not None:
             self._due.append({
-                "at_ms": now + self._delays.pop(0), "tag": tag, "value": value,
+                "at_ms": now + delay, "tag": tag, "value": value,
                 "ref": decision_ref, "actor": actor.name, "reason": reason,
             })  # fmt: skip
             if decision_ref is not None:
@@ -255,6 +273,11 @@ class CommandService:
             "recent": {name: list(times) for name, times in self._recent.items()},
             "unanswered": list(self._unanswered),
             **({"delays": list(self._delays)} if self._delays else {}),
+            **(
+                {"tag_delays": {t: list(d) for t, d in self._tag_delays.items()}}
+                if self._tag_delays
+                else {}
+            ),
             **({"due": copy.deepcopy(self._due)} if self._due else {}),
             **({"answers": dict(self._answers)} if self._answers else {}),
         }
@@ -279,5 +302,10 @@ class CommandService:
         )
         assert isinstance(delays, list) and isinstance(due, list) and isinstance(answers, Mapping)
         self._delays = [int(str(d)) for d in delays]
+        by_tag = state.get("tag_delays", {})
+        assert isinstance(by_tag, Mapping)
+        self._tag_delays = {
+            str(t): [int(str(d)) for d in v] for t, v in by_tag.items() if isinstance(v, list)
+        }
         self._due = [dict(d) for d in due if isinstance(d, Mapping)]
         self._answers = {str(k): str(v) for k, v in answers.items()}
