@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import shutil
 import sys
 import zipfile
@@ -254,3 +255,40 @@ def test_an_entry_that_names_its_branch_counts_runs_of_that_branch_only(world: d
     assert fetch.candidates(entry) == [], "a run on main does not count for master"
     world["runs"] = [_run(RUN, 7, branch="master")]
     assert [c["run"]["id"] for c in fetch.candidates(entry)] == [RUN]
+
+
+def test_a_proposed_result_brings_its_summary_and_every_page_made_from_it(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The system's page and the report of the run are in the same proposal as the result."""
+    ran: list[str] = []
+    paths: list[Any] = []
+
+    def propose(repo: Path, branch: str, given: Any, *rest: Any) -> str:
+        paths.append(given)
+        return "https://github.com/x/pull/1"
+
+    monkeypatch.setattr(fetch.subprocess, "run", lambda args, **k: ran.append(args[-1]))
+    monkeypatch.setattr(fetch.github_api, "propose", propose)
+    assert fetch.sync(world["root"])[0].endswith("proposed: https://github.com/x/pull/1")
+    assert [Path(r).name for r in ran] == ["participants.py", "reports.py"]
+    assert {"docs/bench/participants", "docs/bench/results"} <= set(paths[0])
+    summary = world["root"] / f"docs/bench/participants/acme/runs/run-{RUN}.json"
+    assert json.loads(summary.read_text())["runs"] > 0
+
+
+def test_a_run_kept_for_information_is_never_read_as_a_result(world: dict) -> None:
+    """A run in the entry's reports is not a result: not listed, not counted, not checked."""
+    import check_results
+
+    entry = world["entry"]
+    entry.write_text(
+        entry.read_text() + "reports:\n  - kind: first_run\n"
+        f"    summary: docs/bench/participants/acme/runs/first-run-{RUN}.json\n"
+        "    agentic_datacenter: benchmark-v1.7\n"
+        f"    run: https://github.com/acme/gate/actions/runs/{RUN}\n"
+        "    made: '2026-12-01'\n"
+    )
+    read = yaml.safe_load(entry.read_text())
+    assert fetch.candidates(read), "the month's run is read as if the report were not there"
+    assert check_results.results(entry.parent) == []

@@ -76,6 +76,24 @@ A finding goes to the maintainers first and is described on the page once they h
 
 `tools/participants.py` makes two tables from the entries on the page of enrolled systems: what each system brings, and each system against each part of the interface.
 
+## A page for each system
+
+`tools/participants.py` also writes a page for each system, `<id>/index.md` ([NTI TrustEngine's](nti/index.md)). It opens with the four kinds of run, daily, weekly, the monthly result and the season, in one table that is the same for every system, with where the system stands in each. Below it is every run kept of the system, newest first, each with a report made from a summary of its card, `<id>/runs/<label>.json`. A result's summary is written when the result is added.
+
+A run kept for information only, such as a system's first run, is listed in `reports`. It is never counted, never ranked and never read as a result:
+
+```yaml
+reports:
+  - kind: first_run              # the only kind so far
+    summary: docs/bench/participants/my-gate/runs/first-run-<run id>.json
+    agentic_datacenter: benchmark-v1.9
+    run: https://github.com/...  # the run that made the card
+    made: 2026-12-01
+    version: 40-character commit SHA   # optional: the commit that run was made from
+```
+
+`python tools/participant_report.py make --entry <id> --card <result_card.json> --run <url> --kind first_run --made <date>` writes the summary, a few kB, from the card and lists it. The card itself is not kept.
+
 ## How a result is checked
 
 Every result is checked again on every pull request, by `tools/check_results.py`, the same way whoever made it, and a result that does not check out cannot be merged. Its files must be the ones its `provenance.json` lists, its card of the frozen version named in `agentic_datacenter`, the system's gate must have run and the run finished, and each verdict in `check.txt` must be the one worked out again from the card. The card must hold exactly one run of the system's gate and of each reference control for every scripted agent, every scenario of the frozen version, every variant and every seed, one run with no agent for each, and one result row for each gate and agent, with held-out figures when it was run with held-out variants: a row given twice, missing, in place of another or of the wrong type is refused. With `--require-results`, as on every pull request, there must be at least one published result and no result folder that no entry lists; without it, a repository with no published result is reported as N/A. A result of kind `attested` must be attested by the very run named in `run`: from the commit its record names when it ran in this repository, and from the commit in the result's `version` when it ran in the system's own repository. That is the commit the workflow ran on, which can differ from the entry's registered `version`. Nothing of the system is run; only its files are read. The figures on the page are taken from the card, never typed in.

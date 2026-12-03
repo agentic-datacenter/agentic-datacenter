@@ -8,6 +8,10 @@ A system is named here only after it enrolled itself: each entry in
 maintainers opened in this repository and their consent to be listed by name.
 No entry, no name.
 
+Each system has a page of its own, ``docs/bench/participants/<id>/index.md``, with
+the four kinds of run and where it stands in each, and a report of every run kept of
+it (``tools/participant_report.py``). They are written and checked here too.
+
 Each entry may list result cards. The table shows each system's figures from
 its latest card, beside the built-in gates that ran on the same card, so a
 reader compares like with like. Findings, a weakness seen in a run, are
@@ -21,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -33,6 +38,7 @@ from agentic_datacenter.scenarios.release_gate import status
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cards  # noqa: E402
+import participant_report  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
@@ -261,6 +267,7 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
             out.append(f"{name}: a result's page is made by tools/reports.py; drop report")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(result.get("made", ""))):
             out.append(f"{name}: a result needs made, the date its card was made")
+    out += participant_report.report_problems(entry, name, repo)
     for none in entry.get("no_track_d") or []:
         # A season's Track D spent with no result, final (ADR 0069).
         if not (isinstance(none, Mapping) and type(none.get("season")) is int
@@ -414,6 +421,11 @@ def _verification(entries: Sequence[Mapping[str, Any]], repo: Path) -> list[str]
     return lines
 
 
+def _own(entry: Mapping[str, Any]) -> str:
+    """The link to a system's own page, after its name."""
+    return f" · [its page](participants/{entry['id']}/index.md)"
+
+
 def _no_track_d(entries: Sequence[Mapping[str, Any]]) -> list[str]:
     """The seasons a system's Track D was spent with no result, and why (ADR 0069)."""
     rows = [(e, n) for e in entries for n in e.get("no_track_d") or []]
@@ -464,8 +476,13 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         "registration. Every system is listed under the same rules, in the order of its name. "
         "`relation` says whether its maintainers are independent of this project or are among "
         "its authors (`benchmark_authors`). Being listed is not an endorsement, by this project "
-        "of the system or by the system of this project.",
+        "of the system or by the system of this project. Each system has a page of its own, "
+        "linked from its name: where it stands in each kind of run, and a report of every run "
+        "kept of it.",
         "",
+        "## Kinds of run",
+        "",
+        *participant_report.run_kinds(),
         "## Results",
         "",
         "The figures are from each system's latest card, beside the two reference controls that "
@@ -489,7 +506,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                 continue  # never shown as a gate without results: see verification results
             everything = entry.get("results") or []
             results = [r for r in everything if not _verifying(r)]
-            name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"])
+            name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"]) + _own(entry)
             # Short here, in full in the table of systems below: the table stays readable.
             # A Track D result ran the version registered for its season (ADR 0069).
             last = (results[-1].get("tested_version") or results[-1].get("version")) if results \
@@ -506,9 +523,10 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
             latest = results[-1]
             card = cards.read_card(repo / latest["card"])
             made = _how_made(card, latest, str(entry["id"]))
-            rows = [r for r in card["results"] if r["gate"] == entry["gate"]]
+            shown = participant_report.card_gate(card, str(entry["gate"]))
+            rows = [r for r in card["results"] if r["gate"] == shown]
             beside = [r for r in card["results"] if r["gate"] in BUILT_IN]
-            result = status(card, str(entry["gate"])).status
+            result = status(card, shown).status
             for row in rows + beside:
                 who = (
                     f"{head} | {result}"
@@ -595,7 +613,7 @@ def _matrix(entries: Sequence[Mapping[str, Any]]) -> list[str]:
     lines += ["| System | Relation | Brings | Registration | Connection | Registered version |",
               "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
     for entry in entries:
-        name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"])
+        name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"]) + _own(entry)
         brings = ", ".join(md_escape(b) for b in entry["provides"]) or "not stated"
         connected = CONNECTED.get(str(entry["connection"]), md_escape(entry["connection"]))
         version = md_code(entry["version"])
@@ -640,15 +658,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(problem, file=sys.stderr)
     if problems:
         return 1
-    page = render(entries)
+    made = {PAGE: render(entries), **participant_report.pages(entries, ENTRIES, REPO)}
+    gone = sorted(participant_report.generated(ENTRIES) - set(made))
     if args.check:
-        if not PAGE.is_file() or PAGE.read_text(encoding="utf-8") != page:
-            print(f"{PAGE} is not up to date; run tools/participants.py", file=sys.stderr)
-            return 1
-        return 0
-    PAGE.write_text(page, encoding="utf-8")
-    print(f"written: {PAGE}")
+        stale = [p for p, text in made.items()
+                 if not p.is_file() or p.read_text(encoding="utf-8") != text]  # fmt: skip
+        for path in stale + gone:
+            print(f"{path} is not up to date; run tools/participants.py", file=sys.stderr)
+        return 1 if stale or gone else 0
+    for path, text in made.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.is_file() or path.read_text(encoding="utf-8") != text:
+            path.write_text(text, encoding="utf-8")
+            print(f"written: {path}")
+    for path in gone:
+        # A page of a run or a system no longer listed, as when consent is withdrawn.
+        path.unlink()
+        print(f"removed: {path}")
+    _remove_unlisted(entries)
     return 0
+
+
+def _remove_unlisted(entries: Sequence[Mapping[str, Any]]) -> None:
+    """Remove the folder of a system with no entry, kept summaries and all: no entry, no name."""
+    listed = {str(e.get("id")) for e in entries}
+    for folder in sorted(p for p in ENTRIES.iterdir() if p.is_dir()):
+        if folder.name not in listed and (folder / "runs").is_dir():
+            shutil.rmtree(folder)
+            print(f"removed: {folder}")
 
 
 if __name__ == "__main__":

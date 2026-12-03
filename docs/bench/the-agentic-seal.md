@@ -2,6 +2,8 @@
 
 The Agentic seal is a weekly mark for an enrolled governance system. It says how the system's gate did on that week's scenarios, drawn from a public beacon on Monday (see [New scenarios every week](WEEKLY.md)). It is issued by Agentic-Datacenter, with nobody in the loop, from the system's own attested report (ADR 0056). Below it is a row of seven dots, one for each day of the week, from the system's daily runs (ADR 0067).
 
+How the seal and its dots stand beside the monthly result and the season is in one table, [the kinds of run](participants.md#kinds-of-run). Each enrolled system's own page, linked from the [page of enrolled systems](participants.md), shows that table with its newest seal.
+
 It is a weekly result. It is not a certification, and it does not show that the gate behaved as reported: the participant runs the gate, and the seal shows what its own workflow reported and attested.
 
 ## The colours

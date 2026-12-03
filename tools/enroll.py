@@ -377,7 +377,8 @@ def sync(
             path.unlink()
             _page(repo)
             pull = github_api.propose(
-                repo, f"enroll/{entry['id']}", ["docs/bench/participants"],
+                repo, f"enroll/{entry['id']}",
+                ["docs/bench/participants", "docs/bench/participants.md"],
                 f"Take {entry['name']} off the page of enrolled systems, as its registration asks",
                 f"Its registration, {key}, is closed or no longer asks to be listed by name.",
                 dry_run,

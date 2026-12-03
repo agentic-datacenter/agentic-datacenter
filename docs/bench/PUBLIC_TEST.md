@@ -8,7 +8,7 @@
 2. Copy [`examples/ci/agentic-datacenter.yml`](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into `.github/workflows/` of your repository.
 3. Set one line in it, `ADC_GATE`: the command that runs your gate once per decision, or its URL. If your gate does not answer, the first run says why in your gate's own words.
 
-From then on it runs on every change, every Monday against the week's new scenarios, and on the first of each month the standard benchmark. If the form names the repository that runs it, that month's result is read from your run's attested files, checked again here and added to your entry, with nothing for you to do. After each season closes it also makes that season's Track D, at the version you registered, and that is read the same way.
+From then on it runs on every change, every Monday against the week's new scenarios, and on the first of each month the standard benchmark. If the form names the repository that runs it, that month's result is read from your run's attested files, checked again here and added to your entry, with nothing for you to do. After each season closes it also makes that season's Track D, at the version you registered, and that is read the same way. What each of these is, and which of them counts, is in one table, [the kinds of run](participants.md#kinds-of-run). Your system's own page shows it with where your system stands, and a report of every run kept of it.
 
 New here? [How the benchmark works](HOW-IT-WORKS.md) explains it on one page, and how to run it at any time without a season.
 

@@ -32,6 +32,7 @@ from agentic_datacenter.scenarios.markdown_safe import md_code, md_escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cards  # noqa: E402
+import check_results  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "docs/bench/results"
@@ -350,6 +351,8 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         json.loads(provenance_path.read_text(encoding="utf-8")) if provenance_path.is_file() else {}
     )
     gate = str(entry["gate"])
+    # A gate reached through a binding runs under the binding's name on the card.
+    shown = check_results.card_gate(card, gate)
     full_commit = str(provenance.get("code_commit") or "")
     if not COMMIT.fullmatch(full_commit):
         # Only a commit goes into the commands and the table; anything else is not one.
@@ -376,7 +379,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
     kind = KIND_TEXT.get(str(result["kind"]), md_escape(result["kind"]))
     name = md_escape(entry["name"])
     benchmark = md_code(result["agentic_datacenter"])
-    how = told(gate, files / "decisions.jsonl")
+    how = told(shown, files / "decisions.jsonl")
     title = f"{name} on {md_escape(result['agentic_datacenter'])}: {tier(card).split(':')[0]}"
     if how == TOLD["statements"]:
         title += ", told only the signed statements"
@@ -394,7 +397,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         f"| **Kind** | {kind} |",
         f"| **Benchmark version** | `{benchmark}`, {frozen}, "
         f"{len(card.get('scenarios') or [])} scenarios, code commit `{commit}` |",
-        f"| **Status** | **{card_status(card, gate)}** (ADR 0050) |",
+        f"| **Status** | **{card_status(card, shown)}** (ADR 0050) |",
         f"| **Tier** | {tier(card)} |",
         f"| **Told who may act** | {how} |",
         "| **Beside it** | the two reference controls, on the same card: no control "
@@ -405,7 +408,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         "",
         f"## {name}",
         "",
-        *_table(card, gate),
+        *_table(card, shown),
         "",
     ]
     for control, name in (("static_allowlist", "limits only"), ("null_gate", "no control")):

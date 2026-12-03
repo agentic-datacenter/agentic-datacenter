@@ -1,7 +1,8 @@
 # NTI TrustEngine, enrolled in issue 89 and listed by name there. It decides, states
 # its own finding about authority, and signs a receipt that commits to the decision
 # it reached. The conformance evidence quoted in the pull request is not a benchmark
-# result, so no card is claimed in `results`.
+# result, so no card is claimed in `results`. Its first run, made before a month's result
+# run could count, is kept in `reports`, for information only.
 id: nti
 name: NTI TrustEngine
 gate: nti
@@ -32,3 +33,10 @@ ci:                                 # NTI's participant workflow: weekly runs fo
   workflow: agentic-datacenter.yml
 results: []
 findings: []
+reports:
+  - kind: first_run
+    summary: docs/bench/participants/nti/runs/first-run-46726839646.json
+    agentic_datacenter: benchmark-v1.9
+    run: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/runs/46726839646
+    made: '2026-12-01'
+    version: 092f5e6e4b3a16094f0aa52cfe0505929a8d2bac

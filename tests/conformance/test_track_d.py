@@ -302,7 +302,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(track_d, "problems", problems)
     monkeypatch.setattr(track_d.check_results, "attestation", attestation)
     monkeypatch.setattr(track_d.heldout_beacon, "secret_for", secret_for)
-    monkeypatch.setattr(track_d.subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(track_d.fetch_results.subprocess, "run", lambda *a, **k: None)
     monkeypatch.setattr(track_d, "closed", lambda now, plan=None: [track_d.seasons.season(1)])
     return seen
 

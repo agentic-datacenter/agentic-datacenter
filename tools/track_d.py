@@ -39,7 +39,6 @@ import json
 import posixpath
 import re
 import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -60,6 +59,7 @@ import check_results  # noqa: E402
 import fetch_results  # noqa: E402
 import github_api  # noqa: E402
 import heldout_beacon  # noqa: E402
+import participant_report  # noqa: E402
 import season as seasons  # noqa: E402
 
 #: Time between the end of an upload and the end of its job that GitHub may report.
@@ -749,10 +749,10 @@ def _append(path: Path, key: str, item: Mapping[str, Any]) -> None:
 
 def _propose(path: Path, entry: Mapping[str, Any], number: int, title: str, body: str,
              repo: Path, dry_run: bool) -> str | None:  # fmt: skip
-    subprocess.run([sys.executable, str(repo / "tools/participants.py")], check=True, cwd=repo)  # noqa: S603
+    fetch_results.regenerate(repo)
     pull: str | None = github_api.propose(
         repo, f"results/{entry['id']}-season-{number}-track-d",
-        ["results", "docs/bench/participants", "docs/bench/participants.md"], title, body, dry_run,
+        list(fetch_results.PROPOSED), title, body, dry_run,
     )  # fmt: skip
     return pull
 
@@ -853,6 +853,7 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
         shutil.rmtree(folder, ignore_errors=True)
         return record_none(path, entry, found, said, repo, dry_run), said
     _append(path, "results", result)
+    participant_report.keep_result_summary(entry, result, repo)
     pull = _propose(
         path, entry, number,
         f"Add {entry['name']}'s Track D of season {number} from its run {run['id']}",
