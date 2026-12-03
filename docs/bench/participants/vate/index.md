@@ -2,7 +2,7 @@
 
 # VATE
 
-Enrolled 2026-11-30 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/117)), `independent`, connected as offline verification, registered version `7cd43f0e0591`, [project](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope). [Every enrolled system](../../participants.md).
+Enrolled 2026-11-30 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/117)), `independent`, offline verification (no live gate), registered version `7cd43f0e0591`, [project](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope). [Every enrolled system](../../participants.md).
 
 ## Kinds of run
 

@@ -48,6 +48,9 @@ GENERATED = (
 SITE = "https://agentic-datacenter.github.io/agentic-datacenter"
 TREE = "https://github.com/agentic-datacenter/agentic-datacenter"
 SCHEMA = "adc-participant-run/v1"
+#: How a connection reads where it is not simply "connected as <connection>".
+CONNECTED = {"not_yet": "not connected yet",
+             "offline_verification": "offline verification (no live gate)"}  # fmt: skip
 #: The kinds of a run kept for information only, in an entry's ``reports``.
 REPORT_KINDS = {"first_run": "First run"}
 #: The reference controls a card may hold beside the system's gate.
@@ -563,12 +566,13 @@ def system_page(entry: Mapping[str, Any],
     """A system's own page: where it stands in each kind of run, then every run kept."""
     name = md_escape(entry["name"])
     gated = [(i, label, s) for i, label, s in runs if s is not None]
-    connected = str(entry.get("connection", "")).replace("_", " ")
+    connection = str(entry.get("connection", ""))
+    connected = CONNECTED.get(connection, f"connected as {connection.replace('_', ' ')}")
     lines = [
         GENERATED, "", f"# {name}", "",
         f"Enrolled {md_escape(entry['enrolled'].get('date', ''))} "
         f"({_link('registration', entry['enrolled']['issue'])}), "
-        f"`{md_code(entry['relation'])}`, connected as {md_escape(connected)}, registered "
+        f"`{md_code(entry['relation'])}`, {md_escape(connected)}, registered "
         f"version `{md_code(str(entry['version'])[:12])}`"
         + (f", {_link('project', entry.get('project_url'))}" if entry.get("project_url") else "")
         + ". [Every enrolled system](../../participants.md).", "",
