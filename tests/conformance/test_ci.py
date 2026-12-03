@@ -391,7 +391,8 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     script = " ".join(str(s.get("run", "")) for s in suite["steps"])
     assert "uv sync --frozen --all-groups" in script
     assert (f"--shard ${{{{ matrix.part }}}}/{len(parts)} --req-report "
-            '"build/requirements-suite-${{ matrix.part }}.json" packages tests '
+            '"build/requirements-suite-${{ matrix.part }}.json" --junitxml '
+            '"build/junit-suite-${{ matrix.part }}.xml" packages tests '
             "--ignore=tests/conformance") in script  # fmt: skip
     # tests/conformance is run once, in parts that together run every file once
     # (conftest.py, --shard), with the same install as the suite, and each part records
@@ -403,7 +404,8 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     assert "uv sync --frozen --all-groups" in ran
     assert (
         f"--shard ${{{{ matrix.shard }}}}/{len(shards)} --req-report "
-        "build/requirements-conformance-${{ matrix.shard }}.json tests/conformance"
+        "build/requirements-conformance-${{ matrix.shard }}.json --junitxml "
+        "build/junit-conformance-${{ matrix.shard }}.xml tests/conformance"
     ) in ran
     assert shards == list(range(1, len(shards) + 1))
     gate = flow["jobs"]["conformance"]

@@ -98,11 +98,17 @@ jobs:
       - run: uv sync --frozen --all-groups
       # It is also the suite's part for tests/conformance, with REMORA, and records which
       # requirement each test verifies; the part "rest" leaves these tests to it.
-      - run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.shard }}/3 --req-report build/requirements-conformance-${{ matrix.shard }}.json tests/conformance
+      - run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.shard }}/3 --req-report build/requirements-conformance-${{ matrix.shard }}.json --junitxml build/junit-conformance-${{ matrix.shard }}.xml tests/conformance
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: requirements-conformance-${{ matrix.shard }}
           path: build/requirements-conformance-${{ matrix.shard }}.json
+      # How long each file took on this runner, for tools/test_durations.py to balance the parts.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: junit-conformance-${{ matrix.shard }}
+          path: build/junit-conformance-${{ matrix.shard }}.xml
   # The check the main branch requires is named conformance: it passes only when every
   # part ran and passed. A skipped or cancelled part fails it.
   conformance:
@@ -137,11 +143,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies
-        run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.part }}/6 --req-report "build/requirements-suite-${{ matrix.part }}.json" packages tests --ignore=tests/conformance
+        run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.part }}/6 --req-report "build/requirements-suite-${{ matrix.part }}.json" --junitxml "build/junit-suite-${{ matrix.part }}.xml" packages tests --ignore=tests/conformance
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: requirements-suite-${{ matrix.part }}
           path: build/requirements-suite-${{ matrix.part }}.json
+      # How long each file took on this runner, for tools/test_durations.py to balance the parts.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: junit-suite-${{ matrix.part }}
+          path: build/junit-suite-${{ matrix.part }}.xml
   traceability:
     needs: [suite, conformance]
     # Also when a part failed: a job that is skipped would count as a check that passed.

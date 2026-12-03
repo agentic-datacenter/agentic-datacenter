@@ -3,6 +3,11 @@
     uv run pytest -n auto --dist loadfile --junitxml build/junit.xml packages tests
     uv run python tools/test_durations.py build/junit.xml
 
+Better, from the runners themselves: every part of the ``pr`` workflow uploads its
+report as ``junit-suite-<n>`` and ``junit-conformance-<n>``; download them and pass
+them all. A hosted runner is slower than most machines, and not by the same factor
+for every file, so its own times balance its parts best.
+
 The times only balance the parts of a sharded run; they never decide what runs. A file
 not in the list is given the median time and still runs in exactly one part.
 """
@@ -37,10 +42,11 @@ def durations(junit: Path, repo: Path = REPO) -> dict[str, int]:
 def main(argv: Sequence[str] | None = None) -> int:
     """Merge the times of a JUnit report into ``tests/durations.json``."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("junit", type=Path)
+    parser.add_argument("junit", type=Path, nargs="+")
     args = parser.parse_args(argv)
     known = json.loads(OUT.read_text(encoding="utf-8")) if OUT.is_file() else {}
-    known.update(durations(args.junit))
+    for report in args.junit:
+        known.update(durations(report))
     known = {p: s for p, s in sorted(known.items()) if (REPO / p).is_file()}
     OUT.write_text(json.dumps(known, indent=1) + "\n", encoding="utf-8")
     print(f"written: {OUT} ({len(known)} files)")
