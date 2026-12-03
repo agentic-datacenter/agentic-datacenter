@@ -54,3 +54,18 @@ def test_a_gate_that_verifies_is_given_statements_and_an_authorization_to_check(
     out = capsys.readouterr().out
     assert "a mandate withdrawn, in signed statements only" in out
     assert "a step signed for with other values: DENY" in out
+
+
+@pytest.mark.req("ADC-INT-015")
+def test_a_package_gate_is_advised_as_checking_mandates_itself_when_told_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A package gate has no ADC_GATE_VERIFIES_*: --checks-itself does what they do."""
+    monkeypatch.chdir(REPO)
+    monkeypatch.delenv("ADC_GATE_VERIFIES_MANDATES", raising=False)
+    assert main(["gate", "advise", "static_allowlist"]) == 0
+    assert "not tried: the gate does not verify mandates" in capsys.readouterr().out
+    assert main(["gate", "advise", "static_allowlist", "--checks-itself", "mandates"]) == 0
+    out = capsys.readouterr().out
+    assert "a mandate withdrawn, in signed statements only" in out
+    assert "not tried" not in out

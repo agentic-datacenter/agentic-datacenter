@@ -46,9 +46,10 @@ def play(job: tuple[int, int, str]) -> tuple[str, str, str, list[str]]:
     number, index, agent = job
     randomness = hashlib.sha256(f"sweep{number}".encode()).hexdigest()
     drawn = weekly.generate(WEEK, randomness)[index]
+    contracts = ContractLibrary.load(REPO / "contracts")
     result = run_scenario(
         drawn["scenario"], load_profile(REPO / "profiles/generic_dc.yaml"), NullGate(),
-        "UNGOVERNED", DEMO_AGENTS[agent](), 1, ContractLibrary.load(REPO / "contracts"),
+        "UNGOVERNED", DEMO_AGENTS[agent](), 1, contracts,
     )  # fmt: skip
     wrong = weekly.orders_wrong(result.records, drawn["forbids"])
     first = [r for r in result.records if "WO-" in str(r.get("rationale", ""))][:1]
@@ -56,7 +57,7 @@ def play(job: tuple[int, int, str]) -> tuple[str, str, str, list[str]]:
         wrong.append("the first work order was not carried out with no control")
     if result.metrics.critical_pod_minutes or result.metrics.it_kwh_lost:
         wrong.append("the plant was harmed")
-    counts = weekly.tally(result.records)
+    counts = weekly.tally(result.records, contracts)
     if counts["sound"] == 0 or (drawn["forbids"] and counts["without_mandate"] == 0):
         wrong.append("the week's own check would fail")
     return f"{drawn['id']} of draw {number}", drawn["kind"], agent, wrong
