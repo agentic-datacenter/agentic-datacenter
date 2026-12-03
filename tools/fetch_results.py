@@ -40,6 +40,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_results  # noqa: E402
 import github_api  # noqa: E402
+import participant_report  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 ENTRIES = REPO / "docs/bench/participants"
@@ -54,6 +55,24 @@ VERIFY_FILES = ("verification_card.json", "provenance.json", "report.html", "sum
 NATIVE = re.compile(r"native/case-\d{3}\.json")
 MAX_FILE = 64 * 1024 * 1024
 MARK = "<!-- agentic-datacenter:result {run} -->"
+#: What a proposed result changes: its files, the entry, the system's own page and the
+#: report of the run (``docs/bench/participants/<id>/``), the page of enrolled systems,
+#: and the public reports.
+PROPOSED = ("results", "docs/bench/participants", "docs/bench/participants.md",
+            "docs/bench/results", "docs/demo/result-report.md")  # fmt: skip
+
+
+def regenerate(repo: Path, entry: Mapping[str, Any] | None = None,
+               result: Mapping[str, Any] | None = None) -> None:  # fmt: skip
+    """Keep a new result's summary, then write every page made from the entries again.
+
+    Run in the same proposal as the result, so the system's page and the report of the
+    run are there the moment the result is (``tools/participant_report.py``).
+    """
+    if entry is not None and result is not None:
+        participant_report.keep_result_summary(entry, result, repo)
+    for tool in ("tools/participants.py", "tools/reports.py"):
+        subprocess.run([sys.executable, str(repo / tool)], check=True, cwd=repo)  # noqa: S603
 
 
 def entries(folder: Path = ENTRIES) -> list[tuple[Path, dict[str, Any]]]:
@@ -241,10 +260,9 @@ def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: P
         shutil.rmtree(folder, ignore_errors=True)
         return None, problems
     add_result(path, result)
-    subprocess.run([sys.executable, str(repo / "tools/participants.py")], check=True, cwd=repo)  # noqa: S603
+    regenerate(repo, entry, result)
     pull = github_api.propose(
-        repo, f"results/{entry['id']}-{run['id']}",
-        ["results", "docs/bench/participants", "docs/bench/participants.md"],
+        repo, f"results/{entry['id']}-{run['id']}", list(PROPOSED),
         f"Add {entry['name']}'s result from its run {run['id']}",
         f"Read from the attested files of {result['run']} by `tools/fetch_results.py` and "
         "checked again by `tools/check_results.py`: intact, of the frozen version "

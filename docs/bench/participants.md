@@ -2,7 +2,18 @@
 
 # Enrolled systems
 
-A system is listed here only after its maintainers enrolled it themselves, with the [registration form](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml), and agreed to be listed by name. Each row links that registration. Every system is listed under the same rules, in the order of its name. `relation` says whether its maintainers are independent of this project or are among its authors (`benchmark_authors`). Being listed is not an endorsement, by this project of the system or by the system of this project.
+A system is listed here only after its maintainers enrolled it themselves, with the [registration form](https://github.com/agentic-datacenter/agentic-datacenter/issues/new?template=gate-registration.yml), and agreed to be listed by name. Each row links that registration. Every system is listed under the same rules, in the order of its name. `relation` says whether its maintainers are independent of this project or are among its authors (`benchmark_authors`). Being listed is not an endorsement, by this project of the system or by the system of this project. Each system has a page of its own, linked from its name: where it stands in each kind of run, and a report of every run kept of it.
+
+## Kinds of run
+
+Four kinds of run, the same for every system. Only the monthly result and the season are counted. A run kept for information, such as a first run, is listed with the runs, and is never counted or ranked.
+
+| | What runs | When | At which version | What counts | Where it shows |
+| --- | --- | --- | --- | --- | --- |
+| **Daily** | The day's scenario pack, every case of it, on the system's gate. | Every day, 05:47 UTC. | The system as its workflow checks it out that day. | The first daily run of the day. Information only: it never changes the seal. | A dot under the week's seal. |
+| **Weekly** | The newest scenarios, drawn on Monday from a public beacon. | Mondays, 04:17 UTC. | The system as its workflow checks it out, on Agentic-Datacenter's main. | The first run of the week, whatever it came to. | The colour of the Agentic seal. |
+| **Monthly result** | The standard benchmark: every scenario at full length, 3 seeds, beside the two reference controls. | The first of each month, 02:17 UTC. | The frozen version of the season that is open. | The first result run of the month. It is counted, and final: a later run of the month never replaces it. | The table of enrolled systems, and the runs on the system's page. |
+| **Season** | Track D: 30 seeds, with held-out variants drawn from the season's beacon round. | Once, after the season closes. | The version the registration named at the deadline, on the season's frozen version. | One attempt, whatever comes of it. It is what the season reports. | The season's results, and the runs on the system's page. |
 
 ## Results
 
@@ -10,10 +21,10 @@ The figures are from each system's latest card, beside the two reference control
 
 | System | Relation | Connected as | Registered version | Last tested version | Result | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) | independent | not connected yet | `007af9c9f5ae` | not tested | no result yet | | | | | | |
-| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | http_gate | `3559406b20cf` | not tested | no result yet | | | | | | |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | independent | not connected yet | `007af9c9f5ae` | not tested | no result yet | | | | | | |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | independent | http_gate | `3559406b20cf` | not tested | no result yet | | | | | | |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
 | beside it: `static_allowlist` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
 | beside it: `static_allowlist` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
 | beside it: `null_gate` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
@@ -30,10 +41,10 @@ A system need not decide anything to take part. It says what it brings:
 
 | System | Relation | Brings | Registration | Connection | Registered version |
 | --- | --- | --- | --- | --- | --- |
-| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) | independent | decisions, evidence | enrolled, listed by name | not connected yet | `007af9c9f5ae391f7a255675240d40a9d6aa294a` |
-| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) | independent | decisions, findings, evidence, verification | enrolled, listed by name | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | decisions, findings, evidence | enrolled, listed by name | package | `d66abb1774eefff64d6d685235c81938c5a37ea0` |
-| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | independent | verification | enrolled, listed by name | offline verification (no live gate) | `7cd43f0e05916d58622298825c78b7035ae4ed72` |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | independent | decisions, evidence | enrolled, listed by name | not connected yet | `007af9c9f5ae391f7a255675240d40a9d6aa294a` |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | independent | decisions, findings, evidence, verification | enrolled, listed by name | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | decisions, findings, evidence | enrolled, listed by name | package | `d66abb1774eefff64d6d685235c81938c5a37ea0` |
+| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) | independent | verification | enrolled, listed by name | offline verification (no live gate) | `7cd43f0e05916d58622298825c78b7035ae4ed72` |
 
 ## What each system can do, by role
 

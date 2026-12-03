@@ -4,6 +4,8 @@ A benchmark that stands still is learned by heart. So every week has scenarios o
 
 Each week's scenarios, and every earlier week, are on [the weeks drawn so far](weekly-drawn.md), a page made again every Monday.
 
+The week is one of four kinds of run, with the daily pack, the monthly result and the season. One table says what each is and what counts: [the kinds of run](participants.md#kinds-of-run). Each enrolled system's own page shows it with where that system stands.
+
 ## What you do
 
 Nothing, if you copied [the workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml): its Monday run draws the week's scenarios and plays them against your system beside a reference control, on the main branch, and a result there never breaks your build.
