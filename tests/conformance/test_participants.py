@@ -238,6 +238,13 @@ def test_every_public_report_has_a_page_from_one_template_and_the_pages_are_curr
     for entry in entries:
         for result in entry.get("results") or []:
             page = made[reports.page_name(entry, result)]
+            if reports.is_verification(result):
+                # A verifier's result (ADR 0062) has counts, not a gate's figures, on its
+                # own template: still its status, its relation, its kind and every case.
+                for words in ("**Status: ", "| Correct |", "**Relation:** `", "How far it has "
+                              "been checked: ", "[Every case]("):  # fmt: skip
+                    assert words in page, words
+                continue
             for heading in (
                 "| **Relation** |",
                 "| **Kind** |",

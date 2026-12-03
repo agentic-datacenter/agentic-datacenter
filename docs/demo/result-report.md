@@ -2,7 +2,7 @@
 
 # REMORA on benchmark-v1.7: standard, told only the signed statements
 
-The newest published result. Every result, on the same template: [results](../bench/results/index.md).
+The newest published result of a gate. Every result, on the same template: [results](../bench/results/index.md).
 
 | | |
 | --- | --- |

@@ -30,7 +30,15 @@ The figures are from each system's latest card, beside the two reference control
 | beside it: `null_gate` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
 | beside it: `null_gate` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
 
-Not in this table, since they check evidence and do not decide (ADR 0062): [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) (no verification result yet).
+Not in this table, since they check evidence and do not decide (ADR 0062): [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) (its result is under Verification results).
+
+## Verification results
+
+For systems that check evidence rather than decide (ADR 0062). Each case is an evidence bundle, as made or changed in one documented way, with a verdict known by construction. Counted apart, never added up: a case called consistent wrongly is the critical error.
+
+| System | Registered version | Tested version | Pack | Made | Cases | Correct | Consistent wrongly | Inconsistent wrongly | Undecided | No answer | Status |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | `7cd43f0e05916d58622298825c78b7035ae4ed72` | `2b3b22fa680181da7d2710095a48e9d73bfcbc9b` | `verification-v1` | [attested](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/47035128468), 2026-12-03 · [report](results/vate-run-47035128468.md) | 21 | 21 | 0 | 0 | 0 | 0 | PASS |
 
 ## What each system brings
 

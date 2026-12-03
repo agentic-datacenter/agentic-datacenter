@@ -15,7 +15,17 @@ enrolled:
   issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/117
   date: '2026-11-30'
   listing_consent: true
-results: []
+results:
+  - card: results/vate/run-47035128468/verification_card.json
+    agentic_datacenter: verification-v1
+    kind: attested
+    run: https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/47035128468
+    made: '2026-12-03'
+    version: 2b3b22fa680181da7d2710095a48e9d73bfcbc9b
+    counted:
+      month: 2026-12
+      run_number: 2
+      result_runs_in_month: 1
 findings: []
 project_url: https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope
 # Confirmed by VATE's maintainer on issue #117 (issuecomment-7307664433), for the
