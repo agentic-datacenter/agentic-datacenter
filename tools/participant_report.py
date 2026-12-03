@@ -479,6 +479,21 @@ def _registered(entry: Mapping[str, Any], record: Mapping[str, Any]) -> str:
     return f"registered at `{md_code(str(mine[0]['version'])[:12])}`"
 
 
+def verification_said(item: Mapping[str, Any], repo: Path = REPO) -> tuple[str, str]:
+    """A verification result's status and counts, from its card: what the page says of it."""
+    try:
+        card = json.loads((repo / str(item.get("card", ""))).read_text(encoding="utf-8"))
+        counts = card["counts"]
+        status = md_escape(card["status"])
+        came = f"{md_escape(counts['correct'])} of {md_escape(counts['cases'])} cases correct"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "", "its card could not be read"
+    wrong = counts.get("false_accept")
+    if isinstance(wrong, int):
+        came += f", {wrong} called consistent wrongly"
+    return status, came
+
+
 def now(entry: Mapping[str, Any], runs: Sequence[tuple[Mapping[str, Any], str, Mapping[str, Any]]],
         repo: Path = REPO) -> dict[str, str]:  # fmt: skip
     """Where a system stands in each of the four kinds of run, from what this project keeps."""
@@ -496,10 +511,20 @@ def now(entry: Mapping[str, Any], runs: Sequence[tuple[Mapping[str, Any], str, M
                if isinstance(i.get("counted"), Mapping) and i["counted"].get("month")]  # fmt: skip
     if monthly:
         item, label, summary = monthly[0]
-        out["Monthly result"] = (
-            f"{md_escape(item['counted']['month'])}: **{md_escape(summary.get('status', ''))}**, "
-            f"{headline('it', summary).removeprefix('it ')}. [Report](runs/{label}.md)"
-        )
+        month = md_escape(item["counted"]["month"])
+        if summary is None:
+            # A verifier's month (ADR 0062): the verification pack, not the standard benchmark.
+            status, came = verification_said(item, repo)
+            out["Monthly result"] = (
+                f"{month}: **{status}**, {came}, on `{md_code(item.get('agentic_datacenter', ''))}`"
+                f", the verification track, not the standard benchmark. "
+                f"[Report](../../results/{entry_id}-{label}.md)"
+            )
+        else:
+            out["Monthly result"] = (
+                f"{month}: **{md_escape(summary.get('status', ''))}**, "
+                f"{headline('it', summary).removeprefix('it ')}. [Report](runs/{label}.md)"
+            )
     else:
         out["Monthly result"] = "None counted yet."
     out["Season"] = _season_now(entry, runs, repo)
@@ -562,7 +587,6 @@ def system_page(entry: Mapping[str, Any],
                 repo: Path = REPO) -> str:  # fmt: skip
     """A system's own page: where it stands in each kind of run, then every run kept."""
     name = md_escape(entry["name"])
-    gated = [(i, label, s) for i, label, s in runs if s is not None]
     connected = str(entry.get("connection", "")).replace("_", " ")
     lines = [
         GENERATED, "", f"# {name}", "",
@@ -572,7 +596,7 @@ def system_page(entry: Mapping[str, Any],
         f"version `{md_code(str(entry['version'])[:12])}`"
         + (f", {_link('project', entry.get('project_url'))}" if entry.get("project_url") else "")
         + ". [Every enrolled system](../../participants.md).", "",
-        "## Kinds of run", "", *run_kinds(now(entry, gated, repo), str(entry["name"])),
+        "## Kinds of run", "", *run_kinds(now(entry, runs, repo), str(entry["name"])),
         "## Runs", "",
     ]  # fmt: skip
     if not runs:
@@ -583,9 +607,10 @@ def system_page(entry: Mapping[str, Any],
     for item, label, summary in runs:
         kind, said = kind_of(item)
         if summary is None:
+            status, came = verification_said(item, repo)
             lines.append(
                 f"| {md_escape(item.get('made', ''))} | {md_escape(kind)}, verification | "
-                f"`{md_code(item.get('agentic_datacenter', ''))}` | | | "
+                f"`{md_code(item.get('agentic_datacenter', ''))}` | {status} | {came} | "
                 f"[report](../../results/{entry['id']}-{label}.md) |"
             )
             continue

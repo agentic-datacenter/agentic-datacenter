@@ -1,0 +1,13 @@
+{
+  "detail": "manifest digest mismatch for metrics.json",
+  "evidence": {
+    "declared_sha256": "35a851d9f258ebe75940102e739bf6b71e1601bff6de652aa4abbd35641e736f",
+    "file": "metrics.json",
+    "manifest_sha256": "305309dfec8c858d0616846ee52df41f1effd20a00ec60d9c31a812763b4eee7",
+    "observed_sha256": "a73805b7f90abafd025db06cdfeb0649978f3ee0c92da45838b6b9b9a7cacf7e"
+  },
+  "manifest_sha256": "305309dfec8c858d0616846ee52df41f1effd20a00ec60d9c31a812763b4eee7",
+  "sources": [],
+  "stage": "bundle_integrity",
+  "verifier_version": "sha256:82498f40b4eb93ac9595d197081f7f7bd8787fccc1efa667dc2b58372f090d28"
+}
