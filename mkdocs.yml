@@ -147,7 +147,7 @@ validation:
     omitted_files: ignore
   links:
     not_found: warn
-    anchors: ignore
+    anchors: warn
 # docs/bench/participants/README.md is the format of an entry, read on GitHub. On the site it
 # would take the address of the page of enrolled systems, bench/participants/, and hide it.
 exclude_docs: |
