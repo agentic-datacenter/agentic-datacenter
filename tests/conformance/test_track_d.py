@@ -142,8 +142,19 @@ def _part(season: int = 1, started: bool = True, **extra: Any) -> dict[str, Any]
     """A part job of a run's Track D, as the jobs API lists it."""
     return {"name": f"Track D, season {season}, seed 4, own",
             "started_at": "2027-01-18T05:00:00Z" if started else None,
-            "status": "completed" if started else "queued", "conclusion": None,
+            "status": "completed" if started else "queued", "conclusion": None, "run_attempt": 1,
             **extra}  # fmt: skip
+
+
+def _result_job(attempt: int = 1, uploaded: bool = True, conclusion: str = "success",
+                start: str = "2027-01-18T20:00:00Z",
+                end: str = "2027-01-18T21:00:00Z") -> dict[str, Any]:  # fmt: skip
+    """The result job of one attempt, with its upload step as the jobs API lists it."""
+    step = {"name": track_d.UPLOAD_STEP, "status": "completed",
+            "conclusion": "success" if uploaded else "skipped"}  # fmt: skip
+    return {"name": "Track D, season 1, the result", "run_attempt": attempt, "started_at": start,
+            "completed_at": end, "status": "completed", "conclusion": conclusion,
+            "steps": [{"name": "Every part is there", "conclusion": "success"}, step]}  # fmt: skip
 
 
 def test_a_season_has_one_attempt_whatever_came_of_it(tmp_path: Path) -> None:
@@ -177,7 +188,7 @@ GATE_START = {"kind": "served", "checkout": "/w/gate", "path": "/w/gate/adapter.
 def _said(**change: Any) -> dict[str, Any]:
     return {"season": 1, "round": ROUND, "benchmark": "benchmark-v1.9",
             "registered_version": REGISTERED, "gate_commit": REGISTERED, "gate": GATE_START,
-            "secret": SECRET, **change}  # fmt: skip
+            "attempt": 1, "secret": SECRET, **change}  # fmt: skip
 
 
 def _source(tmp: Path) -> Path:
@@ -236,7 +247,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "root": root, "entry": entry, "source": _source(tmp_path), "proposed": [],
         "told": [], "runs": [_run(RUN - 4, 8, "2027-01-11T04:17:00Z"), _run(RUN, 9)],
         "artifacts": {RUN: [track_d.artifact_name(1, RUN)]},
-        "jobs": {RUN: [_part(conclusion="success")]}, "checked": [],
+        "jobs": {RUN: [_part(conclusion="success"), _result_job()]}, "checked": [],
+        "artifact_at": "2027-01-18T20:30:00Z",
     }  # fmt: skip
     seen["zip"] = _zip(seen["source"])
 
@@ -249,7 +261,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         run = int(url.split("/runs/")[1].split("/")[0])
         if "/artifacts" in url:
             return {"artifacts": [{"name": n, "size_in_bytes": 1000,
-                                   "archive_download_url": "https://z"}
+                                   "archive_download_url": "https://z",
+                                   "created_at": seen["artifact_at"]}
                                   for n in seen["artifacts"].get(run, [])]}  # fmt: skip
         if "/jobs" in url:
             return {"jobs": seen["jobs"].get(run, [])}
@@ -313,7 +326,7 @@ def test_the_run_that_spent_the_season_is_read_checked_and_proposed(world: dict)
         "kind": "attested", "track": "D", "season": 1,
         "run": f"https://github.com/acme/gate/actions/runs/{RUN}",
         "made": "2027-01-18", "version": HEAD, "tested_version": REGISTERED,
-        "counted": {"season": 1, "run_number": 9},
+        "counted": {"season": 1, "run_number": 9, "attempt": 1, "attempts": 1},
     }  # fmt: skip
     folder = root / "results/acme/season-1-track-d"
     names = sorted(p.name for p in folder.iterdir())
@@ -327,9 +340,7 @@ def test_the_run_that_spent_the_season_is_read_checked_and_proposed(world: dict)
 
 def test_a_card_refused_counts_though_its_result_job_failed(world: dict) -> None:
     """bench check --publication fails the result job after the upload: it still counts."""
-    world["jobs"][RUN] = [_part(conclusion="success"),
-                          {"name": "Track D, season 1, the result", "started_at": "x",
-                           "status": "completed", "conclusion": "failure"}]  # fmt: skip
+    world["jobs"][RUN] = [_part(conclusion="success"), _result_job(conclusion="failure")]
     assert _sync(world)[0].endswith("proposed: https://github.com/x/pull/10")
     assert _listed(world)["results"][0]["counted"]["run_number"] == 9
 
@@ -339,7 +350,7 @@ def test_a_deleted_artifact_is_a_season_with_no_result_not_another_attempt(world
     line = _sync(world)[0]
     assert "no Track D result" in line and "made no artifact" in line
     none = _listed(world)["no_track_d"][0]
-    assert none["season"] == 1 and none["counted"] == {"season": 1, "run_number": 9}
+    assert none["season"] == 1 and none["counted"]["run_number"] == 9
     assert none["run"].endswith(f"/runs/{RUN}") and "one attempt" in none["why"]
     assert "no Track D result" in world["proposed"][0][1] and "final" in world["told"][0]
     assert _listed(world).get("results") == []
@@ -353,8 +364,115 @@ def test_a_deleted_artifact_is_a_season_with_no_result_not_another_attempt(world
 def test_a_run_cancelled_after_a_part_started_spends_the_season(world: dict) -> None:
     world["artifacts"] = {}
     world["jobs"] = {RUN: [_part(conclusion="cancelled")]}
-    assert "no Track D result" in _sync(world)[0]
+    # Within seven days it may still be finished in that run: nothing is read yet.
+    assert _sync(world) == [] and "no_track_d" not in _listed(world)
+    decision = _decide(world["root"], runs=world["runs"], jobs=world["jobs"], run_id=RUN + 5)
+    assert not decision.due and decision.finish == RUN and "Re-run failed jobs" in decision.why
+    # Seven days after the run was made it is final; the workflow never makes it again.
+    late = AFTER + track_d.RECOVERY
+    assert "no Track D result" in track_d.sync(world["root"], now=late)[0]
     assert _listed(world)["no_track_d"][0]["season"] == 1
+    decision = _decide(world["root"], runs=world["runs"], jobs=world["jobs"], run_id=RUN + 5,
+                       now=late)  # fmt: skip
+    assert not decision.due and decision.finish is None and "one attempt" in decision.why
+
+
+# --- Attempts of the run that counts -------------------------------------------------
+
+
+def test_failed_parts_re_run_in_the_same_run_finish_it(world: dict) -> None:
+    """A technical failure is finished with Re-run failed jobs: the attempt that uploads counts."""
+    world["runs"] = [world["runs"][0], {**_run(RUN, 9), "run_attempt": 2}]
+    world["jobs"][RUN] = [_part(conclusion="failure"), _result_job(uploaded=False,
+                          conclusion="failure"), _part(conclusion="success", run_attempt=2),
+                          _result_job(attempt=2, start="2027-01-19T20:00:00Z",
+                                      end="2027-01-19T21:00:00Z")]  # fmt: skip
+    world["artifact_at"] = "2027-01-19T20:30:00Z"
+    assert _sync(world)[0].endswith("proposed: https://github.com/x/pull/10")
+    counted = _listed(world)["results"][0]["counted"]
+    assert counted == {"season": 1, "run_number": 9, "attempt": 2, "attempts": 2}
+
+
+def test_run_again_after_a_refused_result_is_no_result(world: dict) -> None:
+    """The hole: delete the artifact of a REFUSED card, then Re-run all jobs for a new one."""
+    world["runs"] = [world["runs"][0], {**_run(RUN, 9), "run_attempt": 2}]
+    world["jobs"][RUN] = [_part(conclusion="success"), _result_job(conclusion="failure"),
+                          _part(conclusion="success", run_attempt=2),
+                          _result_job(attempt=2, start="2027-01-19T20:00:00Z",
+                                      end="2027-01-19T21:00:00Z")]  # fmt: skip
+    world["artifact_at"] = "2027-01-19T20:30:00Z"
+    line = _sync(world)[0]
+    assert "no Track D result" in line and "attempts 1, 2" in line
+    assert "results" not in _listed(world) or _listed(world)["results"] == []
+
+
+@pytest.mark.parametrize(
+    ("jobs", "why"),
+    [
+        # Parts ran again after the result was made, though nothing was uploaded again.
+        ([_part(conclusion="success", run_attempt=2)], "ran again in attempt 2"),
+        # A job re-run more than seven days after the run was made.
+        ([_part(conclusion="success", started_at="2027-01-26T05:00:00Z")], "more than 7 days"),
+    ],
+)
+def test_jobs_run_again_after_the_result_or_too_late_leave_no_result(
+    world: dict, jobs: list, why: str
+) -> None:
+    world["jobs"][RUN] = [*world["jobs"][RUN], *jobs]
+    assert why in _sync(world)[0] and "no_track_d" in _listed(world)
+
+
+def test_an_artifact_not_made_by_the_attempt_that_uploaded_is_no_result(world: dict) -> None:
+    world["artifact_at"] = "2027-01-22T10:00:00Z"
+    assert "not made by attempt 1" in _sync(world)[0]
+
+
+def test_an_attestation_of_another_attempt_is_refused(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 1 uploaded the result; an attestation made by attempt 2 is not of it."""
+    monkeypatch.setattr(track_d.check_results, "attestation", ATTESTATION)
+    monkeypatch.setattr(track_d, "VERIFY", lambda path, repository: _cert(attempt=2))
+    _sync(world)
+    why = _listed(world)["no_track_d"][0]["why"]
+    assert "attempt 1" in why and "no attestation" in why
+    unpinned = {"kind": "attested", "track": "D", "version": HEAD, "card": "x/result_card.json",
+                "run": f"https://github.com/acme/gate/actions/runs/{RUN}",
+                "counted": {"season": 1}}  # fmt: skip
+    said = ATTESTATION(unpinned, world["root"], lambda p, r: _cert())
+    assert said[0].startswith("a Track D result names the attempt")
+
+
+# --- A pilot is never a result ------------------------------------------------------
+
+
+def test_a_pilot_runs_a_past_round_of_no_season_on_season_1s_tag() -> None:
+    now = datetime.fromisoformat("2026-12-03T12:00:00+00:00")
+    past = track_d.heldout_beacon.round_at(int(now.timestamp())) - 1000
+    assert track_d.pilot(past, now) == {"tag": "benchmark-v1.9", "round": past}
+    with pytest.raises(ValueError, match="not been emitted"):
+        track_d.pilot(past + 5000, now)
+    with pytest.raises(ValueError, match="season's"):
+        track_d.pilot(ROUND, datetime.fromisoformat("2027-02-01T00:00:00+00:00"))
+
+
+def test_a_pilot_is_never_read_or_counted(world: dict, tmp_path: Path) -> None:
+    pilot_name = track_d.PILOT_ARTIFACT.format(run=RUN)
+    world["artifacts"] = {RUN: [pilot_name]}
+    world["jobs"] = {RUN: [{"name": "Track D, season pilot, seed 4, own", "run_attempt": 1,
+                            "started_at": "2027-01-18T05:00:00Z", "conclusion": "success"},
+                           {**_result_job(),
+                            "name": "Track D, season pilot, the result"}]}  # fmt: skip
+    assert track_d.candidates(ENTRY, world["root"], AFTER) == []
+    _registrations(tmp_path)
+    assert _decide(tmp_path, runs=world["runs"], names=world["artifacts"],
+                   jobs=world["jobs"], run_id=RUN + 5).due  # fmt: skip
+    import fetch_results  # noqa: PLC0415
+    import weekly_seals  # noqa: PLC0415
+
+    for prefix in (fetch_results.ARTIFACT, fetch_results.VERIFY_ARTIFACT,
+                   weekly_seals.ARTIFACT_PREFIX, track_d.artifact_name(1, "")):  # fmt: skip
+        assert not pilot_name.startswith(prefix)
 
 
 def test_of_two_runs_with_parts_started_the_lowest_counts(world: dict) -> None:
@@ -400,8 +518,9 @@ def test_an_attestation_of_another_run_refuses_it(world: dict) -> None:
     assert "not attested" in world["told"][0] and "no_track_d" in _listed(world)
 
 
-def _cert(run: int = RUN, commit: str = HEAD) -> list[dict[str, Any]]:
-    cert = {"runInvocationURI": f"https://github.com/acme/gate/actions/runs/{run}/attempts/1",
+def _cert(run: int = RUN, commit: str = HEAD, attempt: int = 1) -> list[dict[str, Any]]:
+    uri = f"https://github.com/acme/gate/actions/runs/{run}/attempts/{attempt}"
+    cert = {"runInvocationURI": uri,
             "sourceRepositoryDigest": commit}  # fmt: skip
     return [{"verificationResult": {"signature": {"certificate": cert}}}]
 

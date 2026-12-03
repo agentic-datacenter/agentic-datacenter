@@ -9,6 +9,7 @@ result back as the monthly result is read.
     python tools/track_d.py due --repository owner/name --workflow agentic-datacenter.yml \
         --branch main --run <run id> [--github-output FILE]
     python tools/track_d.py sync [--dry-run]
+    python tools/track_d.py pilot --round <past round> --version <commit>   # never a result
 
 A season has one attempt. It is spent by the first run of the workflow on the entry's
 branch, created after the deadline, in which a part of the season's Track D started,
@@ -61,10 +62,21 @@ import heldout_beacon  # noqa: E402
 import participant_report  # noqa: E402
 import season as seasons  # noqa: E402
 
+#: Time between the end of an upload and the end of its job that GitHub may report.
+SLACK = timedelta(minutes=5)
 #: The one artifact a run's Track D makes, and what an earlier one is known by.
 ARTIFACT = "agentic-datacenter-season-{season}-track-d-{run}"
 #: Each part of a run's Track D is a job named from this, with its seed and gate.
-PART_JOB = "Track D, season {season}, seed "
+JOB = "Track D, season {season}"
+PART_JOB = JOB + ", seed "
+#: The job that merges the parts and uploads the season's artifact, and its upload step.
+RESULT_JOB = "Track D, season {season}, the result"
+UPLOAD_STEP = "Upload the season's Track D"
+#: How long after its run was made a Track D may be finished by re-running its failed or
+#: cancelled jobs, as long as no attempt has uploaded the result yet.
+RECOVERY = timedelta(days=7)
+#: The artifact of a pilot, against a past round: never read as a result (ADR 0069).
+PILOT_ARTIFACT = "agentic-datacenter-track-d-pilot-{run}"
 #: The name of a daily run (ADR 0067), which never makes Track D.
 DAILY = "agentic-datacenter daily"
 #: Held-out variants of each scenario: the default of bench run, as the season's page runs it.
@@ -179,6 +191,59 @@ def waiting(jobs: Iterable[Mapping[str, Any]], number: int) -> bool:
                for j in jobs)  # fmt: skip
 
 
+def uploaded(jobs: Iterable[Mapping[str, Any]], number: int) -> list[Mapping[str, Any]]:
+    """The result jobs, of every attempt, that ran past the upload of season *number*'s result."""
+    name = RESULT_JOB.format(season=number)
+    return [j for j in jobs if j.get("name") == name and any(
+        s.get("name") == UPLOAD_STEP and s.get("conclusion") == "success"
+        for s in j.get("steps") or [])]  # fmt: skip
+
+
+def _created(run: Mapping[str, Any]) -> datetime:
+    return _instant(str(run.get("created_at")))
+
+
+def attempt_problems(
+    run: Mapping[str, Any], jobs: Sequence[Mapping[str, Any]], number: int,
+    artifact: Mapping[str, Any] | None,
+) -> tuple[int | None, list[str]]:  # fmt: skip
+    """The one attempt of the run that made the season's result, and what is wrong (ADR 0069).
+
+    Failed or cancelled jobs may be re-run in later attempts to finish the run, within
+    RECOVERY of its making. But the result may be uploaded in one attempt only, nothing of
+    the season's Track D may run again after it, and the artifact must be that attempt's.
+    """
+    made = uploaded(jobs, number)
+    attempts = sorted({int(j.get("run_attempt") or 1) for j in made})
+    if len(attempts) > 1:
+        return None, [f"run {run['id']} uploaded season {number}'s Track D in attempts "
+                      f"{', '.join(map(str, attempts))}: a result is made once, and a run made "
+                      "again after it is not counted"]  # fmt: skip
+    if not attempts:
+        return None, [f"no attempt of run {run['id']} uploaded season {number}'s Track D"]
+    attempt, out = attempts[0], []
+    prefix = JOB.format(season=number) + ","
+    again = sorted({int(j.get("run_attempt") or 1) for j in jobs
+                    if str(j.get("name", "")).startswith(prefix) and j.get("started_at")
+                    and j.get("conclusion") != "skipped"
+                    and int(j.get("run_attempt") or 1) > attempt})  # fmt: skip
+    if again:
+        out.append(f"jobs of season {number}'s Track D ran again in attempt {again[0]} of run "
+                   f"{run['id']}, after attempt {attempt} made the result")  # fmt: skip
+    late = [j for j in jobs if str(j.get("name", "")).startswith(prefix) and j.get("started_at")
+            and _instant(str(j["started_at"])) > _created(run) + RECOVERY]  # fmt: skip
+    if late:
+        out.append(f"a job of season {number}'s Track D ran more than {RECOVERY.days} days after "
+                   f"run {run['id']} was made")  # fmt: skip
+    job = made[0]
+    if artifact is not None and job.get("started_at") and job.get("completed_at"):
+        at = _instant(str(artifact.get("created_at") or job["started_at"]))
+        if not _instant(str(job["started_at"])) <= at <= _instant(str(job["completed_at"])) + SLACK:
+            out.append(f"the artifact was not made by attempt {attempt}, which uploaded the "
+                       "result")  # fmt: skip
+    return attempt, out
+
+
 def _daily(run: Mapping[str, Any]) -> bool:
     """A daily run (ADR 0067) never makes Track D: its jobs are not read."""
     return run.get("display_title") == DAILY or run.get("name") == DAILY
@@ -192,6 +257,8 @@ class Decision:
     why: str
     season: dict[str, Any] = field(default_factory=dict)
     version: str = ""
+    #: The run to finish by re-running its failed jobs, when there is one.
+    finish: int | None = None
 
 
 def decide(
@@ -241,15 +308,24 @@ def decide(
                           and r.get("event") in fetch_results.RESULT_EVENTS
                           and not _daily(r)),
                          key=lambda r: (fetch_results._number(r), int(r["id"])))  # noqa: SLF001  # fmt: skip
-        spent, making = None, None
+        spent, making, made = None, None, False
         for run in earlier:
             prefix = artifact_name(number, "")
             found = jobs(run)
-            if any(n.startswith(prefix) for n in artifact_names(run)) or started(found, number):
+            made = any(n.startswith(prefix) for n in artifact_names(run)) or bool(
+                uploaded(found, number)
+            )
+            if made or started(found, number):
                 spent = run
                 break
             if making is None and waiting(found, number):
                 making = run
+        if spent is not None and not made and now < _created(spent) + RECOVERY:
+            until = _text(_created(spent) + RECOVERY)
+            return Decision(False, f"season {number}: run {spent['id']} started its Track D and "
+                            "has no result yet; finish it in that run by re-running its failed "
+                            f"or cancelled jobs (Re-run failed jobs) before {until}. A new run "
+                            "would not count", finish=int(spent["id"]))  # fmt: skip
         if spent is not None:
             reasons.append(f"season {number}: run {spent['id']} started its Track D, and a "
                            "season has one attempt")  # fmt: skip
@@ -315,7 +391,8 @@ def _artifacts(repository: str, run: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _jobs(repository: str, run: Mapping[str, Any]) -> list[dict[str, Any]]:
-    return _pages(f"/repos/{repository}/actions/runs/{run['id']}/jobs?filter=latest", "jobs", 3)
+    # Every attempt's jobs: a re-run is seen, not only its last attempt.
+    return _pages(f"/repos/{repository}/actions/runs/{run['id']}/jobs?filter=all", "jobs")
 
 
 def _outputs(path: Path | None, values: Mapping[str, Any]) -> None:
@@ -343,6 +420,9 @@ def due_main(args: argparse.Namespace) -> int:
         lambda run: _jobs(repository, run),
     )
     print(("Track D is due: " if decision.due else "Track D is not due: ") + decision.why)
+    if decision.finish is not None:
+        print(f"::notice title=Finish the season's Track D in run {decision.finish}::"
+              f"{decision.why}")  # fmt: skip
     if not decision.due:
         _outputs(args.github_output, {"due": "false"})
         return 0
@@ -356,6 +436,42 @@ def due_main(args: argparse.Namespace) -> int:
     _outputs(args.github_output, {
         "due": "true", "season": s["number"], "round": s["round"], "tag": s["version"],
         "deadline": s["deadline"], "version": decision.version, "secret": secret,
+    })  # fmt: skip
+    return 0
+
+
+def pilot(
+    round_number: int, now: datetime, plan: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """What a pilot of Track D runs: Season 1's tag, against a past round (ADR 0069).
+
+    A pilot measures a whole Track D on hosted runners before a season closes. It is never
+    a result: its jobs are named for no season and its artifact is never read. A round
+    a season draws from is refused, as is one not emitted yet.
+    """
+    listed = int((plan or seasons.load()).get("listed", 13))
+    if any(seasons.season(n, plan)["round"] == round_number for n in range(1, listed + 1)):
+        raise ValueError(f"round {round_number} is a season's: a pilot runs a past round of none")
+    if round_number < 1 or round_number >= heldout_beacon.round_at(int(now.timestamp())):
+        raise ValueError(f"round {round_number} has not been emitted yet")
+    first = seasons.season(1, plan)
+    return {"tag": first["version"], "round": round_number}
+
+
+def pilot_main(args: argparse.Namespace) -> int:
+    """The participant's workflow starts a pilot; it writes the job's outputs."""
+    try:
+        made = pilot(int(args.round), datetime.now(UTC))  # noqa: TID251 - emitted by now
+        secret = heldout_beacon.secret_for(made["round"])
+    except (ValueError, heldout_beacon.BeaconError, OSError, KeyError) as exc:
+        print(f"::error title=No pilot of Track D::{exc}")
+        _outputs(args.github_output, {"due": "false"})
+        return 1
+    print(f"A pilot of Track D, never a result: {made['tag']}, round {made['round']}, "
+          f"at {args.version}")  # fmt: skip
+    _outputs(args.github_output, {
+        "due": "true", "pilot": "true", "season": "pilot", "round": made["round"],
+        "tag": made["tag"], "version": args.version, "secret": secret,
     })  # fmt: skip
     return 0
 
@@ -441,6 +557,11 @@ def problems(entry: Mapping[str, Any], gate: str, result: Mapping[str, Any], rep
                 out.append(f"track_d.json gives {key} {said.get(key)!r}; the registration named "
                            f"{version}")  # fmt: skip
     out += gate_problems(said)
+    counted = result.get("counted")
+    attempt = counted.get("attempt") if isinstance(counted, Mapping) else None
+    if attempt is not None and said.get("attempt") != attempt:
+        out.append(f"track_d.json was made in attempt {said.get('attempt')!r} of its run; the "
+                   f"result was uploaded in attempt {attempt}")  # fmt: skip
     secret = str(said.get("secret") or "")
     if not secret.startswith(f"drand-quicknet:{heldout_beacon.CHAIN}:{s['round']}:"):
         out.append(f"the held-out secret is not of the drand quicknet round {s['round']}")
@@ -498,24 +619,30 @@ def candidates(entry: Mapping[str, Any], repo: Path = REPO,
         for run in eligible:
             artifacts = _artifacts(repository, run)
             mine = [a for a in artifacts if a.get("name") == artifact_name(number, run["id"])]
-            if not mine and not started(_jobs(repository, run), number):
+            jobs = _jobs(repository, run)
+            if not mine and not started(jobs, number):
                 continue
             if run.get("status") != "completed":
                 break  # read once it has ended; a later run never counts instead
+            if not mine and not uploaded(jobs, number) and now < _created(run) + RECOVERY:
+                break  # it may still be finished by re-running its failed jobs
             out.append(_found(entry, s, version, run, mine[0] if mine else None, every,
-                              run_before(repository, workflow, s["deadline"])))  # fmt: skip
+                              run_before(repository, workflow, s["deadline"]), jobs))  # fmt: skip
             break
     return out
 
 
 def _found(entry: Mapping[str, Any], s: Mapping[str, Any], version: str,
            run: Mapping[str, Any], artifact: Mapping[str, Any] | None,
-           every: Sequence[Mapping[str, Any]], before: int | None) -> dict[str, Any]:  # fmt: skip
+           every: Sequence[Mapping[str, Any]], before: int | None,
+           jobs: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:  # fmt: skip
     """The run that counts, with why the season has no result when it has none."""
     number = s["number"]
+    attempt, wrong = attempt_problems(run, jobs, number, artifact)
     found: dict[str, Any] = {
         "run": run, "artifact": artifact, "season": dict(s), "version": version,
-        "counted": {"season": number, "run_number": fetch_results._number(run)},  # noqa: SLF001
+        "counted": {"season": number, "run_number": fetch_results._number(run),  # noqa: SLF001
+                    "attempt": attempt, "attempts": int(run.get("run_attempt") or 1)},
     }  # fmt: skip
     numbers = {fetch_results._number(r) for r in every}  # noqa: SLF001
     base = before if before is not None else min(numbers) - 1
@@ -528,6 +655,8 @@ def _found(entry: Mapping[str, Any], s: Mapping[str, Any], version: str,
         found["problems"] = [f"run {run['id']} started season {number}'s Track D and made no "
                              "artifact: a part failed or was cancelled, or the artifact was "
                              "deleted. A season has one attempt"]  # fmt: skip
+    elif wrong:
+        found["problems"] = wrong
     elif artifact.get("expired"):
         found["problems"] = [f"the artifact of season {number}'s Track D has expired"]
     return found
@@ -791,11 +920,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     due.add_argument("--branch", required=True)
     due.add_argument("--run", required=True, help="This run's id, which is left out.")
     due.add_argument("--github-output", type=Path, help="Where the job's outputs go.")
+    trial = actions.add_parser("pilot", help="A pilot of Track D against a past round.")
+    trial.add_argument("--round", required=True, help="An emitted drand quicknet round.")
+    trial.add_argument("--version", required=True, help="The commit the gate runs at.")
+    trial.add_argument("--github-output", type=Path, help="Where the job's outputs go.")
     read = actions.add_parser("sync", help="Read and propose each season's Track D.")
     read.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     if args.action == "due":
         return due_main(args)
+    if args.action == "pilot":
+        return pilot_main(args)
     for line in sync(dry_run=args.dry_run) or ["no new Track D to read"]:
         print(line)
     return 1 if github_api.refused else 0
