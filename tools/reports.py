@@ -312,6 +312,19 @@ VERIFY_COUNTS = (
 )
 
 
+def relation_text(entry: Mapping[str, Any]) -> str:
+    """How the system stands to this project, in the words of every result page."""
+    return {
+        "benchmark_authors": "`benchmark_authors`: its maintainers are among this project's "
+        "authors. The system, the benchmark, its scenarios and its judge have the same owner",
+        "independent": "`independent`: its maintainers did not write this project's "
+        "contracts, scenarios or judge",
+    }.get(
+        str(entry["relation"]),
+        f"`{md_code(entry['relation'])}`: its registration did not say",
+    )
+
+
 def verification_report(entry: Mapping[str, Any], result: Mapping[str, Any],
                         repo: Path = REPO) -> str:  # fmt: skip
     """The page of one verification result. The same template for every verifier."""
@@ -331,6 +344,7 @@ def verification_report(entry: Mapping[str, Any], result: Mapping[str, Any],
         "([ADR 0062](../../design/adr/0062-a-verification-track.md)).", "",
         "| | Cases |", "| --- | ---: |",
         *[f"| {label} | {md_escape(counts[key])} |" for key, label in VERIFY_COUNTS], "",
+        f"**Relation:** {relation_text(entry)}.", "",
         f"How far it has been checked: {made}, made {md_escape(result.get('made', ''))}, by "
         f"version `{md_code(result.get('version', ''))}`. "
         f"[Every case]({SITE}/{where}/report.html), with what the "
@@ -367,15 +381,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
     # A Track D result ran the version registered for its season (ADR 0069).
     tested = result.get("tested_version") or result.get("version") or entry["version"]
     version = md_code(str(tested))
-    relation = {
-        "benchmark_authors": "`benchmark_authors`: its maintainers are among this project's "
-        "authors. The system, the benchmark, its scenarios and its judge have the same owner",
-        "independent": "`independent`: its maintainers did not write this project's "
-        "contracts, scenarios or judge",
-    }.get(
-        str(entry["relation"]),
-        f"`{md_code(entry['relation'])}`: its registration did not say",
-    )
+    relation = relation_text(entry)
     kind = KIND_TEXT.get(str(result["kind"]), md_escape(result["kind"]))
     name = md_escape(entry["name"])
     benchmark = md_code(result["agentic_datacenter"])
@@ -497,14 +503,18 @@ DEMO = REPO / "docs/demo/result-report.md"
 
 
 def demo(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
-    """The newest published result's page, as the example the documentation opens with."""
-    found = public(entries)
+    """The newest published result of a gate, as the example the documentation opens with.
+
+    A verifier's result (ADR 0062) is never the example: the README quotes the example's
+    gate figures, and a verifier has none. It has its own page among the results.
+    """
+    found = [(e, r) for e, r in public(entries) if not is_verification(r)]
     entry, result = max(found, key=lambda p: (str(p[1].get("made", "")), str(p[1]["card"])))
     page = report(entry, result, repo)
     head, _, rest = page.partition("\n\n")
     title, _, body = rest.partition("\n")
-    return (f"{head}\n\n{title}\n\nThe newest published result. Every result, on the same "
-            f"template: [results](../bench/results/index.md).\n{body}")  # fmt: skip
+    return (f"{head}\n\n{title}\n\nThe newest published result of a gate. Every result, on "
+            f"the same template: [results](../bench/results/index.md).\n{body}")  # fmt: skip
 
 
 def pages(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> dict[str, str]:
