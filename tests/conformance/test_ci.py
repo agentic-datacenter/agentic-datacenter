@@ -402,16 +402,62 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     assert paths["bench"] == ["tests/bench"]
     assert paths["rest"] == ["packages", "tests", "--ignore=tests/scenario", "--ignore=tests/bench",
                              "--ignore=tests/conformance"]  # fmt: skip
-    # tests/conformance is run once, by the conformance job, with the same install as the
-    # parts, and it records which requirement each test verifies.
-    conformance = flow["jobs"]["conformance"]
-    ran = " ".join(str(s.get("run", "")) for s in conformance["steps"])
+    # tests/conformance is run once, in parts that together run every file once
+    # (conftest.py, --shard), with the same install as the suite, and each part records
+    # which requirement its tests verify. The required check "conformance" passes only
+    # when every part passed.
+    part = flow["jobs"]["conformance-part"]
+    shards = part["strategy"]["matrix"]["shard"]
+    ran = " ".join(str(s.get("run", "")) for s in part["steps"])
     assert "uv sync --frozen --all-groups" in ran
-    assert "--req-report build/requirements-conformance.json tests/conformance" in ran
+    assert (
+        f"--shard ${{{{ matrix.shard }}}}/{len(shards)} --req-report "
+        "build/requirements-conformance-${{ matrix.shard }}.json tests/conformance"
+    ) in ran
+    assert shards == list(range(1, len(shards) + 1))
+    gate = flow["jobs"]["conformance"]
+    assert gate["needs"] == ["conformance-part"] and gate["if"] == "always()"
+    assert any('test "${PARTS:-missing}" = "success"' in str(s.get("run", ""))
+               for s in gate["steps"])  # fmt: skip
     # A skipped job counts as a passed check, so the last job always runs and asks.
     assert trace["needs"] == ["suite", "conformance"] and trace["if"] == "always()"
     runs = [str(s.get("run", "")) for s in trace["steps"]]
     assert any('test "${SUITE:-success}" = "success"' in r for r in runs)
     assert any('test "${CONFORMANCE:-success}" = "success"' in r for r in runs)
     checked = next(r for r in runs if "tools/traceability.py" in r)
-    assert all(f"build/requirements-{part}.json" in checked for part in [*parts, "conformance"])
+    assert all(f"build/requirements-{part}.json" in checked
+               for part in [*parts, *(f"conformance-{n}" for n in shards)])  # fmt: skip
+
+
+def _conftest() -> Any:
+    spec = importlib.util.spec_from_file_location("root_conftest", REPO / "conftest.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.req("ADC-CI-005")
+@pytest.mark.parametrize("parts", [1, 2, 3, 5])
+def test_the_parts_of_a_sharded_run_run_every_file_once(parts: int) -> None:
+    """Every file is in exactly one part, whatever the times say, and the parts are even."""
+    root = _conftest()
+    seconds = json.loads((REPO / "tests/durations.json").read_text(encoding="utf-8"))
+    files = [str(p.relative_to(REPO)) for p in sorted(REPO.glob("tests/conformance/test_*.py"))]
+    files.append("tests/conformance/test_not_yet_timed.py")  # a new file gets the median
+    shard = root.shards(files, parts, seconds)
+    assert sorted(shard) == sorted(set(files)) and set(shard.values()) == set(range(1, parts + 1))
+    assert shard == root.shards(list(reversed(files)), parts, seconds), "order does not matter"
+    load = [sum(seconds.get(f, 0) for f, p in shard.items() if p == n) for n in range(1, parts + 1)]
+    assert max(load) - min(load) <= max(seconds.values()), "no part more than a file behind"
+
+
+@pytest.mark.req("ADC-CI-005")
+def test_a_shard_is_given_as_i_of_n_and_the_times_are_whole_seconds() -> None:
+    root = _conftest()
+    assert root.parse_shard("2/3") == (2, 3)
+    for wrong in ("0/3", "4/3", "3", "a/b", "1/0", " 1/3"):
+        with pytest.raises(pytest.UsageError):
+            root.parse_shard(wrong)
+    seconds = json.loads((REPO / "tests/durations.json").read_text(encoding="utf-8"))
+    assert all(type(s) is int and s > 0 for s in seconds.values())

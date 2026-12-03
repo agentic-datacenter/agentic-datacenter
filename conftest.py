@@ -3,9 +3,17 @@
 With ``--req-report=FILE`` the outcome of every test carrying
 ``@pytest.mark.req("ADC-XXX-NNN")`` is written as JSON, for
 ``tools/traceability.py`` (ADC-CI-001).
+
+With ``--shard=I/N`` only the I-th of N parts of the collected test files runs. The
+files are shared out by the times in ``tests/durations.json``, longest first, each to
+the part with least time so far: the same files give the same parts on every machine
+and in every worker, every file is in exactly one part, and the N parts together run
+every test once. The times only balance the parts; they never leave a test out.
 """
 
 import json
+import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -15,6 +23,49 @@ _REPORT: dict[str, dict[str, list[str]]] = {}
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--req-report", default=None, help="Write the requirement report here.")
+    parser.addoption(
+        "--shard", default=None, help="I/N: run only the I-th of N parts of the files."
+    )
+
+
+DURATIONS = Path(__file__).resolve().parent / "tests/durations.json"
+
+
+def parse_shard(spec: str) -> tuple[int, int]:
+    """``I/N`` as (I, N), with 1 <= I <= N; anything else is an error."""
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", spec)
+    if not match or int(match[1]) > int(match[2]):
+        raise pytest.UsageError(f"--shard is I/N with 1 <= I <= N, not {spec!r}")
+    return int(match[1]), int(match[2])
+
+
+def shards(files: Sequence[str], parts: int, seconds: Mapping[str, float]) -> dict[str, int]:
+    """Each file's part, 1 to *parts*: longest first, each to the part with least time so far.
+
+    A file without a time is given the median of the known ones. Ties go by name and by
+    the lower part, so the result depends on nothing but the files and the times.
+    """
+    known = sorted(seconds.values())
+    median = known[len(known) // 2] if known else 1.0
+    load = [0.0] * parts
+    out: dict[str, int] = {}
+    for path in sorted(set(files), key=lambda f: (-seconds.get(f, median), f)):
+        part = min(range(parts), key=lambda k: (load[k], k))
+        out[path] = part + 1
+        load[part] += seconds.get(path, median)
+    return out
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keep only this part's files. Not a deselection: another part runs the rest."""
+    spec = config.getoption("--shard")
+    if not spec:
+        return
+    index, parts = parse_shard(str(spec))
+    seconds = json.loads(DURATIONS.read_text(encoding="utf-8")) if DURATIONS.is_file() else {}
+    part = shards([item.nodeid.split("::", 1)[0] for item in items], parts, seconds)
+    items[:] = [item for item in items if part[item.nodeid.split("::", 1)[0]] == index]
 
 
 def _ids(item: pytest.Item) -> list[str]:
