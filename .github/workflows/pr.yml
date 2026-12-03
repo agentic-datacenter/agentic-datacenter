@@ -116,39 +116,32 @@ jobs:
         env:
           PARTS: ${{ needs.conformance-part.result }}
         run: test "${PARTS:-missing}" = "success"
-  # The whole suite, in four parts on four machines at once, each recording which
-  # requirement its tests verify. With REMORA and the IEC 61850 package: a test that is
-  # skipped verifies nothing, and the requirements of the governed path have no test that
-  # runs without REMORA. A test that runs for a quarter of an hour prints where every
-  # thread stands, so that a run that hangs can be read afterwards.
+  # The rest of the suite in six parts on six machines at once, shared out by the times
+  # in tests/durations.json (conftest.py, --shard), each recording which requirement its
+  # tests verify. With REMORA and the IEC 61850 package: a test that is skipped verifies
+  # nothing, and the requirements of the governed path have no test that runs without
+  # REMORA. A test that runs for a quarter of an hour prints where every thread stands,
+  # so that a run that hangs can be read afterwards.
   suite:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 45  # each part; the scenario parts outgrew 30 minutes
+    timeout-minutes: 45  # each part
     strategy:
       fail-fast: false
       matrix:
-        part: [scenario-1, scenario-2, scenario-3, bench, rest]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
+      # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs $(test "${{ matrix.part }}" = rest && echo golang-go rustc) && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies
-        run: |
-          case "${{ matrix.part }}" in
-            # Three parts of about the same length; each must finish well within the timeout.
-            scenario-1) set -- tests/scenario/test_[a-d]*.py ;;
-            scenario-2) set -- tests/scenario/test_[e-l]*.py ;;
-            scenario-3) set -- tests/scenario/test_[m-z]*.py ;;
-            bench) set -- tests/bench ;;
-            rest) set -- packages tests --ignore=tests/scenario --ignore=tests/bench --ignore=tests/conformance ;;
-          esac
-          uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --req-report "build/requirements-${{ matrix.part }}.json" "$@"
+        run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.part }}/6 --req-report "build/requirements-suite-${{ matrix.part }}.json" packages tests --ignore=tests/conformance
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: requirements-${{ matrix.part }}
-          path: build/requirements-${{ matrix.part }}.json
+          name: requirements-suite-${{ matrix.part }}
+          path: build/requirements-suite-${{ matrix.part }}.json
   traceability:
     needs: [suite, conformance]
     # Also when a part failed: a job that is skipped would count as a check that passed.
@@ -174,7 +167,7 @@ jobs:
       - name: Every requirement due at this stage has a passing test and an owner
         # The keyed scan for forbidden terms needs a key that no pull request is given, so
         # its test is skipped here. The nightly workflow runs it on every commit with the key.
-        run: uv run python tools/traceability.py --report build/requirements-scenario-1.json --report build/requirements-scenario-2.json --report build/requirements-scenario-3.json --report build/requirements-bench.json --report build/requirements-rest.json --report build/requirements-conformance-1.json --report build/requirements-conformance-2.json --report build/requirements-conformance-3.json --verified-elsewhere ADC-PRV-002
+        run: uv run python tools/traceability.py --report build/requirements-suite-1.json --report build/requirements-suite-2.json --report build/requirements-suite-3.json --report build/requirements-suite-4.json --report build/requirements-suite-5.json --report build/requirements-suite-6.json --report build/requirements-conformance-1.json --report build/requirements-conformance-2.json --report build/requirements-conformance-3.json --verified-elsewhere ADC-PRV-002
   docs:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58

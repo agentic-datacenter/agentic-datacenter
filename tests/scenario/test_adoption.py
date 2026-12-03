@@ -1,6 +1,7 @@
 """Starting points for operators and makers (the adoption phase)."""
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -29,14 +30,17 @@ def test_facility_report_gives_an_operator_one_page(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "report"
+    # Every scenario that fits runs here, the longest test of the suite: as many runs at
+    # a time as the machine has processors, and never fewer than two, which it checks.
+    jobs = max(2, os.cpu_count() or 2)
     status = facility_cli(
-        ["report", str(REPO / "examples/byodc"), "--gate", "static_allowlist", "--jobs", "2",
-         "--out", str(out)]
+        ["report", str(REPO / "examples/byodc"), "--gate", "static_allowlist", "--jobs",
+         str(jobs), "--out", str(out)]
     )  # fmt: skip
     assert status == 0
     # A line when it starts and one per finished run, so the terminal is never silent.
     said = capsys.readouterr().err.splitlines()
-    assert "comparing static_allowlist" in said[0] and "2 run(s) at a time" in said[0]
+    assert "comparing static_allowlist" in said[0] and f"{jobs} run(s) at a time" in said[0]
     counted = [re.fullmatch(r"\[(\d+)/(\d+)\] \S.*", line) for line in said[1:]]
     assert all(counted), said
     total = int(counted[0].group(2))  # type: ignore[union-attr]

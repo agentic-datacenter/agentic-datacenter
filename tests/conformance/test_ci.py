@@ -379,29 +379,20 @@ def test_no_workflow_pastes_an_input_or_event_text_into_a_shell_script() -> None
 
 @pytest.mark.req("ADC-CI-001")
 def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_check() -> None:
-    """The whole suite runs in parts on machines of their own; nothing may fall between them."""
-    import fnmatch
+    """The whole suite runs in parts on machines of their own; nothing may fall between them.
 
+    Each part is a --shard of the same paths (conftest.py), and the shards together run
+    every file once: tests/conformance in its own job, everything else in the suite.
+    """
     flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text("utf-8"))
     suite, trace = flow["jobs"]["suite"], flow["jobs"]["traceability"]
     parts = suite["strategy"]["matrix"]["part"]
-    script = next(s["run"] for s in suite["steps"] if "case" in str(s.get("run", "")))
-    paths = {
-        line.split(")")[0].strip(): line.split("set --")[1].rsplit(";;")[0].split()
-        for line in script.splitlines() if "set --" in line
-    }  # fmt: skip
-    assert set(paths) == set(parts)
-    files = sorted(p.name for p in (REPO / "tests/scenario").glob("test_*.py"))
-    patterns = [paths[p][0] for p in parts if p.startswith("scenario-")]
-    covered = [
-        [f for f in files if fnmatch.fnmatch(f"tests/scenario/{f}", pattern)]
-        for pattern in patterns
-    ]
-    every = [f for part in covered for f in part]
-    assert sorted(every) == files and len(every) == len(set(every)), "each file in one part"
-    assert paths["bench"] == ["tests/bench"]
-    assert paths["rest"] == ["packages", "tests", "--ignore=tests/scenario", "--ignore=tests/bench",
-                             "--ignore=tests/conformance"]  # fmt: skip
+    assert parts == list(range(1, len(parts) + 1))
+    script = " ".join(str(s.get("run", "")) for s in suite["steps"])
+    assert "uv sync --frozen --all-groups" in script
+    assert (f"--shard ${{{{ matrix.part }}}}/{len(parts)} --req-report "
+            '"build/requirements-suite-${{ matrix.part }}.json" packages tests '
+            "--ignore=tests/conformance") in script  # fmt: skip
     # tests/conformance is run once, in parts that together run every file once
     # (conftest.py, --shard), with the same install as the suite, and each part records
     # which requirement its tests verify. The required check "conformance" passes only
@@ -426,7 +417,8 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     assert any('test "${CONFORMANCE:-success}" = "success"' in r for r in runs)
     checked = next(r for r in runs if "tools/traceability.py" in r)
     assert all(f"build/requirements-{part}.json" in checked
-               for part in [*parts, *(f"conformance-{n}" for n in shards)])  # fmt: skip
+               for part in [*(f"suite-{n}" for n in parts),
+                            *(f"conformance-{n}" for n in shards)])  # fmt: skip
 
 
 def _conftest() -> Any:

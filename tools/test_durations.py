@@ -1,6 +1,6 @@
 """Write ``tests/durations.json``: how long each test file took, for ``--shard`` (conftest.py).
 
-    uv run pytest -n auto --dist loadfile --junitxml build/junit.xml tests/conformance
+    uv run pytest -n auto --dist loadfile --junitxml build/junit.xml packages tests
     uv run python tools/test_durations.py build/junit.xml
 
 The times only balance the parts of a sharded run; they never decide what runs. A file
