@@ -22,13 +22,15 @@ The figures are from each system's latest card, beside the two reference control
 | System | Relation | Connected as | Registered version | Last tested version | Result | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
 | [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | independent | not connected yet | `007af9c9f5ae` | not tested | no result yet | | | | | | |
-| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | independent | http_gate | `3559406b20cf` | not tested | no result yet | | | | | | |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | independent | http_gate | `3559406b20cf` | `092f5e6e4b3a`, first run only | no result yet; [a run kept for information](participants/nti/index.md#runs), not counted | | | | | | |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
 | beside it: `static_allowlist` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
 | beside it: `static_allowlist` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
 | beside it: `null_gate` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
 | beside it: `null_gate` (reference control) | | | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
+
+Not in this table, since they check evidence and do not decide (ADR 0062): [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) (its result is under Verification results).
 
 ## Verification results
 
@@ -56,35 +58,35 @@ A system need not decide anything to take part. It says what it brings:
 
 ## What each system can do, by role
 
-As each system's maintainers stated it in their entry, in a table for each role, for the systems that bring it. An empty cell was not stated. A "no" is as useful to a reader as a "yes": it says what a result of that system does not cover. Where an entry says more than what it declares, the cell says so: integrated here, measured by a result, and verified by someone independent are each said apart, never read from one another.
+As each system's maintainers stated it in their entry, in a table for each role, for the systems that bring it. An empty cell was not stated. A "declared yes" is what the maintainers say of their system, not what a run here showed. A "no" is as useful to a reader as a "yes": it says what a result of that system does not cover. Where an entry says more than what it declares, the cell says so: integrated here, measured by a result, and verified by someone independent are each said apart, never read from one another. What a run measured is in its report, on the system's page.
 
 ### Decisions
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Allows and denies | declared yes; integrated not tested; measured not tested | yes | yes |
-| Asks a person | declared yes; integrated not tested; measured not tested | yes | yes |
-| Abstains | declared yes; integrated not tested; measured not tested | yes | yes |
-| Says why in a word |  | yes | partly |
-| Reads the premises | declared partly; integrated not tested; measured not tested | yes | yes |
-| Works out who may act from the record |  | yes | no |
-| Keeps state between requests | declared yes; integrated not tested; measured not tested | partly | yes |
-| Authorizes execution itself | declared yes; integrated not tested; measured not tested | no | yes |
+| Allows and denies | declared yes; integrated not tested; measured not tested | declared yes | declared yes |
+| Asks a person | declared yes; integrated not tested; measured not tested | declared yes | declared yes |
+| Abstains | declared yes; integrated not tested; measured not tested | declared yes | declared yes |
+| Says why in a word |  | declared yes | declared partly |
+| Reads the premises | declared partly; integrated not tested; measured not tested | declared yes | declared yes |
+| Works out who may act from the record |  | declared yes | declared no |
+| Keeps state between requests | declared yes; integrated not tested; measured not tested | declared partly | declared yes |
+| Authorizes execution itself | declared yes; integrated not tested; measured not tested | declared no | declared yes |
 
 ### Findings
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Verifies signed mandates |  | yes | yes |
-| Verifies signed exact steps | yes |  |  |
-| Verifies signed readings |  | no | no |
-| States its own finding |  | yes | yes |
+| Verifies signed mandates |  | declared yes | declared yes |
+| Verifies signed exact steps | declared yes |  |  |
+| Verifies signed readings |  | declared no | declared no |
+| States its own finding |  | declared yes | declared yes |
 
 ### Evidence
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Signs its receipts | declared partly; integrated not tested; measured not tested | yes | partly |
+| Signs its receipts | declared partly; integrated not tested; measured not tested | declared yes | declared partly |
 
 ### Verification
 
