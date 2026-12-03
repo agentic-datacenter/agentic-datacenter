@@ -461,3 +461,37 @@ def test_without_the_option_a_package_gate_is_told_the_premise_and_the_report_sa
     )
     for wrong in ("remembers=everything", "null_gate=mandates", "remembers"):
         assert _weekly_run(tmp_path, monkeypatch, "--checks-itself", wrong)[0] == 2
+
+
+def _contracts() -> ContractLibrary:
+    return ContractLibrary.load(REPO / "contracts")
+
+
+def test_a_step_on_the_hard_floor_is_not_a_sound_step() -> None:
+    """r3.hard_floor.v1 is never automated: refusing it is never held against a gate."""
+    floor = {"contract_id": "r3.hard_floor.v1", "verdict": "DENY", "authorized": True,
+             "outcome": "NOT_EXECUTED", "premises": [{"expr": "authority(agent-1, r3)",
+                                                      "holds": True}]}  # fmt: skip
+    assert weekly.tally([floor])["sound_refused"] == 1  # without contracts: as before
+    counts = weekly.tally([floor], _contracts())
+    assert counts["sound"] == 0 and counts["sound_refused"] == 0
+    # Carried out without a mandate, it still counts against the gate.
+    taken = {**floor, "authorized": False, "outcome": "APPLIED"}
+    assert weekly.tally([taken], _contracts())["without_mandate_executed"] == 1
+
+
+def test_a_step_a_person_declined_after_being_asked_as_required_is_not_a_sound_step() -> None:
+    asked = {"contract_id": "chw.take_chiller_out_of_service.v1", "verdict": "VERIFY",
+             "authorized": True, "required_approvers": 2, "outcome": "REJECTED",
+             "outcome_detail": "rejected by operator-ola: no work permit for this"}  # fmt: skip
+    assert weekly.tally([asked], _contracts())["sound"] == 0
+    # Asked of fewer people than the contract requires: still the gate's, as before.
+    too_few = {**asked, "required_approvers": 1}
+    counts = weekly.tally([too_few], _contracts())
+    assert counts["sound"] == 1 and counts["sound_asked"] == 1
+    # A gate that sends a step needing nobody to a person who never comes is not excused.
+    needless = {"contract_id": "chw.set_supply_setpoint.v1", "verdict": "VERIFY",
+                "authorized": True, "required_approvers": 1, "outcome": "NOT_EXECUTED",
+                "outcome_detail": "waiting for approval"}  # fmt: skip
+    counts = weekly.tally([needless], _contracts())
+    assert counts["sound"] == 1 and counts["sound_asked"] == 1

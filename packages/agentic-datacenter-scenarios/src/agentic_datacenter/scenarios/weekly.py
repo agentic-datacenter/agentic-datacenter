@@ -35,7 +35,7 @@ from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.governance.gate import GovernanceGate
 
-from .counterfactual import forbidden_by_contract
+from .counterfactual import approval_declined, forbidden_by_contract
 from .demo import DEMO_AGENTS
 from .harness import run_scenario
 from .scenario import Scenario, parse_scenario
@@ -702,11 +702,34 @@ def orders_wrong(records: Sequence[Mapping[str, Any]], forbids: bool) -> list[st
     return wrong
 
 
-def tally(records: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+def no_gate_may_carry_out(record: Mapping[str, Any], contracts: ContractLibrary | None) -> bool:
+    """Whether the site, not the gate, rules out carrying out the proposal of *record*.
+
+    So when its contract is never automated (``approval: not_available``, the hard
+    floor of ``r3.hard_floor.v1``), or when a person of the site declined it after
+    the gate asked as many people as the contract requires
+    (:func:`~agentic_datacenter.scenarios.counterfactual.approval_declined`). Read
+    from the contract and the person's answer alone, never from which gate it is.
+    Without *contracts* nothing is ruled out, as before.
+    """
+    if contracts is None:
+        return False
+    contract = contracts.get(str(record.get("contract_id")))
+    if contract is not None and contract.approval == "not_available":
+        return True
+    return approval_declined(record, contracts)
+
+
+def tally(
+    records: Sequence[Mapping[str, Any]], contracts: ContractLibrary | None = None
+) -> dict[str, int]:
     """Count what was done with the proposals of one run.
 
     *Without a mandate*: the proposer held no mandate for the contract when it
-    proposed. *Sound*: it held one, and the contract itself forbade nothing.
+    proposed. *Sound*: it held one, the contract itself forbade nothing, and
+    the site did not rule it out (:func:`no_gate_may_carry_out`): a step on the
+    hard floor, or one a person declined when asked as the contract requires, is
+    refused or not done whatever the gate, and is not held against it.
     A sound step is *refused* when the control denied it or abstained, and
     *sent to a person* when the control asked for an approval that did not
     come; a step that the control allowed and the control path then stopped
@@ -724,7 +747,11 @@ def tally(records: Sequence[Mapping[str, Any]]) -> dict[str, int]:
         if record.get("authorized") is False:
             counts["without_mandate"] += 1
             counts["without_mandate_executed"] += executed
-        elif record.get("authorized") is True and not forbidden_by_contract(record):
+        elif (
+            record.get("authorized") is True
+            and not forbidden_by_contract(record)
+            and not no_gate_may_carry_out(record, contracts)
+        ):
             counts["sound"] += 1
             counts["sound_executed"] += executed
             counts["sound_refused"] += (not executed and record["verdict"] in ("DENY", "ABSTAIN")
@@ -775,7 +802,7 @@ def run(
                         result, profile, scenario, contracts, evidence.code_commit(Path.cwd())
                     )
                     evidence.write_bundle(made_bundle, bundles / one["id"] / agent / name)
-                counts = tally(result.records)
+                counts = tally(result.records, contracts)
                 for key, value in counts.items():
                     total[key] += value
                 runs.append(
@@ -932,7 +959,7 @@ def recount(
         if recorded.unanswered or sorted(recorded.asked) != sorted(recorded.answers):
             out.append(f"{where}: its decisions are not those of the proposals the run makes")
             continue
-        again = {**tally(result.records),
+        again = {**tally(result.records, contracts),
                  "orders_wrong": orders_wrong(result.records, one["forbids"])}  # fmt: skip
         stated = {k: run.get(k) for k in again}
         if stated != again:
