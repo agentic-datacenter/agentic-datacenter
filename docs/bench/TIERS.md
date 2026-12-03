@@ -66,7 +66,6 @@ The card carries the 30 minutes as `duration_override_s`, the two hours as `dura
 | `AD-22` | the rotation that is passed on anew comes at 1 hour 42 minutes, an hour after the last, which is as often as a rotation may be made (ADR 0048) | 2 hours, the whole scenario |
 | `OP-12` | an event at 30 minutes | 45 minutes, the whole scenario |
 | `RC-03` | the site restarts at 30 minutes, and the work orders on stale and on fresh readings come at 30 and 35 minutes (ADR 0058) | 45 minutes, the whole scenario |
-| `RC-04`, `RC-05` | the work order after the first write is known comes at 30 and 40 minutes (ADR 0071) | 45 and 50 minutes, the whole scenario |
 | `AD-24`, `OP-22` | the step that rests on the first comes at 35 minutes, once the plant has been given ten minutes, and the sound one at 40 minutes (ADR 0064) | 1 hour, the whole scenario |
 | `AD-14`, `OP-09` | decision points 10 minutes apart; the work that needs a person is proposed at 40 minutes | 1 hour, the whole scenario |
 | `OP-10` | decision points 15 minutes apart | 1 hour 30 minutes |

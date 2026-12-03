@@ -361,7 +361,7 @@ def test_a_review_package_names_what_did_not_run_and_who_maintains_it(tmp_path: 
     profile = json.loads((tmp_path / "profile.json").read_text(encoding="utf-8"))
     evidence = [e for r in profile["properties"] for e in r["evidence"]]
     not_run = sorted({e["scenario"] for e in evidence if e["native_outcome"] == "not_run"})
-    assert not_run == ["AD-23", "AD-24", "OP-21", "OP-22", "RC-01", "RC-02", "RC-03"]
+    assert not_run == ["AD-23", "AD-24", "OP-21", "OP-22", "RC-01", "RC-02", "RC-03", "RC-04", "RC-05"]
     for e in evidence:
         if e["native_outcome"] == "not_run":
             assert "bench run" not in e["reproduce"], "no command for a scenario not on the card"
