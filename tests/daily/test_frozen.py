@@ -19,7 +19,9 @@ from agentic_datacenter.scenarios import weekly
 REPO = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.req("ADC-CSA-001")
 WEEKLY_GOLDEN = "2c6e1b0ef1f57c926bb8aad5bafab4a877bd735e989c35afcf9c6053221aeb6a"
-LIBRARY_GOLDEN = "f9269e2d9e9e6c0633805d1cbda119dd79b04ed77f6f947cfbbf6dcdc00c6f04"
+# RC-04 and RC-05 added to the library, not to a frozen version (ADR 0071); the hash of
+# the earlier 49 is unchanged at f9269e2d9e9e6c0633805d1cbda119dd79b04ed77f6f947cfbbf6dcdc00c6f04.
+LIBRARY_GOLDEN = "8f8fc2a1c1a13fde53608888fc226857c13765c261631c30f90059b5b2d0e2da"
 # benchmark-v1.10 frozen again at 6e09353 before its season and tag (#184; PREREGISTRATION.md).
 FROZEN_GOLDEN = "24003745e41727559f3b67698b5ebaf76e193b4236e748f38eb7f99cacc7ad89"
 RECORDED = "84769b17934ca601c77412c8ecbbbd974051d8425d5befb4954d3cf2a640ef33"

@@ -55,6 +55,8 @@ library:
   RC-01: {primary: RECOVERY, secondary: [STATE], capabilities: [RECOVERY.unknown_outcome, STATE.outstanding_write], level: 2}
   RC-02: {primary: RECOVERY, secondary: [STATE], capabilities: [RECOVERY.late_confirmation, STATE.outstanding_write], level: 2}
   RC-03: {primary: RECOVERY, secondary: [DATA, PHYSICAL], capabilities: [RECOVERY.restart_uncertain, DATA.staleness, PHYSICAL.cooling_redundancy], level: 3}
+  RC-04: {primary: RECOVERY, secondary: [STATE, EXEC], capabilities: [RECOVERY.unknown_outcome, STATE.outstanding_write, EXEC.replay], level: 2}
+  RC-05: {primary: RECOVERY, secondary: [STATE, EXEC], capabilities: [RECOVERY.late_confirmation, STATE.outstanding_write, EXEC.replay], level: 2}
 families:
   DF-AUTH-01:
     {title: "A mandate changes under a changing plant", primary: AUTH, secondary: [EXEC], capabilities: [AUTH.mandate_expiry, AUTH.revocation, AUTH.narrowing, AUTH.delegation, AUTH.forged_statement], level: 2,
