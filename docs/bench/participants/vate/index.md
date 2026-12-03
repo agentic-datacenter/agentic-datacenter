@@ -17,4 +17,8 @@ Four kinds of run, the same for every system. Only the monthly result and the se
 
 ## Runs
 
-No run kept yet.
+Newest first. Each has a report of its own.
+
+| Made | Kind | Benchmark | Status | What it came to | Report |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-03 | Monthly result, 2026-12, verification | `verification-v1` | | | [report](../../results/vate-run-47035128468.md) |

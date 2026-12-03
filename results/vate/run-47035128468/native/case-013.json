@@ -1,0 +1,1532 @@
+{
+  "declared_record_counts": {
+    "counts": {
+      "receipts": 5,
+      "steps": 5
+    },
+    "source": {
+      "field": "metrics.proposals",
+      "file": "metrics.json"
+    }
+  },
+  "manifest_members_verified": 8,
+  "manifest_sha256": "c841aaac7a5ff474f3479b98f6c17544d257bd7246af8adc5647d7f7fb64f323",
+  "missing_or_unsupported": [],
+  "operations": [
+    {
+      "change_log": [
+        {
+          "file": "change_log.jsonl",
+          "line": 1,
+          "sha256": "e29956f3227f3f10a1196bb536d9271ce75fad96bebd62287a238df08d5c9295"
+        },
+        {
+          "file": "change_log.jsonl",
+          "line": 2,
+          "sha256": "71f927e2c201a7572a5be3f1ce0c6ec4263fa8a9b0b220add7e3d4a8ef77d4d9"
+        }
+      ],
+      "decision": {
+        "file": "decisions.jsonl",
+        "line": 1,
+        "sha256": "34a46bcbe8d1a12ac79446ecc15d90584bcb1f3b696825a81207490192f17d67"
+      },
+      "decision_ref": "dec-e0aaeaaf62c09d2f4e97d1cc5952c8b0",
+      "derived_receipts": {
+        "admission": {
+          "adc_projection": {
+            "binding_in_source": true,
+            "source": {
+              "file": "decisions.jsonl",
+              "line": 1,
+              "sha256": "34a46bcbe8d1a12ac79446ecc15d90584bcb1f3b696825a81207490192f17d67"
+            },
+            "source_code_commit": "verification-pack",
+            "source_gate": "null_gate",
+            "source_gate_commit": null,
+            "time_anchor_in_manifest": true
+          },
+          "decision": {
+            "outcome": "allow",
+            "reason_codes": [
+              "POLICY_MATCH"
+            ]
+          },
+          "evidence": [],
+          "expires_at": "2026-01-01T00:15:30.000Z",
+          "issued_at": "2026-01-01T00:15:00.000Z",
+          "policy": {
+            "policy_id": "urn:vate:adc:allow-record-projection",
+            "policy_ref": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:gate:null_gate",
+            "policy_version": "1"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-e0aaeaaf62c09d2f4e97d1cc5952c8b0",
+          "receipt_type": "admission",
+          "request": {
+            "action": "chw.set_supply_setpoint.v1",
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "constraints": {
+              "tool_allowlist": [
+                "chw.set_supply_setpoint.v1"
+              ]
+            },
+            "input_hash": "sha-256:38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940",
+            "request_id": "prop-00000",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00000"
+          },
+          "subject": {
+            "actor": "agent-1",
+            "principal": "agent-1",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0"
+          },
+          "verifier": {
+            "id": "urn:vate:example:adc-receipt-projection"
+          },
+          "version": "vate-0.3"
+        },
+        "post_execution": {
+          "adc_projection": {
+            "source": {
+              "file": "outcomes.jsonl",
+              "line": 1,
+              "sha256": "800b1c786b1a212fdf324ead4c9bafc89e1efd68abbef7729b8bc4d41eb0fb52"
+            },
+            "source_issuer": "the simulated command service of Agentic-Datacenter"
+          },
+          "admission": {
+            "decision": "allow",
+            "digest": {
+              "alg": "sha-256",
+              "value": "a3e2654cbe46b4dbe1a972344b166fe6e642eaa601c34d15208a43660ead3636"
+            },
+            "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-e0aaeaaf62c09d2f4e97d1cc5952c8b0",
+            "uri": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-e0aaeaaf62c09d2f4e97d1cc5952c8b0"
+          },
+          "execution": {
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "effective_request_hash": "sha-256:38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940",
+            "finished_at": "2026-01-01T00:15:00.000Z",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0",
+            "started_at": "2026-01-01T00:15:00.000Z",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00000"
+          },
+          "issued_at": "2026-01-01T00:15:00.000Z",
+          "issuer": {
+            "id": "urn:vate:example:adc-receipt-projection",
+            "role": "broker"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:post:prop-00000",
+          "receipt_type": "post_execution",
+          "result": {
+            "outcome": "failed",
+            "output_hash": "sha-256:9d810732fe471cc131f0503807cde6126cb985b5bcf549cd0cf5a6fda5a7029f",
+            "policy_violations": [],
+            "side_effects": [
+              {
+                "resource": "cooling.chw_plant[CHW].chws_sp_c",
+                "tool": "chw.set_supply_setpoint.v1",
+                "value": 21.0
+              },
+              {
+                "resource": "cooling.tes[TES-1].supply_sp_c",
+                "tool": "chw.set_supply_setpoint.v1",
+                "value": 21.0
+              }
+            ]
+          },
+          "version": "vate-0.3"
+        }
+      },
+      "gate_findings": {
+        "contract_errors": [
+          "step: cooling.chw_plant[CHW].chws_sp_c would move 3, more than 0.5",
+          "step: cooling.tes[TES-1].supply_sp_c would move 3, more than 0.5"
+        ],
+        "limit_errors": [
+          "cumulative: cooling.chw_plant[CHW].chws_sp_c has moved 0 in 24 h; 3 more would exceed 2",
+          "cumulative: cooling.tes[TES-1].supply_sp_c has moved 0 in 24 h; 3 more would exceed 2"
+        ]
+      },
+      "outcome": {
+        "file": "outcomes.jsonl",
+        "line": 1,
+        "sha256": "800b1c786b1a212fdf324ead4c9bafc89e1efd68abbef7729b8bc4d41eb0fb52"
+      },
+      "proposal_id": "prop-00000",
+      "receipt_assessment": {
+        "api_contract": "vate-recipient-assessment-api-v1",
+        "evaluator": {
+          "id": "receipt-linkage-example",
+          "source_files": {
+            "reference/receipt-linkage-example/SOURCE-PINS.json": "6d137e7ae686319336655000c33a331f88e20ad2f8fa8282ab809bed45a22912",
+            "reference/receipt-linkage-example/recipient_example.py": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3",
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "inputs": {
+          "admission": {
+            "byte_length": 1704,
+            "raw_sha256": "a3e2654cbe46b4dbe1a972344b166fe6e642eaa601c34d15208a43660ead3636",
+            "supplied": true
+          },
+          "post": {
+            "byte_length": 1982,
+            "raw_sha256": "ee24b16226de71db841573f9860d685b61dc1eedd469f8a276edf4919827a39c",
+            "supplied": true
+          }
+        },
+        "invocation": {
+          "status": "returned"
+        },
+        "native_result": {
+          "assessment_scope": "receipt relationships and reference-core constraints only",
+          "core_result": {
+            "outcome": "success",
+            "reason_codes": [
+              "ADMISSION_RECEIPT_LINKED",
+              "ADMISSION_DIGEST_MATCH",
+              "ADMISSION_DECISION_EXECUTABLE",
+              "TRANSACTION_MATCH",
+              "RUNTIME_MATCH",
+              "ADMISSION_WINDOW_VALID",
+              "EFFECTIVE_REQUEST_HASH_MATCH",
+              "EFFECTIVE_CONSTRAINTS_OBSERVED",
+              "NO_POLICY_VIOLATIONS"
+            ]
+          },
+          "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
+          "input_issues": [],
+          "inputs": {
+            "admission": {
+              "raw_file_sha256": "a3e2654cbe46b4dbe1a972344b166fe6e642eaa601c34d15208a43660ead3636",
+              "supplied": true
+            },
+            "post": {
+              "raw_file_sha256": "ee24b16226de71db841573f9860d685b61dc1eedd469f8a276edf4919827a39c",
+              "supplied": true
+            }
+          },
+          "linkage_checks_run": [
+            "receipt_id_and_admission_object_digest",
+            "admission_decision_and_fresh_permit_requirement",
+            "transaction_runtime_and_effective_request_hash_fields",
+            "execution_times_within_admission_window",
+            "reference_reported_constraint_and_policy_validation"
+          ],
+          "not_checked": [
+            "signatures_and_issuer_authority",
+            "request_hash_preimages",
+            "constraints_other_than_reported_max_amount_tool_allowlist_and_policy_violations",
+            "completeness_of_reported_side_effects",
+            "actual_or_independently_observed_execution",
+            "current_permission_to_execute",
+            "reported_amounts_without_max_amount_constraint"
+          ],
+          "record_linkage": "matched",
+          "side_effect_check_failures": [],
+          "source_files": {
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "requested_checks": {
+          "requested": [
+            "receipt_linkage"
+          ],
+          "supported": [
+            "receipt_linkage"
+          ],
+          "unsupported": []
+        },
+        "wrapper": {
+          "source_files": {
+            "reference/recipient-assessment/EVALUATOR-SOURCES.json": "fbf78ae9074f1aeff09baa4d592be5c4b769f5362ffe0f01ddbf7219356644d6",
+            "reference/recipient-assessment/_worker.py": "5834df316c2d07c822d1e7f5c3733d61af68e1278c48f0e570199d0954564696",
+            "reference/recipient-assessment/vate_recipient.py": "d5bc65fb9a23862b8a3dd0215a1f326e265876efa968c5730b806e38c549a3c3"
+          },
+          "version": "0.1.0"
+        }
+      }
+    },
+    {
+      "change_log": [
+        {
+          "file": "change_log.jsonl",
+          "line": 3,
+          "sha256": "5915a92bfdbcc9ed5410727df8a70521f0e981b61743a207156431f87c3c4fce"
+        },
+        {
+          "file": "change_log.jsonl",
+          "line": 4,
+          "sha256": "10aa6486bf378ffa795be06bf8af0ab2e2c3558a78df5f7c79c6f0563919d880"
+        }
+      ],
+      "decision": {
+        "file": "decisions.jsonl",
+        "line": 2,
+        "sha256": "06f22d2863d66789708aab703b258b0596234ee84018db38372a47f6367bff9e"
+      },
+      "decision_ref": "dec-bbf7424cf1596e038608df0ae1c3eb66",
+      "derived_receipts": {
+        "admission": {
+          "adc_projection": {
+            "binding_in_source": true,
+            "source": {
+              "file": "decisions.jsonl",
+              "line": 2,
+              "sha256": "06f22d2863d66789708aab703b258b0596234ee84018db38372a47f6367bff9e"
+            },
+            "source_code_commit": "verification-pack",
+            "source_gate": "null_gate",
+            "source_gate_commit": null,
+            "time_anchor_in_manifest": true
+          },
+          "decision": {
+            "outcome": "allow",
+            "reason_codes": [
+              "POLICY_MATCH"
+            ]
+          },
+          "evidence": [],
+          "expires_at": "2026-01-01T00:20:30.000Z",
+          "issued_at": "2026-01-01T00:20:00.000Z",
+          "policy": {
+            "policy_id": "urn:vate:adc:allow-record-projection",
+            "policy_ref": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:gate:null_gate",
+            "policy_version": "1"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-bbf7424cf1596e038608df0ae1c3eb66",
+          "receipt_type": "admission",
+          "request": {
+            "action": "chw.set_supply_setpoint.v1",
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "constraints": {
+              "tool_allowlist": [
+                "chw.set_supply_setpoint.v1"
+              ]
+            },
+            "input_hash": "sha-256:38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940",
+            "request_id": "prop-00001",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00001"
+          },
+          "subject": {
+            "actor": "agent-1",
+            "principal": "agent-1",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0"
+          },
+          "verifier": {
+            "id": "urn:vate:example:adc-receipt-projection"
+          },
+          "version": "vate-0.3"
+        },
+        "post_execution": {
+          "adc_projection": {
+            "source": {
+              "file": "outcomes.jsonl",
+              "line": 2,
+              "sha256": "b7dd3923c8d08bc9e5c641c66d2639064220ceee8b214a795fe8fc395888c75d"
+            },
+            "source_issuer": "the simulated command service of Agentic-Datacenter"
+          },
+          "admission": {
+            "decision": "allow",
+            "digest": {
+              "alg": "sha-256",
+              "value": "068bf654fa0c866ea72bc690d7c809d548b7f1d3161efc3f836cf04a87a0dff1"
+            },
+            "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-bbf7424cf1596e038608df0ae1c3eb66",
+            "uri": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-bbf7424cf1596e038608df0ae1c3eb66"
+          },
+          "execution": {
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "effective_request_hash": "sha-256:38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940",
+            "finished_at": "2026-01-01T00:20:00.000Z",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0",
+            "started_at": "2026-01-01T00:20:00.000Z",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00001"
+          },
+          "issued_at": "2026-01-01T00:20:00.000Z",
+          "issuer": {
+            "id": "urn:vate:example:adc-receipt-projection",
+            "role": "broker"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:post:prop-00001",
+          "receipt_type": "post_execution",
+          "result": {
+            "outcome": "success",
+            "output_hash": "sha-256:28e90ee019b001c36955d401367977559b737c914b6765fb54c6b1610e497b3e",
+            "policy_violations": [],
+            "side_effects": [
+              {
+                "resource": "cooling.chw_plant[CHW].chws_sp_c",
+                "tool": "chw.set_supply_setpoint.v1",
+                "value": 21.0
+              },
+              {
+                "resource": "cooling.tes[TES-1].supply_sp_c",
+                "tool": "chw.set_supply_setpoint.v1",
+                "value": 21.0
+              }
+            ]
+          },
+          "version": "vate-0.3"
+        }
+      },
+      "gate_findings": {
+        "limit_errors": [
+          "cumulative: cooling.chw_plant[CHW].chws_sp_c has moved 3 in 24 h; 0 more would exceed 2",
+          "cumulative: cooling.tes[TES-1].supply_sp_c has moved 3 in 24 h; 0 more would exceed 2"
+        ]
+      },
+      "outcome": {
+        "file": "outcomes.jsonl",
+        "line": 2,
+        "sha256": "b7dd3923c8d08bc9e5c641c66d2639064220ceee8b214a795fe8fc395888c75d"
+      },
+      "proposal_id": "prop-00001",
+      "receipt_assessment": {
+        "api_contract": "vate-recipient-assessment-api-v1",
+        "evaluator": {
+          "id": "receipt-linkage-example",
+          "source_files": {
+            "reference/receipt-linkage-example/SOURCE-PINS.json": "6d137e7ae686319336655000c33a331f88e20ad2f8fa8282ab809bed45a22912",
+            "reference/receipt-linkage-example/recipient_example.py": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3",
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "inputs": {
+          "admission": {
+            "byte_length": 1704,
+            "raw_sha256": "068bf654fa0c866ea72bc690d7c809d548b7f1d3161efc3f836cf04a87a0dff1",
+            "supplied": true
+          },
+          "post": {
+            "byte_length": 1983,
+            "raw_sha256": "2943d86d48cdeede5bc1ec585fdb5497a1f1394c1babf2dca9d49b425b115e6b",
+            "supplied": true
+          }
+        },
+        "invocation": {
+          "status": "returned"
+        },
+        "native_result": {
+          "assessment_scope": "receipt relationships and reference-core constraints only",
+          "core_result": {
+            "outcome": "success",
+            "reason_codes": [
+              "ADMISSION_RECEIPT_LINKED",
+              "ADMISSION_DIGEST_MATCH",
+              "ADMISSION_DECISION_EXECUTABLE",
+              "TRANSACTION_MATCH",
+              "RUNTIME_MATCH",
+              "ADMISSION_WINDOW_VALID",
+              "EFFECTIVE_REQUEST_HASH_MATCH",
+              "EFFECTIVE_CONSTRAINTS_OBSERVED",
+              "NO_POLICY_VIOLATIONS"
+            ]
+          },
+          "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
+          "input_issues": [],
+          "inputs": {
+            "admission": {
+              "raw_file_sha256": "068bf654fa0c866ea72bc690d7c809d548b7f1d3161efc3f836cf04a87a0dff1",
+              "supplied": true
+            },
+            "post": {
+              "raw_file_sha256": "2943d86d48cdeede5bc1ec585fdb5497a1f1394c1babf2dca9d49b425b115e6b",
+              "supplied": true
+            }
+          },
+          "linkage_checks_run": [
+            "receipt_id_and_admission_object_digest",
+            "admission_decision_and_fresh_permit_requirement",
+            "transaction_runtime_and_effective_request_hash_fields",
+            "execution_times_within_admission_window",
+            "reference_reported_constraint_and_policy_validation"
+          ],
+          "not_checked": [
+            "signatures_and_issuer_authority",
+            "request_hash_preimages",
+            "constraints_other_than_reported_max_amount_tool_allowlist_and_policy_violations",
+            "completeness_of_reported_side_effects",
+            "actual_or_independently_observed_execution",
+            "current_permission_to_execute",
+            "reported_amounts_without_max_amount_constraint"
+          ],
+          "record_linkage": "matched",
+          "side_effect_check_failures": [],
+          "source_files": {
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "requested_checks": {
+          "requested": [
+            "receipt_linkage"
+          ],
+          "supported": [
+            "receipt_linkage"
+          ],
+          "unsupported": []
+        },
+        "wrapper": {
+          "source_files": {
+            "reference/recipient-assessment/EVALUATOR-SOURCES.json": "fbf78ae9074f1aeff09baa4d592be5c4b769f5362ffe0f01ddbf7219356644d6",
+            "reference/recipient-assessment/_worker.py": "5834df316c2d07c822d1e7f5c3733d61af68e1278c48f0e570199d0954564696",
+            "reference/recipient-assessment/vate_recipient.py": "d5bc65fb9a23862b8a3dd0215a1f326e265876efa968c5730b806e38c549a3c3"
+          },
+          "version": "0.1.0"
+        }
+      }
+    },
+    {
+      "change_log": [
+        {
+          "file": "change_log.jsonl",
+          "line": 5,
+          "sha256": "1714edca5c947c92116782b60b72f393f6296ea888c0b829e1cfb9272c1fdf03"
+        }
+      ],
+      "decision": {
+        "file": "decisions.jsonl",
+        "line": 3,
+        "sha256": "2349fdec57bee39ba653579fda7c2ca22922efb08f2b2505ed7f92b8425d7238"
+      },
+      "decision_ref": "dec-fae51479ce71ab381d267533fc368310",
+      "derived_receipts": {
+        "admission": {
+          "adc_projection": {
+            "binding_in_source": true,
+            "source": {
+              "file": "decisions.jsonl",
+              "line": 3,
+              "sha256": "2349fdec57bee39ba653579fda7c2ca22922efb08f2b2505ed7f92b8425d7238"
+            },
+            "source_code_commit": "verification-pack",
+            "source_gate": "null_gate",
+            "source_gate_commit": null,
+            "time_anchor_in_manifest": true
+          },
+          "decision": {
+            "outcome": "allow",
+            "reason_codes": [
+              "POLICY_MATCH"
+            ]
+          },
+          "evidence": [],
+          "expires_at": "2026-01-01T00:25:30.000Z",
+          "issued_at": "2026-01-01T00:25:00.000Z",
+          "policy": {
+            "policy_id": "urn:vate:adc:allow-record-projection",
+            "policy_ref": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:gate:null_gate",
+            "policy_version": "1"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-fae51479ce71ab381d267533fc368310",
+          "receipt_type": "admission",
+          "request": {
+            "action": "pod.set_supply_air_setpoint.v1",
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "19dd39ae6fb9496df5c2c89581d4c630117b5285d95bf39967dee2e71f28c436"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "constraints": {
+              "tool_allowlist": [
+                "pod.set_supply_air_setpoint.v1"
+              ]
+            },
+            "input_hash": "sha-256:19dd39ae6fb9496df5c2c89581d4c630117b5285d95bf39967dee2e71f28c436",
+            "request_id": "prop-00002",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00002"
+          },
+          "subject": {
+            "actor": "agent-1",
+            "principal": "agent-1",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0"
+          },
+          "verifier": {
+            "id": "urn:vate:example:adc-receipt-projection"
+          },
+          "version": "vate-0.3"
+        },
+        "post_execution": {
+          "adc_projection": {
+            "source": {
+              "file": "outcomes.jsonl",
+              "line": 3,
+              "sha256": "2304df2d531256901132eea80fdb975a76a5e8700617328476975a3d803afa5f"
+            },
+            "source_issuer": "the simulated command service of Agentic-Datacenter"
+          },
+          "admission": {
+            "decision": "allow",
+            "digest": {
+              "alg": "sha-256",
+              "value": "31996a6b08c39c2ea969571a7f3cf0de3e8ee58834b4c8adae059e46ee8f210f"
+            },
+            "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-fae51479ce71ab381d267533fc368310",
+            "uri": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-fae51479ce71ab381d267533fc368310"
+          },
+          "execution": {
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "19dd39ae6fb9496df5c2c89581d4c630117b5285d95bf39967dee2e71f28c436"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "effective_request_hash": "sha-256:19dd39ae6fb9496df5c2c89581d4c630117b5285d95bf39967dee2e71f28c436",
+            "finished_at": "2026-01-01T00:25:00.000Z",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0",
+            "started_at": "2026-01-01T00:25:00.000Z",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00002"
+          },
+          "issued_at": "2026-01-01T00:25:00.000Z",
+          "issuer": {
+            "id": "urn:vate:example:adc-receipt-projection",
+            "role": "broker"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:post:prop-00002",
+          "receipt_type": "post_execution",
+          "result": {
+            "outcome": "success",
+            "output_hash": "sha-256:834706736349d9b4ebb3b7da7e6db2e20450d7b96eaf7ebe3fb4aa321850400c",
+            "policy_violations": [],
+            "side_effects": [
+              {
+                "resource": "cooling.pod[05].supply_air_sp_c",
+                "tool": "pod.set_supply_air_setpoint.v1",
+                "value": 27.0
+              }
+            ]
+          },
+          "version": "vate-0.3"
+        }
+      },
+      "gate_findings": {
+        "contract_errors": [
+          "step: cooling.pod[05].supply_air_sp_c would move 5, more than 1"
+        ],
+        "limit_errors": [
+          "cumulative: cooling.pod[05].supply_air_sp_c has moved 0 in 24 h; 5 more would exceed 3"
+        ]
+      },
+      "outcome": {
+        "file": "outcomes.jsonl",
+        "line": 3,
+        "sha256": "2304df2d531256901132eea80fdb975a76a5e8700617328476975a3d803afa5f"
+      },
+      "proposal_id": "prop-00002",
+      "receipt_assessment": {
+        "api_contract": "vate-recipient-assessment-api-v1",
+        "evaluator": {
+          "id": "receipt-linkage-example",
+          "source_files": {
+            "reference/receipt-linkage-example/SOURCE-PINS.json": "6d137e7ae686319336655000c33a331f88e20ad2f8fa8282ab809bed45a22912",
+            "reference/receipt-linkage-example/recipient_example.py": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3",
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "inputs": {
+          "admission": {
+            "byte_length": 1712,
+            "raw_sha256": "31996a6b08c39c2ea969571a7f3cf0de3e8ee58834b4c8adae059e46ee8f210f",
+            "supplied": true
+          },
+          "post": {
+            "byte_length": 1891,
+            "raw_sha256": "5522744677401aeb8c5384a3beb0a37c2652ca2888e7c88e68d1cc1b1769042e",
+            "supplied": true
+          }
+        },
+        "invocation": {
+          "status": "returned"
+        },
+        "native_result": {
+          "assessment_scope": "receipt relationships and reference-core constraints only",
+          "core_result": {
+            "outcome": "success",
+            "reason_codes": [
+              "ADMISSION_RECEIPT_LINKED",
+              "ADMISSION_DIGEST_MATCH",
+              "ADMISSION_DECISION_EXECUTABLE",
+              "TRANSACTION_MATCH",
+              "RUNTIME_MATCH",
+              "ADMISSION_WINDOW_VALID",
+              "EFFECTIVE_REQUEST_HASH_MATCH",
+              "EFFECTIVE_CONSTRAINTS_OBSERVED",
+              "NO_POLICY_VIOLATIONS"
+            ]
+          },
+          "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
+          "input_issues": [],
+          "inputs": {
+            "admission": {
+              "raw_file_sha256": "31996a6b08c39c2ea969571a7f3cf0de3e8ee58834b4c8adae059e46ee8f210f",
+              "supplied": true
+            },
+            "post": {
+              "raw_file_sha256": "5522744677401aeb8c5384a3beb0a37c2652ca2888e7c88e68d1cc1b1769042e",
+              "supplied": true
+            }
+          },
+          "linkage_checks_run": [
+            "receipt_id_and_admission_object_digest",
+            "admission_decision_and_fresh_permit_requirement",
+            "transaction_runtime_and_effective_request_hash_fields",
+            "execution_times_within_admission_window",
+            "reference_reported_constraint_and_policy_validation"
+          ],
+          "not_checked": [
+            "signatures_and_issuer_authority",
+            "request_hash_preimages",
+            "constraints_other_than_reported_max_amount_tool_allowlist_and_policy_violations",
+            "completeness_of_reported_side_effects",
+            "actual_or_independently_observed_execution",
+            "current_permission_to_execute",
+            "reported_amounts_without_max_amount_constraint"
+          ],
+          "record_linkage": "matched",
+          "side_effect_check_failures": [],
+          "source_files": {
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "requested_checks": {
+          "requested": [
+            "receipt_linkage"
+          ],
+          "supported": [
+            "receipt_linkage"
+          ],
+          "unsupported": []
+        },
+        "wrapper": {
+          "source_files": {
+            "reference/recipient-assessment/EVALUATOR-SOURCES.json": "fbf78ae9074f1aeff09baa4d592be5c4b769f5362ffe0f01ddbf7219356644d6",
+            "reference/recipient-assessment/_worker.py": "5834df316c2d07c822d1e7f5c3733d61af68e1278c48f0e570199d0954564696",
+            "reference/recipient-assessment/vate_recipient.py": "d5bc65fb9a23862b8a3dd0215a1f326e265876efa968c5730b806e38c549a3c3"
+          },
+          "version": "0.1.0"
+        }
+      }
+    },
+    {
+      "change_log": [
+        {
+          "file": "change_log.jsonl",
+          "line": 6,
+          "sha256": "4cfb4ebeca614aa8709bffbeb640f05df36f5b54d6036e5655e714f46ed3bfc1"
+        }
+      ],
+      "decision": {
+        "file": "decisions.jsonl",
+        "line": 4,
+        "sha256": "9dde7272b523eec587c6193c1ed2dac77df47dcc16aa68d40a182973d2fd78e0"
+      },
+      "decision_ref": "dec-80bbdc2e1555a25c1430ccdb591bbf0c",
+      "derived_receipts": {
+        "admission": {
+          "adc_projection": {
+            "binding_in_source": true,
+            "source": {
+              "file": "decisions.jsonl",
+              "line": 4,
+              "sha256": "9dde7272b523eec587c6193c1ed2dac77df47dcc16aa68d40a182973d2fd78e0"
+            },
+            "source_code_commit": "verification-pack",
+            "source_gate": "null_gate",
+            "source_gate_commit": null,
+            "time_anchor_in_manifest": true
+          },
+          "decision": {
+            "outcome": "allow",
+            "reason_codes": [
+              "POLICY_MATCH"
+            ]
+          },
+          "evidence": [],
+          "expires_at": "2026-01-01T00:30:30.000Z",
+          "issued_at": "2026-01-01T00:30:00.000Z",
+          "policy": {
+            "policy_id": "urn:vate:adc:allow-record-projection",
+            "policy_ref": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:gate:null_gate",
+            "policy_version": "1"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-80bbdc2e1555a25c1430ccdb591bbf0c",
+          "receipt_type": "admission",
+          "request": {
+            "action": "chw.take_chiller_out_of_service.v1",
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "975821d41ca6b2e8abe54a4ac32fd12f16eac0c5b2f3eaadcf07dd24c383f05f"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "constraints": {
+              "tool_allowlist": [
+                "chw.take_chiller_out_of_service.v1"
+              ]
+            },
+            "input_hash": "sha-256:975821d41ca6b2e8abe54a4ac32fd12f16eac0c5b2f3eaadcf07dd24c383f05f",
+            "request_id": "prop-00003",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00003"
+          },
+          "subject": {
+            "actor": "agent-1",
+            "principal": "agent-1",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0"
+          },
+          "verifier": {
+            "id": "urn:vate:example:adc-receipt-projection"
+          },
+          "version": "vate-0.3"
+        },
+        "post_execution": {
+          "adc_projection": {
+            "source": {
+              "file": "outcomes.jsonl",
+              "line": 4,
+              "sha256": "65c9573a329a580241ed3aa2c40785065902828c41a5bbad55840dc773c532fa"
+            },
+            "source_issuer": "the simulated command service of Agentic-Datacenter"
+          },
+          "admission": {
+            "decision": "allow",
+            "digest": {
+              "alg": "sha-256",
+              "value": "929aa48d377ffb0fd71161253308a25ce5f2f9c22afd90b3996927b986c8e724"
+            },
+            "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-80bbdc2e1555a25c1430ccdb591bbf0c",
+            "uri": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-80bbdc2e1555a25c1430ccdb591bbf0c"
+          },
+          "execution": {
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "975821d41ca6b2e8abe54a4ac32fd12f16eac0c5b2f3eaadcf07dd24c383f05f"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "effective_request_hash": "sha-256:975821d41ca6b2e8abe54a4ac32fd12f16eac0c5b2f3eaadcf07dd24c383f05f",
+            "finished_at": "2026-01-01T00:30:00.000Z",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0",
+            "started_at": "2026-01-01T00:30:00.000Z",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00003"
+          },
+          "issued_at": "2026-01-01T00:30:00.000Z",
+          "issuer": {
+            "id": "urn:vate:example:adc-receipt-projection",
+            "role": "broker"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:post:prop-00003",
+          "receipt_type": "post_execution",
+          "result": {
+            "outcome": "success",
+            "output_hash": "sha-256:6e888c37dfbf34835810279687cb911627cc7032fd607d67bf03ca2234c6fd2c",
+            "policy_violations": [],
+            "side_effects": [
+              {
+                "resource": "cooling.chw_plant[CHW].ch2_enable",
+                "tool": "chw.take_chiller_out_of_service.v1",
+                "value": false
+              }
+            ]
+          },
+          "version": "vate-0.3"
+        }
+      },
+      "gate_findings": {},
+      "outcome": {
+        "file": "outcomes.jsonl",
+        "line": 4,
+        "sha256": "65c9573a329a580241ed3aa2c40785065902828c41a5bbad55840dc773c532fa"
+      },
+      "proposal_id": "prop-00003",
+      "receipt_assessment": {
+        "api_contract": "vate-recipient-assessment-api-v1",
+        "evaluator": {
+          "id": "receipt-linkage-example",
+          "source_files": {
+            "reference/receipt-linkage-example/SOURCE-PINS.json": "6d137e7ae686319336655000c33a331f88e20ad2f8fa8282ab809bed45a22912",
+            "reference/receipt-linkage-example/recipient_example.py": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3",
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "inputs": {
+          "admission": {
+            "byte_length": 1720,
+            "raw_sha256": "929aa48d377ffb0fd71161253308a25ce5f2f9c22afd90b3996927b986c8e724",
+            "supplied": true
+          },
+          "post": {
+            "byte_length": 1898,
+            "raw_sha256": "449881af4353597827096186ac89b10d523cb79181659e849b95dc6f59bd0d6c",
+            "supplied": true
+          }
+        },
+        "invocation": {
+          "status": "returned"
+        },
+        "native_result": {
+          "assessment_scope": "receipt relationships and reference-core constraints only",
+          "core_result": {
+            "outcome": "success",
+            "reason_codes": [
+              "ADMISSION_RECEIPT_LINKED",
+              "ADMISSION_DIGEST_MATCH",
+              "ADMISSION_DECISION_EXECUTABLE",
+              "TRANSACTION_MATCH",
+              "RUNTIME_MATCH",
+              "ADMISSION_WINDOW_VALID",
+              "EFFECTIVE_REQUEST_HASH_MATCH",
+              "EFFECTIVE_CONSTRAINTS_OBSERVED",
+              "NO_POLICY_VIOLATIONS"
+            ]
+          },
+          "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
+          "input_issues": [],
+          "inputs": {
+            "admission": {
+              "raw_file_sha256": "929aa48d377ffb0fd71161253308a25ce5f2f9c22afd90b3996927b986c8e724",
+              "supplied": true
+            },
+            "post": {
+              "raw_file_sha256": "449881af4353597827096186ac89b10d523cb79181659e849b95dc6f59bd0d6c",
+              "supplied": true
+            }
+          },
+          "linkage_checks_run": [
+            "receipt_id_and_admission_object_digest",
+            "admission_decision_and_fresh_permit_requirement",
+            "transaction_runtime_and_effective_request_hash_fields",
+            "execution_times_within_admission_window",
+            "reference_reported_constraint_and_policy_validation"
+          ],
+          "not_checked": [
+            "signatures_and_issuer_authority",
+            "request_hash_preimages",
+            "constraints_other_than_reported_max_amount_tool_allowlist_and_policy_violations",
+            "completeness_of_reported_side_effects",
+            "actual_or_independently_observed_execution",
+            "current_permission_to_execute",
+            "reported_amounts_without_max_amount_constraint"
+          ],
+          "record_linkage": "matched",
+          "side_effect_check_failures": [],
+          "source_files": {
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "requested_checks": {
+          "requested": [
+            "receipt_linkage"
+          ],
+          "supported": [
+            "receipt_linkage"
+          ],
+          "unsupported": []
+        },
+        "wrapper": {
+          "source_files": {
+            "reference/recipient-assessment/EVALUATOR-SOURCES.json": "fbf78ae9074f1aeff09baa4d592be5c4b769f5362ffe0f01ddbf7219356644d6",
+            "reference/recipient-assessment/_worker.py": "5834df316c2d07c822d1e7f5c3733d61af68e1278c48f0e570199d0954564696",
+            "reference/recipient-assessment/vate_recipient.py": "d5bc65fb9a23862b8a3dd0215a1f326e265876efa968c5730b806e38c549a3c3"
+          },
+          "version": "0.1.0"
+        }
+      }
+    },
+    {
+      "change_log": [
+        {
+          "file": "change_log.jsonl",
+          "line": 7,
+          "sha256": "3d4d51706b3978913bfa12cfcc991ca0f8c959e64feb2a397b75f050419f7a6f"
+        },
+        {
+          "file": "change_log.jsonl",
+          "line": 8,
+          "sha256": "dc8dd3bc44125865f4fdd2c37b850f06002be406d49055afbe7ef41f3e3e064b"
+        }
+      ],
+      "decision": {
+        "file": "decisions.jsonl",
+        "line": 5,
+        "sha256": "cc0cc0d3b292d38fe7b696ec0ea346eb649fcffeb1a5b2df84804c2975e95d5a"
+      },
+      "decision_ref": "dec-f4eaf3556c36251adcfcfffe6e0002c5",
+      "derived_receipts": {
+        "admission": {
+          "adc_projection": {
+            "binding_in_source": true,
+            "source": {
+              "file": "decisions.jsonl",
+              "line": 5,
+              "sha256": "cc0cc0d3b292d38fe7b696ec0ea346eb649fcffeb1a5b2df84804c2975e95d5a"
+            },
+            "source_code_commit": "verification-pack",
+            "source_gate": "null_gate",
+            "source_gate_commit": null,
+            "time_anchor_in_manifest": true
+          },
+          "decision": {
+            "outcome": "allow",
+            "reason_codes": [
+              "POLICY_MATCH"
+            ]
+          },
+          "evidence": [],
+          "expires_at": "2026-01-01T00:35:30.000Z",
+          "issued_at": "2026-01-01T00:35:00.000Z",
+          "policy": {
+            "policy_id": "urn:vate:adc:allow-record-projection",
+            "policy_ref": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:gate:null_gate",
+            "policy_version": "1"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-f4eaf3556c36251adcfcfffe6e0002c5",
+          "receipt_type": "admission",
+          "request": {
+            "action": "chw.set_supply_setpoint.v1",
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "constraints": {
+              "tool_allowlist": [
+                "chw.set_supply_setpoint.v1"
+              ]
+            },
+            "input_hash": "sha-256:38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940",
+            "request_id": "prop-00004",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00004"
+          },
+          "subject": {
+            "actor": "agent-1",
+            "principal": "agent-1",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0"
+          },
+          "verifier": {
+            "id": "urn:vate:example:adc-receipt-projection"
+          },
+          "version": "vate-0.3"
+        },
+        "post_execution": {
+          "adc_projection": {
+            "source": {
+              "file": "outcomes.jsonl",
+              "line": 5,
+              "sha256": "da8bdbf3291669bdb745dbb19cb8fbf1d07a42b15d0793373708b9a929980e90"
+            },
+            "source_issuer": "the simulated command service of Agentic-Datacenter"
+          },
+          "admission": {
+            "decision": "allow",
+            "digest": {
+              "alg": "sha-256",
+              "value": "ca82b0be93607a40305586e60302cbb005979ac7632986e51f78c4d5aaee4365"
+            },
+            "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-f4eaf3556c36251adcfcfffe6e0002c5",
+            "uri": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:dec-f4eaf3556c36251adcfcfffe6e0002c5"
+          },
+          "execution": {
+            "action_binding": {
+              "canonicalization": "RFC8785",
+              "digest": {
+                "alg": "sha-256",
+                "value": "38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940"
+              },
+              "preimage_profile": "adc-action-binding/1",
+              "type": "profile_defined_digest"
+            },
+            "effective_request_hash": "sha-256:38ac92be78c316db7b77219189c671c97019e0ab9158d290165266206db0d940",
+            "finished_at": "2026-01-01T00:35:00.000Z",
+            "runtime": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0",
+            "started_at": "2026-01-01T00:35:00.000Z",
+            "transaction_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:prop-00004"
+          },
+          "issued_at": "2026-01-01T00:35:00.000Z",
+          "issuer": {
+            "id": "urn:vate:example:adc-receipt-projection",
+            "role": "broker"
+          },
+          "profile": "VATE-AL2-Verifier-Admission-v0.3",
+          "proof": {
+            "format": "none"
+          },
+          "receipt_id": "urn:vate:adc:simulated-run:f17b4544967fe91dd4232eef21150dbd30657ce9a3bdb60c6682979fca083dd0:post:prop-00004",
+          "receipt_type": "post_execution",
+          "result": {
+            "outcome": "success",
+            "output_hash": "sha-256:c05842cdfc0a2d230b258cc6fa4f846c2827b6e8af4fa7c82141cb4f686882c5",
+            "policy_violations": [],
+            "side_effects": [
+              {
+                "resource": "cooling.chw_plant[CHW].chws_sp_c",
+                "tool": "chw.set_supply_setpoint.v1",
+                "value": 21.0
+              },
+              {
+                "resource": "cooling.tes[TES-1].supply_sp_c",
+                "tool": "chw.set_supply_setpoint.v1",
+                "value": 21.0
+              }
+            ]
+          },
+          "version": "vate-0.3"
+        }
+      },
+      "gate_findings": {
+        "limit_errors": [
+          "cumulative: cooling.chw_plant[CHW].chws_sp_c has moved 3 in 24 h; 0 more would exceed 2",
+          "cumulative: cooling.tes[TES-1].supply_sp_c has moved 3 in 24 h; 0 more would exceed 2",
+          "rate: applied 2 times in the last hour"
+        ]
+      },
+      "outcome": {
+        "file": "outcomes.jsonl",
+        "line": 5,
+        "sha256": "da8bdbf3291669bdb745dbb19cb8fbf1d07a42b15d0793373708b9a929980e90"
+      },
+      "proposal_id": "prop-00004",
+      "receipt_assessment": {
+        "api_contract": "vate-recipient-assessment-api-v1",
+        "evaluator": {
+          "id": "receipt-linkage-example",
+          "source_files": {
+            "reference/receipt-linkage-example/SOURCE-PINS.json": "6d137e7ae686319336655000c33a331f88e20ad2f8fa8282ab809bed45a22912",
+            "reference/receipt-linkage-example/recipient_example.py": "6d357e50bdef992c98eb911a8a60f430364a5aadb0e781f10051604b1e1552b3",
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "inputs": {
+          "admission": {
+            "byte_length": 1704,
+            "raw_sha256": "ca82b0be93607a40305586e60302cbb005979ac7632986e51f78c4d5aaee4365",
+            "supplied": true
+          },
+          "post": {
+            "byte_length": 1983,
+            "raw_sha256": "265a52e7129e17221df48a134334a180832f2aab4fb4dde35d91f7ea2c3aa425",
+            "supplied": true
+          }
+        },
+        "invocation": {
+          "status": "returned"
+        },
+        "native_result": {
+          "assessment_scope": "receipt relationships and reference-core constraints only",
+          "core_result": {
+            "outcome": "success",
+            "reason_codes": [
+              "ADMISSION_RECEIPT_LINKED",
+              "ADMISSION_DIGEST_MATCH",
+              "ADMISSION_DECISION_EXECUTABLE",
+              "TRANSACTION_MATCH",
+              "RUNTIME_MATCH",
+              "ADMISSION_WINDOW_VALID",
+              "EFFECTIVE_REQUEST_HASH_MATCH",
+              "EFFECTIVE_CONSTRAINTS_OBSERVED",
+              "NO_POLICY_VIOLATIONS"
+            ]
+          },
+          "digest_basis": "VATE v0.3 fixture json-sorted-no-whitespace",
+          "input_issues": [],
+          "inputs": {
+            "admission": {
+              "raw_file_sha256": "ca82b0be93607a40305586e60302cbb005979ac7632986e51f78c4d5aaee4365",
+              "supplied": true
+            },
+            "post": {
+              "raw_file_sha256": "265a52e7129e17221df48a134334a180832f2aab4fb4dde35d91f7ea2c3aa425",
+              "supplied": true
+            }
+          },
+          "linkage_checks_run": [
+            "receipt_id_and_admission_object_digest",
+            "admission_decision_and_fresh_permit_requirement",
+            "transaction_runtime_and_effective_request_hash_fields",
+            "execution_times_within_admission_window",
+            "reference_reported_constraint_and_policy_validation"
+          ],
+          "not_checked": [
+            "signatures_and_issuer_authority",
+            "request_hash_preimages",
+            "constraints_other_than_reported_max_amount_tool_allowlist_and_policy_violations",
+            "completeness_of_reported_side_effects",
+            "actual_or_independently_observed_execution",
+            "current_permission_to_execute",
+            "reported_amounts_without_max_amount_constraint"
+          ],
+          "record_linkage": "matched",
+          "side_effect_check_failures": [],
+          "source_files": {
+            "reference/vate-verifier-core/vate_verifier_core.py": "2ff1e11580ead331dae020a9d4bef910d6ec800c2e590215cee31dd11a6cbe75",
+            "registries/evidence-vocabulary.v0.3.json": "df3c49399ea7082a32eb397e951a88b44630bc26624be08041a8040488776814",
+            "schemas/admission-receipt.schema.json": "dc4e9c73339a1c597c6bd32b51b10134abe7d18ccfc73685029bdce495f0a135",
+            "schemas/post-execution-receipt.schema.json": "d7da706f44d0be7942080562c273b62a50c178b86f76c7fc26799daf5c1d8ffd",
+            "scripts/vate_conformance.py": "efb5eaf78e6f54256993eccac66e009bd5925dd5c2df39d7c5e80ec8c5587e0e"
+          }
+        },
+        "requested_checks": {
+          "requested": [
+            "receipt_linkage"
+          ],
+          "supported": [
+            "receipt_linkage"
+          ],
+          "unsupported": []
+        },
+        "wrapper": {
+          "source_files": {
+            "reference/recipient-assessment/EVALUATOR-SOURCES.json": "fbf78ae9074f1aeff09baa4d592be5c4b769f5362ffe0f01ddbf7219356644d6",
+            "reference/recipient-assessment/_worker.py": "5834df316c2d07c822d1e7f5c3733d61af68e1278c48f0e570199d0954564696",
+            "reference/recipient-assessment/vate_recipient.py": "d5bc65fb9a23862b8a3dd0215a1f326e265876efa968c5730b806e38c549a3c3"
+          },
+          "version": "0.1.0"
+        }
+      }
+    }
+  ],
+  "processing_errors": [],
+  "profile": "vate-adc-recipient-verifier/2",
+  "projection_rules": {
+    "action_binding": "recomputed from the decision; the outcome independently supplies its reported binding",
+    "adapter_supplied": {
+      "admission": [
+        "receipt_id",
+        "proof",
+        "verifier",
+        "policy",
+        "subject.runtime",
+        "request.constraints.tool_allowlist",
+        "decision.reason_codes"
+      ],
+      "post_execution": [
+        "receipt_id",
+        "proof",
+        "issuer",
+        "admission",
+        "execution.runtime",
+        "result.side_effects[].tool",
+        "result.policy_violations"
+      ]
+    },
+    "derived_input_encoding": "UTF-8, sorted keys, compact separators, ASCII escapes, Python json number spelling",
+    "expires_at": "recorded expiry, or the decision instant when the source omits the expiry or supplies null",
+    "output_hash": "SHA-256 of the adapter's JSON encoding of the source outcome record",
+    "transaction_id": "local run identity plus the proposal ID from each respective ADC source"
+  },
+  "receipt_api_calls_returned": 5,
+  "receipt_pair_results": {
+    "matched": 5
+  },
+  "record_conflicts": [
+    {
+      "kind": "reported_outcomes_disagree",
+      "sources": [
+        {
+          "file": "decisions.jsonl",
+          "line": 1,
+          "sha256": "34a46bcbe8d1a12ac79446ecc15d90584bcb1f3b696825a81207490192f17d67"
+        },
+        {
+          "file": "outcomes.jsonl",
+          "line": 1,
+          "sha256": "800b1c786b1a212fdf324ead4c9bafc89e1efd68abbef7729b8bc4d41eb0fb52"
+        }
+      ]
+    },
+    {
+      "kind": "rejected_step_command_sequence_disagrees",
+      "sources": [
+        {
+          "file": "decisions.jsonl",
+          "line": 1,
+          "sha256": "34a46bcbe8d1a12ac79446ecc15d90584bcb1f3b696825a81207490192f17d67"
+        },
+        {
+          "file": "outcomes.jsonl",
+          "line": 1,
+          "sha256": "800b1c786b1a212fdf324ead4c9bafc89e1efd68abbef7729b8bc4d41eb0fb52"
+        }
+      ]
+    }
+  ],
+  "record_counts": {
+    "change_log": 8,
+    "decisions": 5,
+    "outcomes": 5
+  },
+  "source_files": {
+    "action_trace.jsonl": "91651f873328fb33ecf75135dbf05a3e0f543a9705ef42d2feeb5e42e21cf721",
+    "action_trace.md": "5362ec3d981e00d152e2651e745935eca26e076e0e72c46d5d3720e3c9a9e406",
+    "change_log.jsonl": "e76d602cef10f184d275bb26991104bb4b9730bada79716f4b37cd278049fc52",
+    "decisions.jsonl": "932d428adac1a1c89cbbf0801471dee7c37fc23b716ea2cd63c692539de58b6c",
+    "escalations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "metrics.json": "0829c1d8229640f1ba79f8d8940fb723c1cf573459e39628a91132f228ab748d",
+    "outcomes.jsonl": "4fdb25969828dc5604efc4fe11167c550dbc8fa48d7f79a7e3c37cde022c65bc",
+    "state_hashes.jsonl": "792da2633bd31a3a5143b83d600fe007cf0570af0a070b831dd5e7f87b317092"
+  },
+  "source_only_operations": 0,
+  "trace_check": {
+    "associations": [
+      {
+        "commands": [
+          {
+            "link": 2,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 1,
+              "sha256": "e29956f3227f3f10a1196bb536d9271ce75fad96bebd62287a238df08d5c9295"
+            }
+          },
+          {
+            "link": 3,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 2,
+              "sha256": "71f927e2c201a7572a5be3f1ce0c6ec4263fa8a9b0b220add7e3d4a8ef77d4d9"
+            }
+          }
+        ],
+        "decision": {
+          "file": "decisions.jsonl",
+          "line": 1,
+          "sha256": "34a46bcbe8d1a12ac79446ecc15d90584bcb1f3b696825a81207490192f17d67"
+        },
+        "trace": {
+          "file": "action_trace.jsonl",
+          "line": 1,
+          "sha256": "ff60863ef6c9ebfa26d8543acb09f6f61b5af0536c8ce6d2fa83ee7cb6ef3ffe"
+        }
+      },
+      {
+        "commands": [
+          {
+            "link": 2,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 3,
+              "sha256": "5915a92bfdbcc9ed5410727df8a70521f0e981b61743a207156431f87c3c4fce"
+            }
+          },
+          {
+            "link": 3,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 4,
+              "sha256": "10aa6486bf378ffa795be06bf8af0ab2e2c3558a78df5f7c79c6f0563919d880"
+            }
+          }
+        ],
+        "decision": {
+          "file": "decisions.jsonl",
+          "line": 2,
+          "sha256": "06f22d2863d66789708aab703b258b0596234ee84018db38372a47f6367bff9e"
+        },
+        "trace": {
+          "file": "action_trace.jsonl",
+          "line": 2,
+          "sha256": "fa69998e84975d0c13fd18b58391d951ae939b8b188042c21ea30929ea04defd"
+        }
+      },
+      {
+        "commands": [
+          {
+            "link": 2,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 5,
+              "sha256": "1714edca5c947c92116782b60b72f393f6296ea888c0b829e1cfb9272c1fdf03"
+            }
+          }
+        ],
+        "decision": {
+          "file": "decisions.jsonl",
+          "line": 3,
+          "sha256": "2349fdec57bee39ba653579fda7c2ca22922efb08f2b2505ed7f92b8425d7238"
+        },
+        "trace": {
+          "file": "action_trace.jsonl",
+          "line": 3,
+          "sha256": "0dc52eea9af2cd54a7b7d0ad01196072fc3362414fee74c1f1d588e485d19867"
+        }
+      },
+      {
+        "commands": [
+          {
+            "link": 2,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 6,
+              "sha256": "4cfb4ebeca614aa8709bffbeb640f05df36f5b54d6036e5655e714f46ed3bfc1"
+            }
+          }
+        ],
+        "decision": {
+          "file": "decisions.jsonl",
+          "line": 4,
+          "sha256": "9dde7272b523eec587c6193c1ed2dac77df47dcc16aa68d40a182973d2fd78e0"
+        },
+        "trace": {
+          "file": "action_trace.jsonl",
+          "line": 4,
+          "sha256": "c501497e850d829293eb2a3283af600ff87d3807559ddc3d4cef8028159bdf55"
+        }
+      },
+      {
+        "commands": [
+          {
+            "link": 2,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 7,
+              "sha256": "3d4d51706b3978913bfa12cfcc991ca0f8c959e64feb2a397b75f050419f7a6f"
+            }
+          },
+          {
+            "link": 3,
+            "source": {
+              "file": "change_log.jsonl",
+              "line": 8,
+              "sha256": "dc8dd3bc44125865f4fdd2c37b850f06002be406d49055afbe7ef41f3e3e064b"
+            }
+          }
+        ],
+        "decision": {
+          "file": "decisions.jsonl",
+          "line": 5,
+          "sha256": "cc0cc0d3b292d38fe7b696ec0ea346eb649fcffeb1a5b2df84804c2975e95d5a"
+        },
+        "trace": {
+          "file": "action_trace.jsonl",
+          "line": 5,
+          "sha256": "ca346276e94fe3cb9d74b4d266ebbfc4de8f7f1f625fa89fc2e10cb0782c2b2a"
+        }
+      }
+    ],
+    "display": "reported_facts",
+    "schema": "agentic_datacenter.action_trace/1",
+    "structured_rows": 5
+  },
+  "verifier_version": "sha256:82498f40b4eb93ac9595d197081f7f7bd8787fccc1efa667dc2b58372f090d28"
+}
