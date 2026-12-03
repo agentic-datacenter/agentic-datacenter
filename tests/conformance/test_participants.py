@@ -158,7 +158,8 @@ def test_every_system_says_what_it_brings_and_uses_and_the_page_shows_it(tmp_pat
         assert any(problem in p for p in found), changes
     page = participants.render([entry], tmp_path)
     assert "| [Their Gate](" in page and "| independent | decisions, findings |" in page
-    assert "| Verifies signed mandates | partly |" in page and "| Allows and denies | yes |" in page
+    assert "| Verifies signed mandates | declared partly |" in page
+    assert "| Allows and denies | declared yes |" in page
     # Each role has its own table, for the systems that bring it (ADR 0062): this one
     # brings decisions and findings, so no table of evidence or verification is shown.
     assert "### Decisions" in page and "### Findings" in page
@@ -237,6 +238,13 @@ def test_every_public_report_has_a_page_from_one_template_and_the_pages_are_curr
     for entry in entries:
         for result in entry.get("results") or []:
             page = made[reports.page_name(entry, result)]
+            if reports.is_verification(result):
+                # A verifier's result (ADR 0062) has counts, not a gate's figures, on its
+                # own template: still its status, its relation, its kind and every case.
+                for words in ("**Status: ", "| Correct |", "**Relation:** `", "How far it has "
+                              "been checked: ", "[Every case]("):  # fmt: skip
+                    assert words in page, words
+                continue
             for heading in (
                 "| **Relation** |",
                 "| **Kind** |",

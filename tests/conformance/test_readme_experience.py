@@ -148,6 +148,34 @@ def test_the_result_in_the_readme_is_the_one_the_report_records() -> None:
     assert "the control under test carried out" in README
 
 
+@pytest.mark.req("ADC-UX-011")
+def test_a_verifier_result_is_never_the_example_the_readme_quotes() -> None:
+    """The example is the newest gate result: a newer verifier's result (ADR 0062) has no
+    gate figures for the README to quote, and is listed on its own page instead."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("reports", REPO / "tools/reports.py")
+    assert spec and spec.loader
+    reports = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reports)
+    entries, _ = reports._participants().load()
+    gate = {"id": "g", "name": "Gate", "results": [{"card": "results/g/v/result_card.json",
+                                                     "agentic_datacenter": "benchmark-v1.7",
+                                                     "made": "2026-11-29"}]}  # fmt: skip
+    newer = {"id": "v", "name": "Verifier", "results": [
+        {"card": "results/v/run-1/verification_card.json", "agentic_datacenter": "verification-v1",
+         "made": "2026-12-03"}]}  # fmt: skip
+    chosen: list[str] = []
+    real = reports.report
+    try:
+        reports.report = lambda e, r, repo=REPO: chosen.append(r["card"]) or "x\n\n# t\nb"
+        reports.demo([gate, newer])
+    finally:
+        reports.report = real
+    assert chosen == ["results/g/v/result_card.json"]
+    assert entries  # the real entries load; the README test above checks the real example
+
+
 @pytest.mark.req("ADC-UX-012")
 def test_licence_safety_and_commercial_boundaries_are_linked() -> None:
     trust = README.split("## Trust and licensing", 1)[1]
