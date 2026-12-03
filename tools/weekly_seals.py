@@ -448,6 +448,17 @@ def problems(report: Any, week: str, randomness: str, gate: str) -> list[str]:
     return out
 
 
+#: The first week a seal is issued for. Before it no system named where its workflow runs
+#: (the entries of NTI and REMORA did so on 2026-12-02), and the seal's rules changed
+#: within the week, so no week before it is judged, for anyone.
+SEALS_FROM = "2026-W50"
+
+
+def sealed(week: str) -> bool:
+    """Whether a seal is issued for *week* at all."""
+    return weekly.canonical(week) >= weekly.canonical(SEALS_FROM)
+
+
 #: The first week whose report is counted again from its decisions. Reports of earlier
 #: weeks were made before they carried decisions, and are judged as they were then:
 #: attested, the week's own, and every count present and agreeing.
@@ -502,6 +513,9 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
     A judged seal of a week is never replaced by a grey one, and a week not taken
     part in is grey only once it has ended.
     """
+    if not sealed(week):
+        print(f"{week}: no seal is issued before {SEALS_FROM}")
+        return []
     cache = registry.RandomnessCache(folder / registry.CACHE)
     randomness = cache.randomness(weekly.round_for(week))
     issued = []
@@ -748,6 +762,8 @@ def _run_url(entry: Mapping[str, Any], run: Mapping[str, Any]) -> str:
 def target_week(seals: Path, now: datetime) -> str:
     """The week whose run counts next: this week until its run is seen, then the next."""
     this = weekly.week_of(now.date())
+    if not sealed(this):
+        return SEALS_FROM
     if (seals / "first-runs" / f"{this}.json").is_file() or (seals / f"{this}.json").is_file():
         return weekly.week_of(weekly.monday_of(this) + timedelta(days=7))
     return this

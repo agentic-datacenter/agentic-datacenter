@@ -747,3 +747,17 @@ def test_a_report_that_is_not_the_days_whole_pack_under_the_gate_is_grey(
     twice = json.loads(_daily(DAYS[1]))
     twice["cases"] = [twice["cases"][0]] * 3
     assert _day(twice)[0] == "GREY"
+
+
+def test_no_seal_is_issued_for_a_week_before_the_first(world: dict[str, Path]) -> None:
+    """2026-W49 ran before any system named its workflow, under rules that changed in it."""
+    tool = _tool()
+    assert tool.issue(world["registry"], "2026-W49", GitHub(_report()), world["people"],
+                      verified()) == []  # fmt: skip
+    assert not (world["registry"] / "seals").exists() or not any(
+        (world["registry"] / "seals").rglob("2026-W49*")
+    )
+    from datetime import UTC, datetime
+
+    tuesday = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    assert tool.target_week(world["registry"] / "seals" / "nti", tuesday) == tool.SEALS_FROM
