@@ -158,7 +158,8 @@ def test_every_system_says_what_it_brings_and_uses_and_the_page_shows_it(tmp_pat
         assert any(problem in p for p in found), changes
     page = participants.render([entry], tmp_path)
     assert "| [Their Gate](" in page and "| independent | decisions, findings |" in page
-    assert "| Verifies signed mandates | partly |" in page and "| Allows and denies | yes |" in page
+    assert "| Verifies signed mandates | declared partly |" in page
+    assert "| Allows and denies | declared yes |" in page
     # Each role has its own table, for the systems that bring it (ADR 0062): this one
     # brings decisions and findings, so no table of evidence or verification is shown.
     assert "### Decisions" in page and "### Findings" in page

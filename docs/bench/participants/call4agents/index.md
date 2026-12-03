@@ -2,7 +2,7 @@
 
 # Call4Agents
 
-Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, connected as not yet, registered version `007af9c9f5ae`, [project](https://github.com/salahmakboul/call4agents). [Every enrolled system](../../participants.md).
+Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, not connected yet, registered version `007af9c9f5ae`, [project](https://github.com/salahmakboul/call4agents). [Every enrolled system](../../participants.md).
 
 ## Kinds of run
 

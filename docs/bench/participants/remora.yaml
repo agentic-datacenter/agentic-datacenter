@@ -15,7 +15,7 @@ project_url: https://github.com/darklordVirtual/REMORA-research
 ci:                             # REMORA's participant workflow: weekly runs for the seal, monthly results
   repository: darklordVirtual/REMORA-research
   workflow: agentic-datacenter.yml
-  branch: master                # REMORA's default branch is master, not main
+  branch: dev                   # REMORA's newest; its master schedule starts the run on dev
 provides: [decisions, findings, evidence]   # findings: it states authority_holds, as states_findings says
 capabilities:
   allow_deny: uses

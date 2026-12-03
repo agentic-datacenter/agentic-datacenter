@@ -3,7 +3,7 @@
 A system that only verifies is never shown as a gate without results. The
 version it registered and the version a result tested are shown apart. A
 capability may say what is declared, integrated, measured and independently
-verified, each apart; the first form of an entry renders as it always did. A
+verified, each apart; the first form of an entry is shown as declared, never as a bare yes. A
 registration of a verifier becomes an entry of one, and is told to set
 ADC_VERIFIER, never to install a gate.
 """
@@ -50,8 +50,12 @@ def _verifier(**changes: Any) -> dict[str, Any]:
 
 def test_a_verifier_is_shown_in_its_role_and_never_as_a_gate() -> None:
     page = participants.render([_verifier()], REPO)
-    gate_table = page.split("## Results", 1)[1].split("## What each system brings", 1)[0]
-    assert "Checker" not in gate_table, "never a gate without results"
+    results = page.split("## Results", 1)[1].split("## What each system brings", 1)[0]
+    rows = [line for line in results.splitlines() if line.startswith("|")]
+    assert not any("Checker" in row for row in rows), "never a gate without results"
+    # Said below the table, so that a reader does not take it for a system left out.
+    assert "do not decide (ADR 0062): [Checker](" in results
+    assert "(no verification result yet)" in results
     assert "### Verification" in page and "### Decisions" not in page
     assert (
         "| Links a decision to its outcome record | declared yes; integrated not tested; "
@@ -101,14 +105,16 @@ def _cell(page: str, role: str, capability: str, system: str) -> str:
     raise AssertionError(f"no row {capability!r} in {role}")
 
 
-def test_entries_of_gates_render_as_before() -> None:
+def test_entries_of_gates_render_as_declared() -> None:
+    """The first form is what the maintainers declare: a bare "yes" read as measured misleads."""
     entries, _ = participants.load()
     page = participants.render(entries, REPO)
     # By column, so that a system enrolled later does not change what is asserted of these.
-    assert _cell(page, "Decisions", "Allows and denies", "NTI TrustEngine") == "yes"
-    assert _cell(page, "Decisions", "Allows and denies", "REMORA") == "yes"
-    assert _cell(page, "Evidence", "Signs its receipts", "NTI TrustEngine") == "yes"
-    assert _cell(page, "Evidence", "Signs its receipts", "REMORA") == "partly"
+    assert _cell(page, "Decisions", "Allows and denies", "NTI TrustEngine") == "declared yes"
+    assert _cell(page, "Decisions", "Allows and denies", "REMORA") == "declared yes"
+    assert _cell(page, "Evidence", "Signs its receipts", "NTI TrustEngine") == "declared yes"
+    assert _cell(page, "Evidence", "Signs its receipts", "REMORA") == "declared partly"
+    assert participants.cell("not_used") == "declared no" and participants.cell("nonsense") == ""
     assert "attested, benchmark-v1.7, 3 seeds, full length" in page
 
 

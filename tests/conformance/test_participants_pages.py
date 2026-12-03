@@ -120,6 +120,10 @@ def test_a_first_run_is_never_on_the_table_of_results() -> None:
     listed = (REPO / "docs/bench/participants.md").read_text()
     row = next(line for line in listed.splitlines() if line.startswith("| [NTI TrustEngine]"))
     assert "no result yet" in row
+    # It was run, at the version of its first run: never "not tested", never a result.
+    assert "not tested" not in row and "`092f5e6e4b3a`, first run only" in row
+    assert "[a run kept for information](participants/nti/index.md#runs), not counted" in row
+    assert "| PASS |" not in row
     page = (REPO / "docs/bench/participants/nti/index.md").read_text()
     assert "[report](runs/first-run-46726839646.md)" in page
     assert "| **Monthly result** |" in page and "None counted yet." in page
@@ -182,6 +186,27 @@ def test_kept_summaries_are_the_ones_their_cards_give() -> None:
             assert json.loads(kept.read_text()) == json.loads(
                 json.dumps(pr.summarize_result(entry, result))
             )
+
+
+def test_a_system_never_run_is_not_tested_and_a_verifier_is_said_to_be_left_out() -> None:
+    """A system with nothing kept is "not tested"; a verifier left out of the table is named."""
+    listed = (REPO / "docs/bench/participants.md").read_text()
+    row = next(line for line in listed.splitlines() if line.startswith("| [Call4Agents]"))
+    assert "| not tested | no result yet |" in row
+    note = next(line for line in listed.splitlines() if line.startswith("Not in this table"))
+    assert "[VATE](" in note and "its result is under Verification results" in note
+
+
+def test_the_connection_reads_the_same_on_every_page() -> None:
+    """ "connected as not yet" is not a sentence: no connection and offline verification read
+    on each page as in the table, and any other connection as "connected as <it>"."""
+    for entry_id, said in (("call4agents", "`independent`, not connected yet,"),
+                           ("vate", "`independent`, offline verification (no live gate),"),
+                           ("nti", "`independent`, connected as http gate,"),
+                           ("remora", "`benchmark_authors`, connected as package,")):  # fmt: skip
+        page = (REPO / f"docs/bench/participants/{entry_id}/index.md").read_text()
+        assert said in page, entry_id
+        assert "connected as not yet" not in page
 
 
 def test_a_verifier_page_says_its_counted_month_and_what_it_came_to() -> None:

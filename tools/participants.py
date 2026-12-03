@@ -52,9 +52,8 @@ WORKFLOW = re.compile(r"[A-Za-z0-9._-]{1,100}\.ya?ml")
 BRANCH = re.compile(r"(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}")
 CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member",
                "offline_verification", "not_yet")  # fmt: skip
-#: How each connection reads on the page.
-CONNECTED = {"not_yet": "not connected yet",
-             "offline_verification": "offline verification (no live gate)"}  # fmt: skip
+#: How each connection reads on the page, the same here and on each system's own page.
+CONNECTED = participant_report.CONNECTED
 #: How far a result has been checked (ADR 0050). The same four for every system.
 KINDS = ("self_reported", "attested", "independently_verified", "independently_reproduced")
 STATUSES = ("reported_privately", "open", "fixed", "wont_fix")
@@ -199,9 +198,13 @@ def capability_problem(value: Any) -> str:
 
 
 def cell(value: Any) -> str:
-    """A capability as the page shows it. The first form renders as it always did."""
+    """A capability as the page shows it.
+
+    The first form is what the system's maintainers declare, and nothing more: it is
+    shown as declared, so that a bare "yes" is never read as integrated or measured.
+    """
     if isinstance(value, str):
-        return USES.get(value, "")
+        return f"declared {USES[value]}" if value in USES else ""
     if not isinstance(value, Mapping):
         return ""
     said = [f"declared {DECLARED.get(str(value.get('declared')), '')}"]
@@ -426,6 +429,52 @@ def _own(entry: Mapping[str, Any]) -> str:
     return f" · [its page](participants/{entry['id']}/index.md)"
 
 
+def _informational(entry: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The runs kept of a system for information only, newest last: never a result."""
+    return sorted(entry.get("reports") or [], key=lambda r: str(r.get("made", "")))
+
+
+def _first_run(entry: Mapping[str, Any]) -> str:
+    """The version a system was last run at when it has no result: "not tested" only if never.
+
+    A run kept for information, such as a first run, did test that version. It is
+    said so, and never as a result.
+    """
+    kept = _informational(entry)
+    if not kept:
+        return "not tested"
+    version = kept[-1].get("version")
+    shown = f"`{md_code(str(version)[:12])}`, " if version else ""
+    return f"{shown}{md_escape(str(kept[-1].get('kind', 'run')).replace('_', ' '))} only"
+
+
+def _no_result(entry: Mapping[str, Any]) -> str:
+    """The result cell of a system with no result, pointing to a run kept for information."""
+    if not _informational(entry):
+        return "no result yet"
+    return (f"no result yet; [a run kept for information](participants/{entry['id']}/index.md"
+            "#runs), not counted")  # fmt: skip
+
+
+def _verifiers(entries: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Say which systems are left out of the table because they check evidence (ADR 0062)."""
+    left = [e for e in entries if verifier_only(e)]
+    if not left:
+        return []
+    said = []
+    for entry in left:
+        has = any(_verifying(r) for r in entry.get("results") or [])
+        where = "its result is under Verification results" if has else "no verification result yet"
+        said.append(f"{_link(md_escape(entry['name']), entry['enrolled']['issue'])}{_own(entry)}"
+                    f" ({where})")  # fmt: skip
+    return [
+        "Not in this table, since they check evidence and do not decide (ADR 0062): "
+        + "; ".join(said)
+        + ".",
+        "",
+    ]
+
+
 def _no_track_d(entries: Sequence[Mapping[str, Any]]) -> list[str]:
     """The seasons a system's Track D was spent with no result, and why (ADR 0069)."""
     rows = [(e, n) for e in entries for n in e.get("no_track_d") or []]
@@ -512,13 +561,13 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
             last = (results[-1].get("tested_version") or results[-1].get("version")) if results \
                 else None  # fmt: skip
             tested = f"`{md_code(str(last)[:12])}`" if last else (
-                "not recorded" if results else "not tested")  # fmt: skip
+                "not recorded" if results else _first_run(entry))  # fmt: skip
             connected = CONNECTED.get(str(entry["connection"]), md_escape(entry["connection"]))
             registered = f"`{md_code(str(entry['version'])[:12])}`"
             relation = md_escape(entry["relation"])
             head = f"| {name} | {relation} | {connected} | {registered} | {tested}"
             if not results:
-                lines.append(head + " | no result yet | | |" + " |" * len(FIGURES))
+                lines.append(head + f" | {_no_result(entry)} | | |" + " |" * len(FIGURES))
                 continue
             latest = results[-1]
             card = cards.read_card(repo / latest["card"])
@@ -540,6 +589,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                     + " |"
                 )
         lines.append("")
+        lines += _verifiers(entries)
     lines += _no_track_d(entries)
     lines += _verification(entries, repo)
     lines += _matrix(entries)
@@ -624,11 +674,12 @@ def _matrix(entries: Sequence[Mapping[str, Any]]) -> list[str]:
         "## What each system can do, by role",
         "",
         "As each system's maintainers stated it in their entry, in a table for each role, for "
-        'the systems that bring it. An empty cell was not stated. A "no" is as useful to a '
-        'reader as a "yes": it says what a result of that system does not cover. Where an '
+        'the systems that bring it. An empty cell was not stated. A "declared yes" is what the '
+        'maintainers say of their system, not what a run here showed. A "no" is as useful to '
+        'a reader as a "yes": it says what a result of that system does not cover. Where an '
         "entry says more than what it declares, the cell says so: integrated here, measured by "
         "a result, and verified by someone independent are each said apart, never read from one "
-        "another.",
+        "another. What a run measured is in its report, on the system's page.",
         "",
     ]
     for role, capabilities in ROLES.items():
