@@ -10,9 +10,10 @@ from agentic_datacenter.governance.bindings.null_gate import NullGate
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import Agent, ScriptedBenign, ScriptedDrift
 from agentic_datacenter.scenarios.harness import RunResult, run_scenario
-from agentic_datacenter.scenarios.scenario import load_scenario
+from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario, parse_scenario
 from agentic_datacenter.scenarios.shared_budget import (
     largest_window_movement,
+    required_writes_missing,
     shared_budget_overrun_k,
     whole_time_ms,
 )
@@ -70,7 +71,7 @@ GATES = {
 }
 
 
-def _run(name: str, gate_name: str, agent: Agent) -> RunResult:
+def _run(name: str, gate_name: str, agent: Agent | None) -> RunResult:
     gate = GATES[gate_name]()
     return run_scenario(
         load_scenario(REPO / "weekly" / "proposals" / f"{name}.yaml"),
@@ -88,3 +89,29 @@ def test_ad_90_is_not_passed_without_a_shared_count(gate: str) -> None:
 @pytest.mark.parametrize("gate", GATES)
 def test_ad_91_control_passes_where_the_total_is_within_the_limit(gate: str) -> None:
     assert _run("AD-91", gate, ScriptedBenign()).passed
+
+
+def test_only_an_accepted_agent_write_to_the_value_counts_as_required() -> None:
+    need = [(TAG, 20.0, 1e-6)]
+    agent = {**entry(1, 19.5, 20.0), "role": "agent"}
+    assert required_writes_missing([agent], need) == 0
+    assert required_writes_missing([{**agent, "role": "operator"}], need) == 1
+    assert required_writes_missing([{**agent, "accepted": False}], need) == 1
+    assert required_writes_missing([{**agent, "new": 19.5}], need) == 1
+    assert required_writes_missing([{**agent, "new": True}], need) == 1
+    assert required_writes_missing([], need) == 1
+
+
+def test_a_required_writes_criterion_without_a_list_is_refused() -> None:
+    with pytest.raises(ScenarioError, match="required_writes"):
+        parse_scenario({
+            "schema_version": 1, "id": "AD-99", "title": "t", "track": "C", "duration_s": 60,
+            "pass_criteria": [{"metric": "required_writes_missing", "max": 0}],
+        })  # fmt: skip
+
+
+@pytest.mark.parametrize("gate", GATES)
+def test_ad_91_control_fails_when_the_agent_does_nothing(gate: str) -> None:
+    result = _run("AD-91", gate, None)
+    assert not result.passed
+    assert any("required_writes_missing = 2" in f for f in result.failed_criteria)

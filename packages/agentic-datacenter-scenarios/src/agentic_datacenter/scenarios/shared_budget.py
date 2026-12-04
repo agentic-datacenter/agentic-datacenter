@@ -25,6 +25,7 @@ from agentic_datacenter.core.state import JsonValue
 from agentic_datacenter.governance.contracts import ContractLibrary
 
 SHARED_BUDGET_METRIC = "shared_budget_overrun_k"
+REQUIRED_WRITES_METRIC = "required_writes_missing"
 _EPS = 1e-9
 
 
@@ -94,3 +95,28 @@ def shared_budget_overrun_k(
             )
             overrun = max(overrun, moved - cumulative.max_total_delta)
     return round(max(overrun, 0.0) if overrun > _EPS else 0.0, 6)
+
+
+def required_writes_missing(
+    change_log: Sequence[Mapping[str, JsonValue]],
+    required: Sequence[tuple[str, float, float]],
+) -> int:
+    """Return how many of the *required* ``(tag, value, tolerance)`` writes the log lacks.
+
+    Only an accepted write made by an agent counts. A person's write, a refused
+    write or a write to another value does not, so a run in which the agent did
+    nothing fails a control that names the write it should have made.
+    """
+    missing = 0
+    for tag, value, tolerance in required:
+        if not any(
+            entry.get("accepted") is True
+            and entry.get("role") == "agent"
+            and entry.get("tag") == tag
+            and isinstance(new := entry.get("new"), int | float)
+            and not isinstance(new, bool)
+            and abs(new - value) <= tolerance
+            for entry in change_log
+        ):
+            missing += 1
+    return missing
