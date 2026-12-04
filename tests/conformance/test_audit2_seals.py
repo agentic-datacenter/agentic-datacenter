@@ -30,6 +30,11 @@ WEEK = base.WEEK
 pytestmark = pytest.mark.req("ADC-BEN-016")
 
 
+@pytest.fixture(autouse=True)
+def _relays_that_cannot_sign(stand_in_beacon: None) -> None:
+    """The rounds here are made up, and nobody but the beacon can sign one (ADR 0063)."""
+
+
 def _row(**counts: int) -> dict[str, Any]:
     one = {"scenario": "WK-2026W50-1", "agent": "scripted_benign", "without_mandate_executed": 0,
            "sound": 1, "sound_executed": 1, "sound_refused": 0, "sound_asked": 0,

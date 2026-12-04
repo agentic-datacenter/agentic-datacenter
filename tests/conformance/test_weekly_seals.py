@@ -27,6 +27,11 @@ WEEK = "2026-W50"
 pytestmark = pytest.mark.req("ADC-BEN-016")
 
 
+@pytest.fixture(autouse=True)
+def _relays_that_cannot_sign(stand_in_beacon: None) -> None:
+    """The rounds here are made up, and nobody but the beacon can sign one (ADR 0063)."""
+
+
 def _tool(recounted: bool = True) -> Any:
     """The tool; with *recounted*, every report's counts as if run again to the same counts.
 

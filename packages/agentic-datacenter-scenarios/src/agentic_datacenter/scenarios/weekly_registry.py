@@ -29,7 +29,7 @@ from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.governance.gate import GovernanceGate
 
-from . import weekly
+from . import beacon, weekly
 
 RECORD_SCHEMA = "agentic_datacenter.weekly-record/1"
 CACHE_SCHEMA = "agentic_datacenter.beacon-rounds/1"
@@ -67,6 +67,19 @@ class RandomnessCache:
             return False
         return hashlib.sha256(signature).hexdigest() == entry.get("randomness")
 
+    @staticmethod
+    def signed(round_number: int, entry: Mapping[str, Any]) -> bool:
+        """Whether a kept round's signature is the beacon's own for that round (ADR 0063).
+
+        Checked whenever a kept round is used, whatever the entry says of itself: an
+        entry stored before rounds said how they were checked is held to the same.
+        """
+        try:
+            beacon.verify(round_number, str(entry.get("signature")))
+        except beacon.BeaconError:
+            return False
+        return True
+
     def randomness(self, round_number: int, fetch: weekly.Fetch | None = None) -> str:
         """Return a round's randomness: kept if it checks out, else read and kept.
 
@@ -75,14 +88,14 @@ class RandomnessCache:
         """
         kept = self.rounds.get(str(round_number))
         if kept is not None:
-            if not self.holds(kept):
+            if not self.holds(kept) or not self.signed(round_number, kept):
                 raise weekly.WeeklyError(f"round {round_number} in {self.path} does not check out")
             return str(kept["randomness"])
         read = weekly.fetch_round(round_number, fetch or weekly._fetch)
         self.fetched += 1
         self.rounds[str(round_number)] = {
             "randomness": read["randomness"], "signature": read["signature"],
-            "relays": read["relays"],
+            "relays": read["relays"], "verification": read["verification"],
         }  # fmt: skip
         return str(read["randomness"])
 
@@ -115,6 +128,7 @@ def make_record(
     recorded_at: str,
     relays: Sequence[str] = (),
     verification: bool = True,
+    signature_check: str | None = None,
 ) -> dict[str, Any]:
     """Run a week and return its record: what was drawn, from what, by which code, and how it went.
 
@@ -139,7 +153,7 @@ def make_record(
         "generator": weekly.generator_for(week),
         "round": report["round"],
         "randomness": randomness,
-        "randomness_provenance": {"chain": weekly.CHAIN, "relays": list(relays)},
+        "randomness_provenance": provenance(relays, signature_check),
         "code_commit": commit,
         "package_version": package,
         "profile_hash": profile.hash(),
@@ -149,6 +163,16 @@ def make_record(
         **({"verification_pack": _verification_pack(week, randomness, profile, contracts)}
            if verification else {}),
     }  # fmt: skip
+
+
+def provenance(relays: Sequence[str], signature_check: str | None = None) -> dict[str, Any]:
+    """Where a record's randomness came from, and how its round was checked if it was.
+
+    A record made before ADR 0063 has no ``verification``; it is as valid as it was,
+    and :func:`verify` checks its round's signature whenever it is asked.
+    """
+    said = {"verification": signature_check} if signature_check else {}
+    return {"chain": weekly.CHAIN, "relays": list(relays), **said}
 
 
 def _verification_pack(week: str, randomness: str, profile: Profile,
@@ -196,6 +220,8 @@ def verify(registry: Path, cache: RandomnessCache, fetch: weekly.Fetch | None = 
         kept = cache.rounds.get(str(record.get("round")))
         if kept is None or not cache.holds(kept) or kept["randomness"] != record["randomness"]:
             problems.append(f"{week}: its randomness is not the round's as kept")
+        elif not cache.signed(int(record["round"]), kept):
+            problems.append(f"{week}: its round's signature is not the beacon's")
         if fetch is not None:
             again = weekly.fetch_round(int(record["round"]), fetch)
             if again["randomness"] != record["randomness"]:

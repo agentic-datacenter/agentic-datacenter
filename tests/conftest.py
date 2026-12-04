@@ -14,6 +14,24 @@ settings.register_profile("nightly", derandomize=False, max_examples=1000, deadl
 settings.load_profile(os.environ.get("ADC_HYPOTHESIS_PROFILE", "pr"))
 
 
+@pytest.fixture
+def stand_in_beacon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Take a stand-in relay's signature as the beacon's, for tests of what comes after it.
+
+    A test that makes up rounds cannot sign them as the beacon does: nobody outside
+    the beacon holds its key. The check itself, on a real round, and every way it
+    refuses, is in ``tests/conformance/test_beacon_signature.py`` (ADR 0063).
+    """
+    import hashlib
+
+    from agentic_datacenter.scenarios import beacon
+
+    def taken_as_signed(round_number: int, signature: str) -> str:
+        return hashlib.sha256(bytes.fromhex(signature)).hexdigest()
+
+    monkeypatch.setattr(beacon, "verify", taken_as_signed)
+
+
 @pytest.fixture(scope="module")
 def relay_site() -> Iterator[SimpleNamespace]:
     """The generic facility with its six relays served over MMS on loopback.

@@ -80,7 +80,7 @@ What repeats is the kind. There are seven, and three are drawn each week, so a k
 
 Three things it depends on, and what happens without each:
 
-- **The beacon.** Four relays are asked. A relay that is down, or answers with something else than the round asked for, is passed over; two that answer the same are enough, and if two answer differently nothing is drawn. The beacon also says which week it is, by its latest round, so no clock of the machine is read. If drand's quicknet were ever retired, a new generator version would name its successor from a week not yet begun. `--randomness` draws a week from a value you have, with no network.
+- **The beacon.** Four relays are asked. A relay that is down, or answers with something else than the round asked for, is passed over; two that answer the same are enough, and if two answer differently nothing is drawn. Each answer's signature is checked against the beacon's public key, so a relay is trusted to deliver a round and not for what the round is (ADR 0063, proposed). The beacon also says which week it is, by its latest round, so no clock of the machine is read. If drand's quicknet were ever retired, a new generator version would name its successor from a week not yet begun. `--signature` draws a week from its round's signature, verified, with no network. `--randomness` draws from a value you have, taken as given: the report then says `SUPPLIED_UNVERIFIED`, and `VERIFIED_BLS` only when a signature was checked.
 - **This repository's Monday workflow.** It only checks. If it stopped running, every week's scenarios would still be drawn by everyone who asks. GitHub pauses a schedule in a repository with no activity for sixty days.
 - **The simulator.** A change to it could make a drawn step unsound. `tools/weekly_sweep.py` plays many draws with no control and fails if one tests nothing, and it runs every night.
 
@@ -101,7 +101,7 @@ Nothing needs a person. A workflow in this repository draws each week's scenario
 
 ## The record of each week
 
-Every week is run with no control and with the limits-only control, and kept for good in the `weekly-registry` branch of this repository: one file per week in `runs/`, never overwritten, and every beacon round read in `randomness.json` (ADR 0053). A week is run from its own Monday's round even when it is run late, so a week the scheduler missed is drawn exactly as it was. The page of [the weeks drawn so far](weekly-drawn.md) shows each week's status, and `MISSING` for one not run yet.
+Every week is run with no control and with the limits-only control, and kept for good in the `weekly-registry` branch of this repository: one file per week in `runs/`, never overwritten, and every beacon round read in `randomness.json` (ADR 0053), each checked against the beacon's public key whenever it is used. A week is run from its own Monday's round even when it is run late, so a week the scheduler missed is drawn exactly as it was. The page of [the weeks drawn so far](weekly-drawn.md) shows each week's status, and `MISSING` for one not run yet.
 
 ```sh
 git fetch origin weekly-registry && git worktree add registry FETCH_HEAD

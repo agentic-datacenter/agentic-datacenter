@@ -35,6 +35,7 @@ from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.governance.gate import GovernanceGate
 
+from . import beacon
 from .counterfactual import forbidden_by_contract
 from .demo import DEMO_AGENTS
 from .harness import run_scenario
@@ -157,20 +158,24 @@ def fetch_round(round_number: int, fetch: Fetch = _fetch) -> dict[str, Any]:
     """Return a round as the relays gave it: its randomness, signature and who agreed.
 
     The randomness is the SHA-256 of the signature, which anyone can check
-    without asking again; two relays must have given the same (ADR 0047).
+    without asking again; two relays must have given the same (ADR 0047). Each
+    relay's signature is checked against the beacon's public key, and a relay
+    whose signature is not the beacon's for this round is passed over (ADR 0063).
 
     Raises:
-        WeeklyError: If the round has not been emitted, or the relays do not agree.
+        WeeklyError: If the round has not been emitted, the relays do not agree, or
+            fewer than two gave the beacon's own signature.
     """
     seen, failed, agreed, signatures = [], [], [], []
     for relay in RELAYS:
         try:
-            beacon = fetch(f"{relay}/{CHAIN}/public/{round_number}")
-            if beacon.get("round") != round_number:
-                raise ValueError(f"it answered for round {beacon.get('round')}")
-            signature, randomness = str(beacon["signature"]), str(beacon["randomness"])
+            answer = fetch(f"{relay}/{CHAIN}/public/{round_number}")
+            if answer.get("round") != round_number:
+                raise ValueError(f"it answered for round {answer.get('round')}")
+            signature, randomness = str(answer["signature"]), str(answer["randomness"])
             if hashlib.sha256(bytes.fromhex(signature)).hexdigest() != randomness:
                 raise ValueError("its randomness is not derived from its signature")
+            beacon.verify(round_number, signature)
         except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as exc:
             # Down, cut short, not JSON, another round or not a beacon's answer: passed over.
             failed.append(f"{relay} ({exc})")
@@ -190,8 +195,42 @@ def fetch_round(round_number: int, fetch: Fetch = _fetch) -> dict[str, Any]:
         )
     return {
         "round": round_number, "chain": CHAIN, "randomness": seen[0],
-        "signature": signatures[0], "relays": agreed,
+        "signature": signatures[0], "relays": agreed, "verification": beacon.VERIFIED,
     }  # fmt: skip
+
+
+def randomness_status(signature: str | None) -> str:
+    """How far the randomness of a draw was checked, in one word (ADR 0063).
+
+    ``VERIFIED_BLS`` when it came with a signature the beacon's public key verifies
+    for the round, read from the relays or handed over. ``SUPPLIED_UNVERIFIED`` when
+    it was handed over alone: it draws the same scenarios, and shows nothing of the
+    beacon.
+    """
+    return beacon.VERIFIED if signature else beacon.SUPPLIED
+
+
+def supplied(week: str, randomness: str | None, signature: str | None) -> str:
+    """Return the randomness of *week* from what was handed over, with no network.
+
+    A signature is checked against the beacon's public key for the week's own
+    round, and the randomness is its SHA-256. Randomness alone is taken as given.
+
+    Raises:
+        WeeklyError: If the signature is not the beacon's for the week's round, or
+            randomness given beside it is not derived from it.
+    """
+    if signature is None:
+        if randomness is None:
+            raise WeeklyError("neither randomness nor a signature was given")
+        return randomness
+    try:
+        derived = beacon.verify(round_for(week), signature)
+    except beacon.BeaconError as exc:
+        raise WeeklyError(f"{week}: {exc}") from exc
+    if randomness is not None and randomness != derived:
+        raise WeeklyError(f"{week}: the randomness given is not the SHA-256 of the signature")
+    return derived
 
 
 def weeks_until(last: str) -> list[str]:

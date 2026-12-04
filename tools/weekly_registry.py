@@ -22,7 +22,7 @@ from pathlib import Path
 
 from agentic_datacenter.core.profile import load_profile
 from agentic_datacenter.governance.contracts import ContractLibrary
-from agentic_datacenter.scenarios import weekly
+from agentic_datacenter.scenarios import beacon, weekly
 from agentic_datacenter.scenarios import weekly_registry as registry
 from agentic_datacenter.scenarios.bench import load_gates
 
@@ -56,9 +56,18 @@ def catch_up(folder: Path, most: int, fetch: weekly.Fetch | None = None) -> int:
     for week in todo[:most]:
         try:
             randomness = cache.randomness(weekly.round_for(week), fetch)
-            relays = cache.rounds[str(weekly.round_for(week))]["relays"]
+            kept = cache.rounds[str(weekly.round_for(week))]
             record = registry.make_record(
-                week, randomness, profile, contracts, gates, _commit(), now, relays
+                week,
+                randomness,
+                profile,
+                contracts,
+                gates,
+                _commit(),
+                now,
+                kept["relays"],
+                # Every kept round is checked against the beacon's key when it is used.
+                signature_check=beacon.VERIFIED,
             )
         except Exception as exc:  # noqa: BLE001 - the week stays missing, and is tried again
             failed += 1

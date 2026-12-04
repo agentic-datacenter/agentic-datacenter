@@ -61,6 +61,7 @@ def test_a_week_is_tied_to_the_beacon_round_of_its_monday() -> None:
 
 
 @pytest.mark.req("ADC-BEN-010")
+@pytest.mark.usefixtures("stand_in_beacon")  # made-up rounds: ADR 0063
 def test_a_week_that_has_not_begun_cannot_be_drawn() -> None:
     def too_early(url: str) -> dict[str, object]:
         raise OSError("HTTP Error 425: Too Early")
@@ -80,6 +81,7 @@ def test_a_week_that_has_not_begun_cannot_be_drawn() -> None:
 
 
 @pytest.mark.req("ADC-BEN-010")
+@pytest.mark.usefixtures("stand_in_beacon")  # made-up rounds: ADR 0063
 def test_a_round_is_read_when_two_relays_agree_whatever_the_others_do() -> None:
     signature = "ab"
     answer = {
@@ -295,6 +297,7 @@ def test_the_site_shows_every_week_drawn_so_far() -> None:
 
 
 @pytest.mark.req("ADC-BEN-010")
+@pytest.mark.usefixtures("stand_in_beacon")  # made-up rounds: ADR 0063
 def test_a_relay_that_answers_badly_is_passed_over_and_does_not_crash() -> None:
     """Not JSON, cut short, another round or no beacon's answer: the next relay is asked."""
     from http.client import IncompleteRead

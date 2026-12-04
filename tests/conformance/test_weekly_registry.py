@@ -17,6 +17,11 @@ REPO = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.req("ADC-BEN-013")
 
 
+@pytest.fixture(autouse=True)
+def _relays_that_cannot_sign(stand_in_beacon: None) -> None:
+    """The rounds here are made up, and nobody but the beacon can sign one (ADR 0063)."""
+
+
 def _tool() -> Any:
     spec = importlib.util.spec_from_file_location(
         "weekly_registry_tool", REPO / "tools/weekly_registry.py"

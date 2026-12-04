@@ -27,6 +27,7 @@ Whoever runs Agentic-Datacenter on a measured dataset of their own gives the att
 | Service | Used by | What is taken from it |
 | --- | --- | --- |
 | drand "quicknet" randomness beacon, run by the League of Entropy, read through the relays `api.drand.sh` and `drand.cloudflare.com` | `tools/heldout_beacon.py` | One public random value per public-test season, the secret of the held-out variants (`docs/bench/PUBLIC_TEST.md`). Nothing is stored or redistributed but that value. |
+| The same beacon, read through four relays | `agentic-datacenter weekly` and `daily`, `tools/weekly_registry.py` | One round per week or day: its signature and randomness, kept in the `weekly-registry` branch. Each signature is checked against the chain's public key, a constant in `beacon.py` (ADR 0063). |
 
 ## Standards cited
 
@@ -87,6 +88,7 @@ As installed from `uv.lock` on 2026-11-27, with the licence each project declare
 | `httpx` (with `httpcore`, `certifi`) | 0.28.1 (`httpcore` 1.0.9, `certifi` 2026.10.23) | BSD-3-Clause; `certifi` MPL-2.0 | `agentic-datacenter-remora` only: REMORA's `sdk` extra installs them. `httpx` is also a test tool, listed below |
 | `pyiec61850-ng`, carrying `libiec61850` 1.6.1 and Mbed TLS | 1.6.1.10 | GPLv3; Mbed TLS Apache-2.0 | `agentic-datacenter-iec61850` only, on Linux only (ADR 0017). That distribution is GPL-3.0-or-later; its licence text is `packages/agentic-datacenter-iec61850/LICENSE` |
 | `anthropic` (with `httpx2`, `httpcore2`, `jiter`, `docstring-parser`, `sniffio`, `truststore`, and `httpx2-jsfetch` on Emscripten only) | 2.14.0 | Apache-2.0; `httpx2`, `httpcore2` and `httpx2-jsfetch` BSD-3-Clause; `jiter`, `docstring-parser` and `truststore` MIT; `sniffio` MIT or Apache-2.0 | the optional group `llm` only, for a language-model agent (ADR 0035); never installed by default |
+| `py-ecc` (with `eth-utils`, `eth-typing`, `eth-hash`, `toolz`, `cytoolz`) | 8.0.0 (`eth-utils` 6.0.0, `eth-typing` 6.0.0, `eth-hash` 0.8.0, `toolz` and `cytoolz` 1.2.0) | MIT; `toolz` and `cytoolz` BSD-3-Clause | `agentic-datacenter-scenarios`, for the check of a beacon round's BLS signature (ADR 0063), as installed from `uv.lock` on 2026-12-02 |
 | `openai` (with the packages of `anthropic` above) | 3.59.0 | Apache-2.0 | the optional group `llm` only, for a language-model agent (ADR 0035); never installed by default |
 
 The two SDKs of the `llm` group call the API of a model provider over the network, under that provider's own terms of use, with the user's own key. Nothing of a provider is in this repository, and a run replayed from its transcript calls no provider.

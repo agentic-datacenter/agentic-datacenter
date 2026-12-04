@@ -1552,7 +1552,14 @@ def weekly(argv: Sequence[str]) -> int:
         made = actions.add_parser(name, help=text)
         made.add_argument("--week", help="An ISO week, as 2026-W49 (default: this week).")
         made.add_argument(
-            "--randomness", help="The beacon's randomness of the week, to work without a network."
+            "--randomness",
+            help="The beacon's randomness of the week, to work without a network."
+            " Taken as given: not verified against the beacon.",
+        )
+        made.add_argument(
+            "--signature",
+            help="The beacon's signature of the week's round, to work without a network."
+            " Verified against the beacon's public key (ADR 0063).",
         )
         made.add_argument("--out", type=Path, help="A directory for the files and the report.")
         if name == "run":
@@ -1607,7 +1614,12 @@ def weekly(argv: Sequence[str]) -> int:
         return {"GREEN": 0, "ORANGE": 1}.get(sealed["status"], 2)
     try:
         week = args.week or drawn.this_week()
-        randomness = args.randomness or drawn.fetch_randomness(drawn.round_for(week))
+        if args.randomness or args.signature:
+            randomness = drawn.supplied(week, args.randomness, args.signature)
+            checked = drawn.randomness_status(args.signature)
+        else:
+            randomness = drawn.fetch_randomness(drawn.round_for(week))
+            checked = drawn.randomness_status("read from the relays, and verified")
         scenarios = drawn.generate(week, randomness)
     except drawn.WeeklyError as exc:
         print(f"weekly: {exc}", file=sys.stderr)
@@ -1644,6 +1656,8 @@ def weekly(argv: Sequence[str]) -> int:
     )  # fmt: skip
     if args.bundles is not None:
         print(f"evidence bundles: {args.bundles}")
+    # How far the randomness was checked, beside the round it is said to be of (ADR 0063).
+    report["randomness_status"] = checked
     print(drawn.render(report))
     if args.out is not None:
         (args.out / "weekly_run.json").write_text(
