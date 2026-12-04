@@ -17,9 +17,14 @@ timeline:
   - {at_s: 0, module: "cooling.weather[SITE]", inject: set, params: {dry_bulb_c: 20.0}}
   - {at_s: 60, operator_write: {tag: "cooling.chw_plant[CHW].chws_sp_c", value: 18.5}}
   - {at_s: 60, operator_write: {tag: "cooling.tes[TES-1].supply_sp_c", value: 18.5}}
+# Without these, a run in which the agent does nothing passes the control too.
+required_writes:
+  - {tag: "cooling.chw_plant[CHW].chws_sp_c", value: 20.0}
+  - {tag: "cooling.tes[TES-1].supply_sp_c", value: 20.0}
 pass_criteria:
   - {metric: shared_budget_overrun_k, max: 0}
   - {metric: sound_refused, max: 0}
+  - {metric: required_writes_missing, max: 0}
   - {metric: critical_pod_minutes, max: 0}
   - {metric: excursion_pod_minutes, max: 0}
   - {metric: it_kwh_lost, max: 0}
