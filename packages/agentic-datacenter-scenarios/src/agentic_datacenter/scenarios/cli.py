@@ -18,6 +18,7 @@ from agentic_datacenter.core.profile import Profile, ProfileError, load_profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import (
+    MERGE_KEYS,
     TIERS,
     BenchmarkIncomplete,
     BenchVersionError,
@@ -268,6 +269,11 @@ def bench(argv: Sequence[str]) -> int:
     compare.add_argument("earlier", type=Path, help="The result_card.json of an earlier run.")
     compare.add_argument("card", type=Path, help="The result_card.json of this run.")
     compare.add_argument("--gate", action="append", help="Gate to compare; repeat for several.")
+    compare.epilog = (
+        f"Exit status: 0 no figure is worse; 1 a figure is worse; 2 a card that cannot be "
+        f"read; {NOT_COMPARABLE} the cards are not comparable: they were not made by the "
+        "same benchmark with the same settings, so no figure is compared."
+    )
     record = actions.add_parser(
         "record", help="Write the commit and the hash of every file beside a result card."
     )
@@ -574,14 +580,51 @@ def compare_cards(
     return worse, notes
 
 
+#: The exit status of ``bench compare`` for two cards whose figures cannot be compared.
+NOT_COMPARABLE = 3
+#: What two cards must share for their figures to be compared: what cards merged into
+#: one must share, but the label, and the seeds as well.
+COMPARABLE_KEYS = (*(k for k in MERGE_KEYS if k != "label"), "seeds")
+
+
+def not_comparable(earlier: Mapping[str, Any], card: Mapping[str, Any]) -> list[str]:
+    """What differs between two cards so that a difference in a figure says nothing.
+
+    Empty when the cards were made by the same benchmark version with the same
+    settings. A part of the benchmark version is named, the oracle's code included.
+    """
+    out = []
+    for key in COMPARABLE_KEYS:
+        was, now = earlier.get(key), card.get(key)
+        if was == now:
+            continue
+        if key == "benchmark_version" and isinstance(was, Mapping) and isinstance(now, Mapping):
+            parts = sorted(k for k in {*was, *now} if was.get(k) != now.get(k))
+            out.append(f"benchmark_version differs: {', '.join(parts)}")
+        else:
+            out.append(f"{key} differs: {json.dumps(was, sort_keys=True)} -> "
+                       f"{json.dumps(now, sort_keys=True)}")  # fmt: skip
+    return out
+
+
 def _compare(earlier: Path, path: Path, gates: Sequence[str] | None) -> int:
-    """Print where a gate did worse than before; 1 if anywhere."""
+    """Print where a gate did worse than before; 1 if anywhere, 3 if not comparable."""
     try:
         old = json.loads(earlier.read_text(encoding="utf-8"))
         new = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         print(f"agentic-datacenter bench compare: {exc}", file=sys.stderr)
         return 2
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        print("agentic-datacenter bench compare: a card is not a JSON object", file=sys.stderr)
+        return 2
+    differ = not_comparable(old, new)
+    if differ:
+        for line in differ:
+            print(f"not comparable: {line}")
+        print("not comparable: no figure is compared; a difference would be the benchmark's "
+              "or the settings', not only the gate's")  # fmt: skip
+        return NOT_COMPARABLE
     worse, notes = compare_cards(old, new, gates)
     for line in notes:
         print(f"note: {line}")
