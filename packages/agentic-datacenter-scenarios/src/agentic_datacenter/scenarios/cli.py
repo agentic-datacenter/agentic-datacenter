@@ -1037,7 +1037,7 @@ def gate(argv: Sequence[str]) -> int:
     contracts = ContractLibrary.load(args.contracts)
     factory = installed[args.gate]
     if args.action == "advise":
-        from agentic_datacenter.scenarios.advise import advise, render  # noqa: PLC0415
+        from agentic_datacenter.scenarios.advise import NotAssessed, advise, render  # noqa: PLC0415
 
         if getattr(args, "checks_itself", None):
             from .bench import CHECKS_ITSELF  # noqa: PLC0415
@@ -1045,6 +1045,9 @@ def gate(argv: Sequence[str]) -> int:
             factory = partial(CHECKS_ITSELF[args.checks_itself], factory)
         try:
             found = advise(lambda: factory(contracts))
+        except NotAssessed as error:
+            print(f"{args.gate}: policy was not assessed: {error.hint()}.")
+            return 1
         except Exception as error:  # noqa: BLE001 - every failure of a foreign gate is reported
             print(f"{args.gate}: FAILED: {type(error).__name__}: {error}")
             return 1
