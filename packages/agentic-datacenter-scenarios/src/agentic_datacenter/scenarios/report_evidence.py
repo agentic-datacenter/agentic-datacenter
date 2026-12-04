@@ -53,7 +53,7 @@ def _impact(decision: Mapping[str, Any]) -> int:
     replay = decision.get("counterfactual") or {}
     if replay.get("kind") in ("harm_avoided", "false_block"):
         return 0
-    if decision.get("outcome") in ("ROLLED_BACK", "UNKNOWN"):
+    if decision.get("outcome") in ("ROLLED_BACK", "PARTIALLY_APPLIED", "UNKNOWN"):
         return 1
     if decision.get("outcome") == "APPLIED":
         return 2

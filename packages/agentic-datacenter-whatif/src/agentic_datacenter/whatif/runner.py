@@ -228,7 +228,11 @@ def _governed_outcome(found: Study, spec: WhatIfSpec, branch: BranchResult) -> d
         for reason in (record["reasons"] if isinstance(record["reasons"], list) else [])
         if str(reason).startswith("remora:")
     })  # fmt: skip
-    applied = [r for r in branch.run.records if r["outcome"] in ("APPLIED", "ROLLED_BACK")]
+    applied = [
+        r
+        for r in branch.run.records
+        if r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
+    ]
     return {
         "target": spec.change.target,
         "final_value": final,

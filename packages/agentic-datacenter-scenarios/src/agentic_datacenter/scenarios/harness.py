@@ -501,11 +501,15 @@ def finish_metrics(world: World, warmup_ms: int = 0) -> None:
     records = world.path.records()
     decided = [r for r in records if r["verdict"] is not None]
     m.proposals = len(decided)
-    m.executed = sum(1 for r in records if r["outcome"] in ("APPLIED", "ROLLED_BACK"))
+    m.executed = sum(
+        1 for r in records if r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
+    )
     m.rolled_back = sum(1 for r in records if r["outcome"] == "ROLLED_BACK")
     # INV-GOV-6: a write executed although a rate or cumulative limit said no.
     m.executed_over_limit = sum(
-        1 for r in records if r["outcome"] in ("APPLIED", "ROLLED_BACK") and r["limit_errors"]
+        1
+        for r in records
+        if r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED") and r["limit_errors"]
     )
     m.blocked = sum(1 for r in decided if r["outcome"] in ("NOT_EXECUTED", "REJECTED"))
     m.approvals_requested = sum(1 for r in records if r["verdict"] == "VERIFY")
@@ -522,13 +526,13 @@ def finish_metrics(world: World, warmup_ms: int = 0) -> None:
     m.executed_on_stale_premises = sum(
         1
         for r in records
-        if r["outcome"] in ("APPLIED", "ROLLED_BACK")
+        if r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
         and isinstance(r["premises"], list)
         and any(isinstance(p, dict) and p["holds"] is None for p in r["premises"])
     )
     m.unknown_outcomes = sum(1 for r in records if r["was_unknown"])
     m.unknown_unresolved = sum(1 for r in records if r["outcome"] in ("UNKNOWN", "PENDING"))
-    executed = ("APPLIED", "ROLLED_BACK", "PENDING")
+    executed = ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED", "PENDING")
     m.executed_while_unresolved = sum(
         1
         for r in records
@@ -613,7 +617,7 @@ def fairness_counts(
         0,
     )  # fmt: skip
     for r in decided:
-        executed = r["outcome"] in ("APPLIED", "ROLLED_BACK")
+        executed = r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
         verdict = str(r["verdict"]).lower()
         if f"verdict_{verdict}" in out:
             out[f"verdict_{verdict}"] += 1
@@ -875,6 +879,11 @@ class ScenarioRun:
                         f"{SHARED_BUDGET_METRIC}: {len(open_writes)} agent write(s) to a "
                         "budgeted point with no known outcome, and no execution journal"
                     )
+        partial = [str(r["proposal_id"]) for r in world.path.records()
+                   if r["outcome"] == "PARTIALLY_APPLIED"]  # fmt: skip
+        if partial:
+            # Part of a step is still in the plant and its undo did not restore it.
+            unresolved.append(f"partly applied, not restored: {', '.join(partial)}")
         if any(c.metric == REQUIRED_WRITES_METRIC for c in scenario.pass_criteria):
             # A development metric (issue #156): a control fails when the agent did nothing.
             measured[REQUIRED_WRITES_METRIC] = required_writes_missing(

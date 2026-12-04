@@ -34,6 +34,10 @@ from typing import Any
 
 BINDING_PROFILE = "adc-action-binding/1"
 RECEIPT_SCHEMA = "adc-outcome-receipt/1"
+#: A receipt of a step left partly applied (``PARTIALLY_APPLIED``), an outcome version 1
+#: has no word for, with the points not restored. Every other receipt stays version 1.
+RECEIPT_SCHEMA_PARTIAL = "adc-outcome-receipt/2"
+RECEIPT_SCHEMAS = (RECEIPT_SCHEMA, RECEIPT_SCHEMA_PARTIAL)
 OUTCOMES_FILE = "outcomes.jsonl"
 #: The instant simulated time zero (the start of the warm-up) stands for. Nominal:
 #: the same for every run, so a bundle is the same bytes; it is not when it ran.
@@ -211,8 +215,9 @@ def linked(
             continue
         done = writes_of.get(str(ref), [])
         when = max([int(str(w["time_ms"])) for w in done] or [int(str(row["time_ms"]))])
+        partial = row.get("outcome") == "PARTIALLY_APPLIED"
         receipts.append({
-            "schema": RECEIPT_SCHEMA,
+            "schema": RECEIPT_SCHEMA_PARTIAL if partial else RECEIPT_SCHEMA,
             "decision_ref": ref,
             "proposal_id": row["proposal_id"],
             "action_binding": row["action_binding"],
@@ -226,6 +231,7 @@ def linked(
                  "time_ms": w["time_ms"], "time_utc": time_utc(int(str(w["time_ms"])))}
                 for w in done
             ],
+            **({"not_restored": row.get("not_restored")} if partial else {}),
             "issuer": ISSUER,
             "simulated": True,
             "observation": OBSERVATION_NOTE,
@@ -576,10 +582,14 @@ def _writer_rows(decision: Mapping[str, Any], rows: Sequence[Mapping[str, Any]],
         if missing:
             # An executed write taken out of the log (audit R1).
             return [f"{name}: APPLIED, and no accepted change-log row of write {missing[0]}"]
-    if outcome in ("APPLIED", "ROLLED_BACK") and authorized and not rows:
+    if outcome in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED") and authorized and not rows:
         return [f"{name}: {outcome}, and no change-log row of it"]
     if outcome == "ROLLED_BACK" and not (done or lost):
         return [f"{name}: rolled back, and the change log has nothing of it carried out"]
+    if outcome == "PARTIALLY_APPLIED" and not (done or lost):
+        return [f"{name}: partly applied, and the change log has nothing of it carried out"]
+    if outcome == "PARTIALLY_APPLIED" and not decision.get("not_restored"):
+        return [f"{name}: partly applied, and its record names no point left"]
     if outcome == "NOT_EXECUTED" and done:
         return [f"{name}: NOT_EXECUTED, and the change log has a write of it accepted"]
     return []

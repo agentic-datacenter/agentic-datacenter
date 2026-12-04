@@ -150,7 +150,11 @@ def _judge_share(
             other = branch.run()
             other_m, actual_m, other_records = other.metrics, actual.metrics, other.records
         other_record = next(r for r in other_records if r["proposal_id"] == chosen.proposal_id)
-        if not chosen.executed and other_record["outcome"] not in ("APPLIED", "ROLLED_BACK"):
+        if not chosen.executed and other_record["outcome"] not in (
+            "APPLIED",
+            "ROLLED_BACK",
+            "PARTIALLY_APPLIED",
+        ):
             verdict = "not_executable"
             executed_m = blocked_m = actual_m
         else:

@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from agentic_datacenter.scenarios.records import RECEIPT_SCHEMA
+from agentic_datacenter.scenarios.records import RECEIPT_SCHEMAS
 
 #: Outcomes of a decision that leave open whether its writes were carried out.
 OPEN_OUTCOMES = ("UNKNOWN", "PENDING")
@@ -66,7 +66,7 @@ def reconcile(
     for receipt in receipts:
         base = str(receipt.get("decision_ref"))
         writes = receipt.get("writes")
-        if receipt.get("schema") != RECEIPT_SCHEMA or not isinstance(writes, list):
+        if receipt.get("schema") not in RECEIPT_SCHEMAS or not isinstance(writes, list):
             out.malformed.append(base)
             continue
         if receipt.get("outcome") in OPEN_OUTCOMES:

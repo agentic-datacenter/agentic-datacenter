@@ -61,7 +61,7 @@ def _within_limits(tools: AgentTools, contract_id: str, step: float, now_s: int)
     mine = [
         r for r in tools.list_my_proposals()
         if r["contract_id"] == contract_id
-        and (r["outcome"] in ("APPLIED", "ROLLED_BACK", "UNKNOWN")
+        and (r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED", "UNKNOWN")
              or r["outcome_detail"] == "waiting for approval")
     ]  # fmt: skip
     now_ms = now_s * 1000
