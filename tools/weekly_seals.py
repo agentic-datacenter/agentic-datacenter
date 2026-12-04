@@ -742,14 +742,21 @@ def attests_report(workflow: Any) -> bool:
     return False
 
 
-def _attest_job(entry: Mapping[str, Any], run: Mapping[str, Any], get: Get) -> str:
-    """What became of the run's job ``attest``, in plain words."""
+def _attest_jobs(entry: Mapping[str, Any], run: Mapping[str, Any], get: Get
+                 ) -> list[dict[str, Any]] | None:  # fmt: skip
+    """The run's jobs named ``attest``; None when its jobs cannot be read."""
     repository = entry["ci"]["repository"]
     try:
         jobs = _all(get, f"{API}/repos/{repository}/actions/runs/{run['id']}/jobs?", "jobs", 2)
     except (Unreadable, Final, OSError, ValueError):
+        return None
+    return [j for j in jobs if "attest" in str(j.get("name", "")).lower()]
+
+
+def _attest_job(found: list[dict[str, Any]] | None) -> str:
+    """What became of the run's job ``attest``, in plain words."""
+    if found is None:
         return ""
-    found = [j for j in jobs if "attest" in str(j.get("name", "")).lower()]
     if not found:
         return "the run has no job `attest`"
     return f"its job `attest` came to {found[0].get('conclusion') or found[0].get('status')}"
@@ -856,10 +863,18 @@ def _judged(entry: Mapping[str, Any], run: Mapping[str, Any], week: str, body: b
     # Attested as the seal checks it, by that very run, on the branch it ran on.
     on_its_branch = {**entry, "ci": {**entry["ci"], "branch": run.get("head_branch")}}
     if not attested(on_its_branch, body, run, verify):
-        detail = _attest_job(entry, run, get)
-        return Notice("not_attested", "GREY", f"the report of run {run.get('run_number')} is "
-                      "not attested by that run" + (f": {detail}" if detail else ""),
-                      _advice("not_attested", entry), link)  # fmt: skip
+        jobs = _attest_jobs(entry, run, get)
+        if jobs == []:
+            # The workflow attests the report now (preview read it before this), and this
+            # run had no job `attest`: it was made before the job was added, and says
+            # nothing about the next run. Telling to keep the job would tell what is done.
+            print(f"{entry['id']}: run {run.get('run_number')} predates the workflow's job "
+                  "`attest`: its attestation is judged on the next run")  # fmt: skip
+        else:
+            detail = _attest_job(jobs)
+            return Notice("not_attested", "GREY", f"the report of run {run.get('run_number')} "
+                          "is not attested by that run" + (f": {detail}" if detail else ""),
+                          _advice("not_attested", entry), link)  # fmt: skip
     again = _recounted(state, body, report, gate) if recounted(week) else []
     if again:
         # Only where, never what the report says: its text does not reach a comment.
@@ -1005,8 +1020,23 @@ def _post(url: str, body: Mapping[str, Any]) -> Any:
     return json.loads(github_api.fetch(url, headers, "POST", json.dumps(body).encode()))
 
 
+#: Reasons that name one cause, told once for a week between them: the job `attest`
+#: missing from the workflow, and a run of it not attested, ask for the same change.
+CAUSES = {"no_attest_job": "attest", "not_attested": "attest"}
+
+
+def _cause(code: str) -> str:
+    return CAUSES.get(code, code)
+
+
+def _same_cause(code: str) -> list[str]:
+    """Every reason of *code*'s cause, *code* first."""
+    return [code] + [c for c, cause in CAUSES.items() if cause == _cause(code) and c != code]
+
+
 def _told(state: Mapping[str, Any], week: str, code: str) -> bool:
-    return any(t.get("week") == week and t.get("code") == code for t in state.get("told", []))
+    return any(t.get("week") == week and _cause(str(t.get("code"))) == _cause(code)
+               for t in state.get("told", []))  # fmt: skip
 
 
 def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify = _gh_verify,
@@ -1047,7 +1077,8 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
             issue_api = f"{API}/repos/{PROJECT}/issues/{number.group(1)}"
             try:
                 login = str((_json(get, issue_api).get("user") or {}).get("login") or "")
-                mark = MARK.format(id=entry["id"], week=week, code=notice.code)
+                marks = [MARK.format(id=entry["id"], week=week, code=c)
+                         for c in _same_cause(notice.code)]  # fmt: skip
                 comments = _json(get, f"{issue_api}/comments?per_page=100")
                 if not isinstance(comments, list):
                     raise Unreadable("the issue's comments are not a listing")
@@ -1056,7 +1087,8 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
                 continue
             hand = monday_time(_workflow_file(entry, get)[1])
             text = body_of(entry, week, notice, login, _when(entry, week, hand, now))
-            if any(mark in str(c.get("body", "")) for c in comments if isinstance(c, dict)):
+            if any(mark in str(c.get("body", ""))
+                   for c in comments if isinstance(c, dict) for mark in marks):  # fmt: skip
                 print(f"{entry['id']}: {week} {notice.code} is on the issue already")
                 url = "(on the issue already)"
             elif dry_run:
