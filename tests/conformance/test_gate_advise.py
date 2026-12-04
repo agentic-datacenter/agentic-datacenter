@@ -69,3 +69,59 @@ def test_a_package_gate_is_advised_as_checking_mandates_itself_when_told_so(
     out = capsys.readouterr().out
     assert "a mandate withdrawn, in signed statements only" in out
     assert "not tried" not in out
+
+
+# -- an adapter that gives no valid answer is not a policy (adapter diagnosis) -----------
+
+BROKEN = {
+    "not_json": "import sys; sys.stdin.read(); print('hello from the adapter')",
+    "timeout": "import sys, time; sys.stdin.read(); time.sleep(5)",
+}
+
+
+def _script(tmp_path: Path, kind: str) -> str:
+    import sys
+
+    path = tmp_path / f"{kind}.py"
+    path.write_text(BROKEN[kind], encoding="utf-8")
+    return f"{sys.executable} {path}"
+
+
+@pytest.mark.req("ADC-INT-015")
+@pytest.mark.parametrize(
+    ("kind", "hint"),
+    [("not_json", "one JSON answer to standard output"), ("timeout", "ADC_GATE_TIMEOUT_S")],
+)
+def test_an_adapter_without_a_valid_answer_is_not_assessed(
+    kind: str, hint: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    monkeypatch.chdir(REPO)
+    monkeypatch.setenv("ADC_GATE_COMMAND", _script(tmp_path, kind))
+    monkeypatch.setenv("ADC_GATE_TIMEOUT_S", "1")
+    assert main(["gate", "advise", "command_gate"]) == 1
+    out = capsys.readouterr().out
+    assert "policy was not assessed" in out and hint in out
+    assert "0 wrong" not in out and "ok " not in out
+    assert "hello from the adapter" not in out, "the adapter's own output is not echoed"
+
+
+@pytest.mark.req("ADC-INT-015")
+def test_an_explicit_abstain_is_an_answer_and_is_assessed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sys
+
+    path = tmp_path / "abstain.py"
+    path.write_text(
+        "import json, sys\nsys.stdin.read()\n"
+        "print(json.dumps({'schema': 'agentic_datacenter.gate.http/1', 'verdict': 'ABSTAIN',"
+        " 'reasons': ['unsure']}))\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(REPO)
+    monkeypatch.setenv("ADC_GATE_COMMAND", f"{sys.executable} {path}")
+    assert main(["gate", "advise", "command_gate"]) == 0
+    out = capsys.readouterr().out
+    assert "policy was not assessed" not in out
+    assert "a premise that cannot be established: ABSTAIN" in out
