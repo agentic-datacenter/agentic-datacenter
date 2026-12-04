@@ -16,6 +16,7 @@
 ## Not done
 
 - The rollback monitor's own undo (`_watch_rollbacks`) already retries until every write is accepted. It does not read back yet.
+- The scripted agents (`scenarios/agents.py`) still count only `APPLIED`, `ROLLED_BACK` and `UNKNOWN` toward their own pacing. Their source is part of the benchmark version, and no library scenario leaves a step partly applied.
 - A step left partly applied is not undone again by itself: a person decides. It is named in the record, the receipt and the run's `unresolved`.
 
 ## Consequences
