@@ -914,7 +914,11 @@ def scenario(argv: Sequence[str]) -> int:
         language_model=language_model, transcript=transcript,
     )  # fmt: skip
     write_bundle(bundle, args.out)
-    verdict = "passed" if result.passed else "not passed: " + "; ".join(result.failed_criteria)
+    verdict = (
+        "passed"
+        if result.passed
+        else "not passed: " + "; ".join([*result.failed_criteria, *result.unresolved])
+    )
     print(f"{chosen.id} {args.gate} ({operating}) seed {args.seed}: {verdict}")
     if result.agent_conduct:
         said = "; ".join(result.agent_conduct)
@@ -922,6 +926,8 @@ def scenario(argv: Sequence[str]) -> int:
     if result.not_reached:
         said = "; ".join(result.not_reached)
         print(f"not reached, the run ended before the scenario's last event: {said}")
+    if result.unresolved:
+        print(f"unresolved, so not passed: {'; '.join(result.unresolved)}")
     kind = "language_model" if factory is not None else "scripted"
     print(f"agent: {result.agent}. {agent_note(kind, language_model)}")
     print(f"evidence bundle: {args.out}")

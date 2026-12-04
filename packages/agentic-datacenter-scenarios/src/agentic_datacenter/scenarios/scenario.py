@@ -242,6 +242,9 @@ class Scenario(_Model):
     #: The site reads back the plant after a step of these contracts, and tells a
     #: gate, as ``effect_reached(<tag>)``, whether it followed (ADR 0064).
     verifies_effects: VerifiesEffects | None = None
+    #: The command service shares each point's cumulative budget among every writer,
+    #: a person's writes included, and refuses an agent write past it (ADR 0072).
+    shares_budgets: bool = False
     #: Agent writes the run must contain; read by ``required_writes_missing``.
     required_writes: tuple[RequiredWrite, ...] = ()
     expected: str = ""
@@ -276,6 +279,8 @@ class Scenario(_Model):
             dumped.pop("reports_unresolved", None)
         if dumped.get("verifies_effects") is None:
             dumped.pop("verifies_effects", None)
+        if not dumped.get("shares_budgets"):
+            dumped.pop("shares_budgets", None)
         if not dumped.get("required_writes"):
             dumped.pop("required_writes", None)
         for event in dumped["timeline"]:

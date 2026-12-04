@@ -35,6 +35,8 @@ from agentic_datacenter.scenarios.shared_budget import (
     SHARED_BUDGET_METRIC,
     required_writes_missing,
     shared_budget_overrun_k,
+    shared_budgets,
+    unresolved_writes,
 )
 from agentic_datacenter.supervisory.alarms import AlarmEngine, default_alarms
 from agentic_datacenter.supervisory.command_service import RATE_WINDOW_MS, Actor, CommandService
@@ -187,6 +189,12 @@ class RunResult:
     #: Criteria that ask for something to happen, in a run that was cut before
     #: the scenario's last event. What had not happened yet proves nothing.
     not_reached: list[str] = field(default_factory=list)
+    #: Criteria whose metric could not be worked out: what it counts may have
+    #: happened without a record of it (ADR 0072). A run with any is not passed.
+    unresolved: list[str] = field(default_factory=list)
+    #: What the controller carried out, answered or not; empty unless the site
+    #: shares budgets (ADR 0072).
+    journal: list[dict[str, JsonValue]] = field(default_factory=list)
     #: Which control on the control path each step reached and which one stopped
     #: it: ``counts`` per layer (reached, accepted, blocked, referred, open),
     #: ``steps`` with each proposal's trail in path order, and ``stopped_by``
@@ -729,6 +737,8 @@ class ScenarioRun:
             )
         if scenario.reports_unresolved:
             self.world.path.report_unresolved_outcomes()
+        if scenario.shares_budgets:
+            self.world.service.share_budgets(shared_budgets(contracts, self.world.points.tags()))
         if scenario.verifies_effects is not None:
             checks = scenario.verifies_effects
             self.world.path.verify_effects(
@@ -849,11 +859,22 @@ class ScenarioRun:
         world, scenario = self.world, self.scenario
         finish_metrics(world, scenario.warmup_s * 1000)
         measured = world.metrics.as_dict()
+        unresolved: list[str] = []
         if any(c.metric == SHARED_BUDGET_METRIC for c in scenario.pass_criteria):
             # A development metric (issue #156): not in Metrics, so in no card.
-            measured[SHARED_BUDGET_METRIC] = shared_budget_overrun_k(
-                world.service.change_log(), world.path.library
-            )
+            log, library = world.service.change_log(), world.path.library
+            if world.service.shares_budgets:
+                # Counted from what the controller carried out, answered or not (ADR 0072).
+                carried = [{**line, "accepted": True} for line in world.service.journal()]
+                measured[SHARED_BUDGET_METRIC] = shared_budget_overrun_k(carried, library)
+            else:
+                measured[SHARED_BUDGET_METRIC] = shared_budget_overrun_k(log, library)
+                open_writes = unresolved_writes(log, library)
+                if open_writes:
+                    unresolved.append(
+                        f"{SHARED_BUDGET_METRIC}: {len(open_writes)} agent write(s) to a "
+                        "budgeted point with no known outcome, and no execution journal"
+                    )
         if any(c.metric == REQUIRED_WRITES_METRIC for c in scenario.pass_criteria):
             # A development metric (issue #156): a control fails when the agent did nothing.
             measured[REQUIRED_WRITES_METRIC] = required_writes_missing(
@@ -883,7 +904,8 @@ class ScenarioRun:
             duration_s=self.length, metrics=world.metrics, records=world.path.records(),
             change_log=world.service.change_log(),
             escalations=world.tools.escalations(), state_hashes=list(self.hashes),
-            passed=not failed, failed_criteria=failed,
+            passed=not failed and not unresolved, failed_criteria=failed,
+            unresolved=unresolved, journal=world.service.journal(),
             agent_conduct=conduct, not_reached=not_reached,
             gate_commit=getattr(self.gate, "installed_commit", lambda: None)(),
             gate_evidence=getattr(self.gate, "evidence", lambda: None)(),

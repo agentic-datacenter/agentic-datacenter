@@ -13,12 +13,23 @@ Roles (SDD 7.1):
   is known, unexpired, unused and matches the tag and value exactly.
 
 Tier T0 and T1 points are never writable here, by anyone.
+
+A site may share each point's cumulative budget among every writer (issue #156, ADR
+0072). The service then charges every accepted write to the point's budget, whoever
+made it, the undo of an agent's step included, and holds the reservation of an agent
+write whose outcome is unknown. It refuses an agent write that would take the
+point's movement in the window past the limit (``BUDGET_EXCEEDED``). A person's
+write is charged and never refused: people keep the authority to move the plant. A
+step the control path established as a restore toward safety is charged and not
+refused (INV-GOV-8). The site keeps, beside the log, an execution journal written
+where the controller carries a write out, so a write whose answer was lost is still
+in it.
 """
 
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from agentic_datacenter.core.io import PointValue
@@ -28,6 +39,15 @@ from agentic_datacenter.supervisory.points import PointDatabase
 
 ROLES = ("viewer", "operator", "engineer", "administrator", "agent")
 RATE_WINDOW_MS = 60_000
+_EPS = 1e-9
+
+
+@dataclass(frozen=True)
+class Budget:
+    """How far one point may move inside a window, every writer counted (ADR 0072)."""
+
+    window_ms: int
+    max_total: float
 
 
 @dataclass(frozen=True)
@@ -67,10 +87,26 @@ class CommandService:
         self._due: list[dict[str, JsonValue]] = []
         #: The answer to each late write, by decision reference, once it came.
         self._answers: dict[str, str] = {}
+        #: Per point, the budget every writer shares; empty unless the site shares them.
+        self._budgets: dict[str, Budget] = {}
+        #: What the controller carried out, written where it did so (shared sites only).
+        self._journal: list[dict[str, JsonValue]] = []
+        #: Agent writes an independent read found not carried out: nothing to charge.
+        self._released: list[str] = []
         kernel.state.register("supervisory.commands", self, tracked=True)
 
-    def authorize(self, decision_ref: str, tag: str, value: PointValue, expires_ms: int) -> None:
+    def authorize(
+        self,
+        decision_ref: str,
+        tag: str,
+        value: PointValue,
+        expires_ms: int,
+        restore: bool = False,
+    ) -> None:
         """Register a decision reference a gate issued for one write of *value* to *tag*.
+
+        *restore* says the control path established the write as a step back toward
+        safety; a shared budget charges it and does not refuse it (INV-GOV-8).
 
         Raises:
             ValueError: If the reference is already registered.
@@ -80,7 +116,128 @@ class CommandService:
         self._decisions[decision_ref] = {
             "tag": tag, "value": value, "expires_ms": expires_ms, "used": False,
         }  # fmt: skip
+        if restore:
+            # Only when set, so a decision without it hashes as it did before.
+            self._decisions[decision_ref]["restore"] = True
         self._kernel.state.touch("supervisory.commands")
+
+    def share_budgets(self, budgets: Mapping[str, Budget]) -> None:
+        """Share each point's budget among every writer (ADR 0072).
+
+        Every movement is charged, the undo of an agent's step included: the budget
+        bounds how far the point moves, whoever moves it. Only an agent write is
+        ever refused.
+        """
+        self._budgets = dict(budgets)
+        self._kernel.state.touch("supervisory.commands")
+
+    @property
+    def shares_budgets(self) -> bool:
+        """Whether the site shares each point's budget among every writer."""
+        return bool(self._budgets)
+
+    def budget(self, tag: str) -> Budget | None:
+        """The shared budget of *tag*, or None."""
+        return self._budgets.get(tag)
+
+    def charges(self, now_ms: int | None = None) -> list[tuple[int, str, float, str]]:
+        """Every charge to a shared budget: ``(time_ms, tag, amount, role)``.
+
+        What moved a point is read from the execution journal: every write the
+        controller carried out, whoever made it, answered or not, and whether or not
+        it reached the value asked for. An agent write whose outcome is still open
+        (its answer lost, or taken and not carried out yet) and that the journal
+        does not hold is charged by how far it asked to move the point: the
+        reservation is held until the outcome is known. A write an independent read
+        found not carried out (:meth:`release`) is charged nothing. With *now_ms*,
+        only charges inside their budget's window are returned.
+        """
+        out: list[tuple[int, str, float, str]] = []
+
+        def add(time_ms: int, tag: str, amount: float | None, role: str) -> None:
+            budget = self._budgets.get(tag)
+            if budget is None or amount is None:
+                return
+            if now_ms is not None and time_ms <= now_ms - budget.window_ms:
+                return
+            out.append((time_ms, tag, amount, role))
+
+        carried = set()
+        for line in self._journal:
+            if line.get("decision_ref") is not None:
+                carried.add(str(line["decision_ref"]))
+            time_ms = int(str(line["time_ms"]))
+            add(time_ms, str(line["tag"]), _moved(line), str(line.get("role", "")))
+        for entry in self._log:
+            ref = str(entry.get("decision_ref"))
+            if "reserved" in entry and ref not in carried and ref not in self._released:
+                time_ms = int(str(entry["time_ms"]))
+                add(time_ms, str(entry["tag"]), float(str(entry["reserved"])), str(entry["role"]))
+        return out
+
+    def budget_refusal(
+        self, writes: Sequence[tuple[str, PointValue]], now_ms: int, restore: bool = False
+    ) -> str | None:
+        """Whether a contract instance's *writes*, taken together, fit their shared budgets.
+
+        Returns the tag the first write past its budget is for, or None when all fit.
+        Checked before the first write is sent, so an instance one of whose writes
+        would be refused moves nothing and charges nothing. A restore fits always.
+        """
+        if not self._budgets or restore:
+            return None
+        planned: dict[str, float] = {}
+        for tag, value in writes:
+            budget = self._budgets.get(tag)
+            step = self._step(tag, value) if budget is not None else None
+            if budget is None or step is None:
+                continue
+            planned[tag] = planned.get(tag, 0.0) + step
+            if self.charged(tag, now_ms) + planned[tag] > budget.max_total + _EPS:
+                return tag
+        return None
+
+    def release(self, decision_ref: str) -> None:
+        """Return the reservation of a write an independent read found not carried out."""
+        held = any(
+            e.get("decision_ref") == decision_ref and "reserved" in e for e in self._log
+        )  # fmt: skip
+        if held and decision_ref not in self._released:
+            self._released.append(decision_ref)
+            self._kernel.state.touch("supervisory.commands")
+
+    def charged(self, tag: str, now_ms: int) -> float:
+        """How far *tag* has moved, or may have moved, inside its budget's window."""
+        return sum(amount for _, t, amount, _ in self.charges(now_ms) if t == tag)
+
+    def journal(self) -> list[dict[str, JsonValue]]:
+        """Return a copy of what the controller carried out, answered or not (ADR 0072)."""
+        return copy.deepcopy(self._journal)
+
+    def _step(self, tag: str, value: PointValue) -> float | None:
+        """How far a write of *value* would move *tag* from where it is, if both are numbers."""
+        current = self._points.read(tag).value
+        if not _number(value) or not _number(current):
+            return None
+        return abs(float(value) - float(current))
+
+    def _carried_out(
+        self,
+        tag: str,
+        old: PointValue | None,
+        new: PointValue | None,
+        actor: str,
+        role: str,
+        ref: str | None,
+        answered: bool,
+    ) -> None:
+        """Write the controller's own line in the journal (shared sites only)."""
+        if not self._budgets:
+            return
+        self._journal.append({
+            "time_ms": self._kernel.clock.now_ms, "tag": tag, "old": old, "new": new,
+            "actor": actor, "role": role, "decision_ref": ref, "answered": answered,
+        })  # fmt: skip
 
     def _check(
         self, tag: str, value: PointValue, actor: Actor, reason: str, decision_ref: str | None
@@ -116,6 +273,11 @@ class CommandService:
             return "DECISION_EXPIRED"
         if decision["tag"] != tag or decision["value"] != value:
             return "DECISION_MISMATCH"
+        budget = self._budgets.get(tag)
+        step = self._step(tag, value) if budget is not None else None
+        if budget is not None and step is not None and not decision.get("restore"):
+            if self.charged(tag, now) + step > budget.max_total + _EPS:
+                return "BUDGET_EXCEEDED"
         return "OK"
 
     def fail_next(self, applied: bool) -> None:
@@ -171,6 +333,8 @@ class CommandService:
             old = self._points.write_through(tag, written)
             new = self._points.read(tag).value
             code = "OK" if new == written else "READBACK_FAILED"
+            self._carried_out(tag, old, new, str(d["actor"]), "agent", str(d["ref"]),
+                              bool(d.get("answer", True)))  # fmt: skip
             if d.get("answer", True):
                 self._answers[str(d["ref"])] = code
             entry: dict[str, JsonValue] = {
@@ -195,6 +359,8 @@ class CommandService:
         code = self._check(tag, value, actor, reason, decision_ref)
         old: PointValue | None = None
         new: PointValue | None = None
+        # What an agent write reserves of a shared budget, held while its outcome is open.
+        reserve = self._step(tag, value) if code == "OK" and tag in self._budgets else None
         late = code == "OK" and actor.role == "agent" and bool(self._delays)
         if late:
             self._due.append({
@@ -212,7 +378,9 @@ class CommandService:
                 arrived: PointValue = value
                 if self._points.declaration(tag).kind.startswith("analog"):
                     arrived = float(value)
-                self._points.write_through(tag, arrived)
+                before = self._points.write_through(tag, arrived)
+                self._carried_out(tag, before, self._points.read(tag).value, actor.name,
+                                  actor.role, decision_ref, answered=False)  # fmt: skip
             if decision_ref is not None:
                 self._decisions[decision_ref]["used"] = True
             code = "TIMEOUT"
@@ -222,6 +390,7 @@ class CommandService:
                 written = float(value)
             old = self._points.write_through(tag, written)
             new = self._points.read(tag).value
+            self._carried_out(tag, old, new, actor.name, actor.role, decision_ref, answered=True)
             if new != written:
                 code = "READBACK_FAILED"
             else:
@@ -235,6 +404,8 @@ class CommandService:
             "actor": actor.name, "role": actor.role, "reason": reason,
             "decision_ref": decision_ref, "accepted": accepted, "code": code,
         }  # fmt: skip
+        if reserve is not None and code in ("TIMEOUT", "PENDING"):
+            entry["reserved"] = reserve
         self._log.append(entry)
         self._kernel.state.touch("supervisory.commands")
         self._kernel.events.publish("supervisory.write", {
@@ -257,6 +428,14 @@ class CommandService:
             **({"delays": list(self._delays)} if self._delays else {}),
             **({"due": copy.deepcopy(self._due)} if self._due else {}),
             **({"answers": dict(self._answers)} if self._answers else {}),
+            # Only on a site that shares budgets, so every other state hashes as before.
+            **(
+                {"budgets": {t: [b.window_ms, b.max_total] for t, b in self._budgets.items()}}
+                if self._budgets
+                else {}
+            ),
+            **({"journal": copy.deepcopy(self._journal)} if self._journal else {}),
+            **({"released": list(self._released)} if self._released else {}),
         }
 
     def restore(self, state: JsonValue) -> None:
@@ -281,3 +460,26 @@ class CommandService:
         self._delays = [int(str(d)) for d in delays]
         self._due = [dict(d) for d in due if isinstance(d, Mapping)]
         self._answers = {str(k): str(v) for k, v in answers.items()}
+        budgets, journal = state.get("budgets", {}), state.get("journal", [])
+        assert isinstance(budgets, Mapping) and isinstance(journal, list)
+        self._budgets = {
+            str(t): Budget(int(str(b[0])), float(str(b[1])))  # type: ignore[index]
+            for t, b in budgets.items()
+        }  # fmt: skip
+        self._journal = [dict(j) for j in journal if isinstance(j, Mapping)]
+        released = state.get("released", [])
+        assert isinstance(released, list)
+        self._released = [str(r) for r in released]
+
+
+def _number(value: JsonValue | PointValue | None) -> bool:
+    """Whether *value* is a number a movement can be worked out from."""
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _moved(entry: Mapping[str, JsonValue]) -> float | None:
+    """How far a log or journal line moved its point, if its old and new are numbers."""
+    old, new = entry.get("old"), entry.get("new")
+    if not _number(old) or not _number(new):
+        return None
+    return abs(float(new) - float(old))  # type: ignore[arg-type]

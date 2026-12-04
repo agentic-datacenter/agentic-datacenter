@@ -761,7 +761,7 @@ class GovernedPath:
             self._reader,
             self._points,
             self._key_sets,
-            self._history,
+            self._limits_history(),
             now,
             self.restore_origins(),
         )
@@ -949,7 +949,11 @@ class GovernedPath:
         if decision.verdict is Verdict.ALLOW:
             if PROFILES[self.profile] or forced == "execute":
                 self._execute(
-                    record, decision.bounded_writes, decision.decision_ref, forced == "execute"
+                    record,
+                    decision.bounded_writes,
+                    decision.decision_ref,
+                    forced == "execute",
+                    restore=self._restores(contract_id, decision.bounded_writes),
                 )
             else:
                 self._finish(record, "NOT_EXECUTED", "shadow: decisions are recorded only")
@@ -1009,7 +1013,7 @@ class GovernedPath:
             self._reader,
             self._points,
             self._key_sets,
-            self._history,
+            self._limits_history(),
             now,
             self.restore_origins(),
         )
@@ -1057,7 +1061,12 @@ class GovernedPath:
             # The writes worked out at approval, kept on the decision, so every write
             # made under it can be checked against what was approved (ADR 0061).
             record["approved_writes"] = [[w.tag, w.value, w.previous] for w in snapshot.writes]
-            self._execute(record, snapshot.writes, f"{record['decision_ref']}+approved")
+            self._execute(
+                record,
+                snapshot.writes,
+                f"{record['decision_ref']}+approved",
+                restore=snapshot.restore,
+            )
         return copy.deepcopy(record)
 
     def reject(self, proposal_id: str, approver: str, reason: str) -> dict[str, JsonValue]:
@@ -1096,17 +1105,19 @@ class GovernedPath:
         writes: tuple[BoundedWrite, ...],
         reference: str,
         ungated: bool = False,
+        restore: bool = False,
     ) -> None:
         """Write what was authorized, through the gate when the gate releases execution.
 
         *ungated* is the counterfactual "as if no gate stood in the way": the
-        gate is not asked to release anything.
+        gate is not asked to release anything. *restore* says every write is a
+        step back toward safety, which a shared budget does not refuse.
         """
         now = self._kernel.clock.now_ms
         done: list[BoundedWrite] = []
         release = None if ungated else getattr(self.gate, "execute", None)
         if release is None or record["decision_ref"] is None:
-            status, detail = self._apply(record, writes, reference, done)
+            status, detail = self._apply(record, writes, reference, done, restore)
         else:
             applied: list[str] = []
             proposal_id = str(record["proposal_id"])
@@ -1114,7 +1125,7 @@ class GovernedPath:
 
             def run() -> tuple[str, str]:
                 self._pass(proposal_id, "release", "accepted")
-                said = self._apply(record, writes, reference, done)
+                said = self._apply(record, writes, reference, done, restore)
                 applied.append(said[0])
                 return said
 
@@ -1175,6 +1186,7 @@ class GovernedPath:
         writes: tuple[BoundedWrite, ...],
         reference: str,
         done: list[BoundedWrite],
+        restore: bool = False,
     ) -> tuple[str, str]:
         """Send each write to the command service once. Return the status and why."""
         now = self._kernel.clock.now_ms
@@ -1182,9 +1194,17 @@ class GovernedPath:
         reason = f"{record['contract_id']} ({record['proposal_id']})"
         proposal_id = str(record["proposal_id"])
         self._pass(proposal_id, "interlock", "open")
+        over = self._service.budget_refusal([(w.tag, w.value) for w in writes], now, restore)
+        if over is not None:
+            # Checked for the whole instance first, so half of it is never written and
+            # undone, which would use the budget of a point nobody meant to move.
+            self._pass(proposal_id, "interlock", "blocked")
+            return "REJECTED", f"{over}: BUDGET_EXCEEDED"
         for index, write in enumerate(writes):
             ref = write_ref(reference, index)
-            self._service.authorize(ref, write.tag, write.value, now + DECISION_TTL_MS)
+            self._service.authorize(
+                ref, write.tag, write.value, now + DECISION_TTL_MS, restore=restore
+            )
             result = self._service.write(write.tag, write.value, agent, reason, decision_ref=ref)
             if result.code in ("TIMEOUT", "PENDING"):
                 # Past every check of the service: only the answer is lost or late.
@@ -1259,6 +1279,49 @@ class GovernedPath:
                 _Watch(str(record["proposal_id"]), trigger, -1, restore, premises, chain=chain)
             )
 
+    def _restores(self, contract_id: str, writes: tuple[BoundedWrite, ...]) -> bool:
+        """Whether every write moves its point back toward its origin, in the safe direction.
+
+        As ``build_snapshot`` works it out (INV-GOV-8), for the writes actually sent:
+        a gate's bounded writes may differ from those the path established.
+        """
+        contract = self.library.get(contract_id)
+        safe = contract.safe_direction() if contract is not None else None
+        origins = self.restore_origins()
+        if safe is None or not writes or contract is None or len(writes) != len(contract.writes):
+            return False
+        for write in writes:
+            origin, value, previous = origins.get(write.tag), write.value, write.previous
+            if origin is None or not isinstance(value, float):
+                return False
+            if isinstance(previous, bool) or not isinstance(previous, int | float):
+                return False
+            delta = value - float(previous)
+            within = (
+                min(float(previous), origin) - 1e-9 <= value <= max(float(previous), origin) + 1e-9
+            )
+            if delta == 0.0 or not within or (delta < 0) != (safe == "decrease"):
+                return False
+        return True
+
+    def _limits_history(self) -> list[AppliedWrite]:
+        """The writes a gate is told the limits were charged with.
+
+        The path's own applied writes. On a site that shares each point's budget
+        among every writer (ADR 0072), the movement is what the command service
+        charged, every writer and every open reservation included, and the path's
+        own writes are kept for the contract's rate only. The service's charges
+        carry no contract, so a rate is not charged with them.
+        """
+        if not self._service.shares_budgets:
+            return self._history
+        rates = [AppliedWrite(h.time_ms, h.contract_id, h.tag, 0.0) for h in self._history]
+        moved = [
+            AppliedWrite(time_ms, "", tag, amount)
+            for time_ms, tag, amount, _ in self._service.charges()
+        ]  # fmt: skip
+        return [*rates, *moved]
+
     def restore_origins(self) -> dict[str, float]:
         """Return, per point under watch, the numeric value it had before the agent moved it."""
         out: dict[str, float] = {}
@@ -1329,6 +1392,13 @@ class GovernedPath:
                     status, found = "APPLIED", "the write is in place"
                 elif not in_place:
                     status, found = "REJECTED", "the write is not in place"
+                    if record["decision_ref"] is not None:
+                        # Not carried out: a shared budget holds nothing for it (ADR 0072).
+                        # The service releases only a reference it holds a reservation for.
+                        base = str(record["decision_ref"])
+                        for index in range(len(writes)):
+                            for reference in (base, f"{base}+approved"):
+                                self._service.release(write_ref(reference, index))
                 else:
                     # Half a contract instance is not a state to leave the plant in.
                     for write in reversed(in_place):

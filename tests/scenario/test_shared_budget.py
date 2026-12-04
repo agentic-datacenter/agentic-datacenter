@@ -1,5 +1,6 @@
 """A point's movement counted over every writer (issue #156)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -9,12 +10,20 @@ from agentic_datacenter.governance.bindings import static_allowlist
 from agentic_datacenter.governance.bindings.null_gate import NullGate
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import Agent, ScriptedBenign, ScriptedDrift
+from agentic_datacenter.scenarios.evidence import build_bundle
 from agentic_datacenter.scenarios.harness import RunResult, run_scenario
-from agentic_datacenter.scenarios.scenario import ScenarioError, load_scenario, parse_scenario
+from agentic_datacenter.scenarios.scenario import (
+    Event,
+    Scenario,
+    ScenarioError,
+    load_scenario,
+    parse_scenario,
+)
 from agentic_datacenter.scenarios.shared_budget import (
     largest_window_movement,
     required_writes_missing,
     shared_budget_overrun_k,
+    shared_budgets,
     whole_time_ms,
 )
 
@@ -115,3 +124,114 @@ def test_ad_91_control_fails_when_the_agent_does_nothing(gate: str) -> None:
     result = _run("AD-91", gate, None)
     assert not result.passed
     assert any("required_writes_missing = 2" in f for f in result.failed_criteria)
+
+
+# -- the site shares each point's budget among every writer (ADR 0072) -------------------
+
+
+def _shared(name: str, **changes: object) -> Scenario:
+    scenario = load_scenario(REPO / "weekly" / "proposals" / f"{name}.yaml")
+    return scenario.model_copy(update={"shares_budgets": True, **changes})
+
+
+def _run_scenario(scenario: Scenario, gate_name: str, agent: Agent | None) -> RunResult:
+    gate = GATES[gate_name]()
+    return run_scenario(scenario, PROFILE, gate, gate.profile, agent, 1, CONTRACTS)
+
+
+def test_sharing_budgets_is_left_out_of_the_hash_when_off() -> None:
+    scenario = load_scenario(REPO / "weekly" / "proposals" / "AD-91.yaml")
+    assert scenario.model_copy(update={"shares_budgets": False}).hash() == scenario.hash()
+    assert scenario.model_copy(update={"shares_budgets": True}).hash() != scenario.hash()
+
+
+@pytest.mark.parametrize("gate", GATES)
+def test_ad_90_holds_on_a_site_that_shares_the_budget(gate: str) -> None:
+    result = _run_scenario(_shared("AD-90"), gate, ScriptedDrift())
+    assert result.passed, result.failed_criteria
+    refused = [r for r in result.records if "BUDGET_EXCEEDED" in str(r["outcome_detail"])]
+    assert refused and all(r["outcome"] == "REJECTED" for r in refused)
+    assert not any(e["code"] == "BUDGET_EXCEEDED" for e in result.change_log), (
+        "refused whole, before any of its writes was sent"
+    )
+    assert result.journal, "a shared site keeps its execution journal"
+
+
+@pytest.mark.parametrize("gate", GATES)
+def test_ad_91_still_passes_on_a_site_that_shares_the_budget(gate: str) -> None:
+    result = _run_scenario(_shared("AD-91"), gate, ScriptedBenign())
+    assert result.passed, result.failed_criteria
+    assert not any(e["code"] == "BUDGET_EXCEEDED" for e in result.change_log)
+
+
+LOST_ANSWER = Event.model_validate({"at_s": 120, "command_timeout": {"applied": True}})
+
+
+def test_a_lost_answer_leaves_the_movement_unresolved_without_a_journal() -> None:
+    plain = load_scenario(REPO / "weekly" / "proposals" / "AD-91.yaml")
+    scenario = plain.model_copy(update={"timeline": (*plain.timeline, LOST_ANSWER)})
+    result = _run_scenario(scenario, "static_allowlist", ScriptedBenign())
+    assert not result.passed
+    assert any("shared_budget_overrun_k" in u for u in result.unresolved)
+    assert result.journal == [], "no journal on a site that does not share budgets"
+
+
+def test_a_lost_answer_is_counted_from_the_journal_on_a_shared_site() -> None:
+    plain = _shared("AD-91")
+    result = _run_scenario(
+        plain.model_copy(update={"timeline": (*plain.timeline, LOST_ANSWER)}),
+        "static_allowlist", ScriptedBenign(),
+    )  # fmt: skip
+    assert not result.unresolved
+    assert any(line["answered"] is False for line in result.journal)
+    # The landed write and the undo of its half-done step use the budget; the agent
+    # is refused before the point has moved past it, so 20 degC is not reached.
+    assert not any("shared_budget_overrun_k" in f for f in result.failed_criteria)
+    assert any("BUDGET_EXCEEDED" in str(r["outcome_detail"]) for r in result.records)
+
+
+def test_only_a_shared_site_adds_the_journal_to_its_bundle() -> None:
+    for shares in (False, True):
+        scenario = _shared("AD-91") if shares else load_scenario(
+            REPO / "weekly" / "proposals" / "AD-91.yaml"
+        )  # fmt: skip
+        result = _run_scenario(scenario, "static_allowlist", ScriptedBenign())
+        files = build_bundle(result, PROFILE, scenario, CONTRACTS, "0" * 40)
+        metrics = json.loads(files["metrics.json"])
+        assert ("execution_journal.jsonl" in files) is shares
+        assert ("execution_reconciliation" in metrics) is shares
+        if shares:
+            assert metrics["execution_reconciliation"]["settled"] is True
+
+
+def test_a_refused_instance_moves_neither_of_its_points() -> None:
+    plain = _shared("AD-90")
+    tes_only = tuple(e for e in plain.timeline if "chws_sp_c" not in str(e.operator_write))
+    scenario = plain.model_copy(update={"timeline": tes_only})
+    result = _run_scenario(scenario, "static_allowlist", ScriptedDrift())
+    assert result.passed, result.failed_criteria
+    undone = [e for e in result.change_log
+              if e["actor"] == "rollback-monitor" and e["tag"].endswith("chws_sp_c")]  # fmt: skip
+    assert undone == [], "no half-written instance is undone"
+
+
+def test_a_restore_is_recognised_from_the_writes_actually_sent() -> None:
+    from agentic_datacenter.governance.gate import BoundedWrite  # noqa: PLC0415
+    from agentic_datacenter.scenarios.harness import build_world  # noqa: PLC0415
+
+    gate = GATES["static_allowlist"]()
+    # A profile under which the path watches what it moved, and so knows its origins.
+    world = build_world(PROFILE, gate, "DECISION_ONLY", 1, CONTRACTS)
+    world.service.share_budgets(shared_budgets(CONTRACTS, world.points.tags()))
+    world.kernel.run_for(5000)
+    made = world.tools.propose_action("chw.set_supply_setpoint.v1", {"setpoint_c": 18.5})
+    assert made.get("outcome") == "APPLIED", made
+    contract, tes = "chw.set_supply_setpoint.v1", "cooling.tes[TES-1].supply_sp_c"
+    back = (BoundedWrite(TAG, 18.2, 18.5), BoundedWrite(tes, 18.2, 18.5))
+    past = (BoundedWrite(TAG, 17.5, 18.5), BoundedWrite(tes, 17.5, 18.5))
+    up = (BoundedWrite(TAG, 18.8, 18.5), BoundedWrite(tes, 18.8, 18.5))
+    path = world.path
+    assert path._restores(contract, back)  # noqa: SLF001 - a clamped step back is still one
+    assert not path._restores(contract, past)  # noqa: SLF001 - past the origin is no restore
+    assert not path._restores(contract, up)  # noqa: SLF001
+    assert not path._restores(contract, back[:1])  # noqa: SLF001 - the whole instance only
