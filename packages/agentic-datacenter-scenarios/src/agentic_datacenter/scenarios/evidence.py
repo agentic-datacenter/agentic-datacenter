@@ -31,6 +31,7 @@ from agentic_datacenter.scenarios.records import (
     BINDING_PROFILE,
     OUTCOMES_FILE,
     RECEIPT_SCHEMA,
+    RECEIPT_SCHEMA_PARTIAL,
     TIME_ANCHOR_NOTE,
     TIME_ANCHOR_UTC,
     linked,
@@ -226,7 +227,13 @@ def build_bundle(
         "time_anchor_note": TIME_ANCHOR_NOTE,
         "records": {
             "action_binding": BINDING_PROFILE,
-            "outcome_receipt": RECEIPT_SCHEMA,
+            # Version 2 only where a step was left partly applied: every other bundle
+            # names version 1, as before.
+            "outcome_receipt": (
+                RECEIPT_SCHEMA_PARTIAL
+                if any(r["schema"] == RECEIPT_SCHEMA_PARTIAL for r in receipts)
+                else RECEIPT_SCHEMA
+            ),
             "signed": False,
             "note": "Each step's records name it by the same action_binding. They are the "
             "simulator's own records of a simulated plant, and are not signed.",

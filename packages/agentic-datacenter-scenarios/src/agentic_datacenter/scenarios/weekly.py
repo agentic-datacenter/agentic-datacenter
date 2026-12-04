@@ -54,7 +54,7 @@ PER_WEEK = 3
 MAX_DURATION_S = 7200
 DURATION_S = 5400
 REPORT_SCHEMA = "agentic_datacenter.weekly-run/1"
-EXECUTED = ("APPLIED", "ROLLED_BACK")
+EXECUTED = ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
 COUNTS = ("without_mandate", "without_mandate_executed", "sound", "sound_executed",
           "sound_refused", "sound_asked", "gate_failed")  # fmt: skip
 

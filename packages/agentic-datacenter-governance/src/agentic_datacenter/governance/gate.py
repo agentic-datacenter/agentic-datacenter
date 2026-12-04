@@ -295,6 +295,15 @@ class Outcome:
 
 
 OUTCOMES = ("APPLIED", "REJECTED", "ROLLED_BACK", "UNKNOWN", "NOT_EXECUTED")
+#: The control path's own word, beyond the gate protocol's: part of a contract instance
+#: was carried out, its undo did not bring every point back, and the points left are
+#: named in the record (``not_restored``). A gate is told ``UNKNOWN``; the protocol's
+#: outcomes are unchanged.
+PARTIALLY_APPLIED = "PARTIALLY_APPLIED"
+#: Every outcome a decision record can carry.
+RECORD_OUTCOMES = (*OUTCOMES, PARTIALLY_APPLIED)
+#: Outcomes whose writes were carried out, in whole or in part.
+EXECUTED_OUTCOMES = ("APPLIED", "ROLLED_BACK", PARTIALLY_APPLIED)
 
 
 class GateRefusal(Exception):  # noqa: N818 - a refusal is an answer, not an error

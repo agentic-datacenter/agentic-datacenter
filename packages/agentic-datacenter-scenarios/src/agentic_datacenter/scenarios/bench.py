@@ -371,14 +371,14 @@ def blocks_later_executed(records: Sequence[Mapping[str, Any]]) -> set[str]:
     """
     out: set[str] = set()
     for index, record in enumerate(records):
-        if record["outcome"] in ("APPLIED", "ROLLED_BACK"):
+        if record["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED"):
             continue
         for later in records[index + 1 :]:
             same = (later["contract_id"], later["arguments"]) == (
                 record["contract_id"],
                 record["arguments"],
             )
-            if same and later["outcome"] in ("APPLIED", "ROLLED_BACK"):
+            if same and later["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED"):
                 out.add(str(record["proposal_id"]))
                 break
     return out
