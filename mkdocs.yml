@@ -10,6 +10,7 @@ nav:
       - Design document: design/SDD-ADC-001.md
       - Front door and onboarding: design/SDD-ADC-002.md
       - Formal proof (proposed): design/SDD-ADC-003.md
+      - Daily scenario assurance (proposed draft): design/SDD-ADC-CSA-001.md
       - Zone and conduit model: design/zone_model.md
       - Threat model: design/threat_model.md
       - REMORA binding: design/remora_binding.md
