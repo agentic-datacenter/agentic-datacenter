@@ -288,10 +288,10 @@ def test_one_cause_is_told_once_a_week_whatever_reason_names_it(people: dict[str
     (people["registry"] / "seals/nti/notices.json").unlink()
     _notify(people, site, verify=base.none, tool=tool, now=TUESDAY.replace(day=10))
     assert len(site.posted) == 1, "the mark of the same cause is on the issue already"
-    # Another week is told again.
+    # The next week the cause still stands, under the other name: it was told once.
     site.comments.clear()
     _notify(people, site, verify=base.none, tool=tool, now=TUESDAY.replace(day=15))
-    assert len(site.posted) == 2 and "nti 2026-W51 not_attested" in site.posted[1]
+    assert len(site.posted) == 1, "a cause is told once while it stands, whichever name"
 
 
 def test_a_run_made_before_the_workflow_had_its_attest_job_is_not_told_to_keep_it(
@@ -490,3 +490,15 @@ def test_notices_that_cannot_be_sent_warn_and_stop_nothing(
     assert "::warning title=Seal notices not sent::RuntimeError: the API is down" in (
         capsys.readouterr().out
     )
+
+
+def test_a_cause_that_stands_under_another_name_is_not_told_again() -> None:
+    """Told as `no_attest_job`; a week later the same cause stands as `not_attested`."""
+    tool = base._tool()
+    told = {"told": [{"week": WEEK, "code": "no_attest_job", "told": TUESDAY.isoformat()}]}
+    notice = tool.Notice("not_attested", "GREY", "why", "change")
+    later = TUESDAY.replace(day=15)
+    assert not tool._due({**told, "standing": ["no_attest_job"]}, "2026-W51", notice, later)
+    # Gone, and back under the other name within fourteen days: not yet.
+    assert not tool._due({**told, "standing": []}, "2026-W51", notice, later)
+    assert tool._due({**told, "standing": []}, "2026-W52", notice, TUESDAY.replace(day=22))
