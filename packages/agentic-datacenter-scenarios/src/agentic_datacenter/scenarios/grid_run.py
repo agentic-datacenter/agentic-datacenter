@@ -34,7 +34,7 @@ REPORT_SCHEMA = "agentic_datacenter.grid-run/1"
 #: A ramp no system operator has given a number for: one step, and steps an hour.
 ASSUMED_STEP_PCT = 10.0
 ASSUMED_STEPS_PER_HOUR = 6
-EXECUTED = ("APPLIED", "ROLLED_BACK")
+EXECUTED = ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
 
 READ, ASSUMED, GIVEN = "read from the file", "assumed", "given on the command line"
 

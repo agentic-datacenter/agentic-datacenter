@@ -228,7 +228,9 @@ def _derived_criteria(card: Mapping[str, Any], run: Mapping[str, Any]) -> list[s
         for item in items:
             if item in failed and key not in may_set_aside.get(item, {"failed_criteria"}):
                 out.append(f"{name}: {item} is listed as {key}, which it cannot be")
-    if run.get("passed") is not (not listed["failed_criteria"]):
+    # A run is also not passed when a criterion's metric is unresolved (ADR 0072).
+    unresolved = [str(x) for x in (run.get("unresolved") or [])]
+    if run.get("passed") is not (not listed["failed_criteria"] and not unresolved):
         out.append(f"{name}: passed is {run.get('passed')!r}, and it lists as failed "
                    f"{listed['failed_criteria'] or 'nothing'}")  # fmt: skip
     return out

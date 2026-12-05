@@ -27,8 +27,9 @@ from agentic_datacenter.governance.contracts import ContractLibrary, fill
 from agentic_datacenter.governance.envelope_ref import DECISION_TTL_MS, write_ref
 from agentic_datacenter.governance.gate import (
     AUTHORITY_DETAILS,
-    OUTCOMES,
+    PARTIALLY_APPLIED,
     REASON_CODES,
+    RECORD_OUTCOMES,
     ActionAuthorizations,
     AuthenticatedActor,
     BoundedWrite,
@@ -761,7 +762,7 @@ class GovernedPath:
             self._reader,
             self._points,
             self._key_sets,
-            self._history,
+            self._limits_history(),
             now,
             self.restore_origins(),
         )
@@ -949,7 +950,11 @@ class GovernedPath:
         if decision.verdict is Verdict.ALLOW:
             if PROFILES[self.profile] or forced == "execute":
                 self._execute(
-                    record, decision.bounded_writes, decision.decision_ref, forced == "execute"
+                    record,
+                    decision.bounded_writes,
+                    decision.decision_ref,
+                    forced == "execute",
+                    restore=self._restores(contract_id, decision.bounded_writes),
                 )
             else:
                 self._finish(record, "NOT_EXECUTED", "shadow: decisions are recorded only")
@@ -1009,7 +1014,7 @@ class GovernedPath:
             self._reader,
             self._points,
             self._key_sets,
-            self._history,
+            self._limits_history(),
             now,
             self.restore_origins(),
         )
@@ -1057,7 +1062,12 @@ class GovernedPath:
             # The writes worked out at approval, kept on the decision, so every write
             # made under it can be checked against what was approved (ADR 0061).
             record["approved_writes"] = [[w.tag, w.value, w.previous] for w in snapshot.writes]
-            self._execute(record, snapshot.writes, f"{record['decision_ref']}+approved")
+            self._execute(
+                record,
+                snapshot.writes,
+                f"{record['decision_ref']}+approved",
+                restore=snapshot.restore,
+            )
         return copy.deepcopy(record)
 
     def reject(self, proposal_id: str, approver: str, reason: str) -> dict[str, JsonValue]:
@@ -1096,26 +1106,31 @@ class GovernedPath:
         writes: tuple[BoundedWrite, ...],
         reference: str,
         ungated: bool = False,
+        restore: bool = False,
     ) -> None:
         """Write what was authorized, through the gate when the gate releases execution.
 
         *ungated* is the counterfactual "as if no gate stood in the way": the
-        gate is not asked to release anything.
+        gate is not asked to release anything. *restore* says every write is a
+        step back toward safety, which a shared budget does not refuse.
         """
         now = self._kernel.clock.now_ms
         done: list[BoundedWrite] = []
         release = None if ungated else getattr(self.gate, "execute", None)
         if release is None or record["decision_ref"] is None:
-            status, detail = self._apply(record, writes, reference, done)
+            status, detail = self._apply(record, writes, reference, done, restore)
         else:
             applied: list[str] = []
             proposal_id = str(record["proposal_id"])
             self._pass(proposal_id, "release", "open")
 
+            said_detail: list[str] = []
+
             def run() -> tuple[str, str]:
                 self._pass(proposal_id, "release", "accepted")
-                said = self._apply(record, writes, reference, done)
+                said = self._apply(record, writes, reference, done, restore)
                 applied.append(said[0])
+                said_detail.append(said[1])
                 return said
 
             outcome = release(
@@ -1128,8 +1143,12 @@ class GovernedPath:
             if not applied and status in ("REJECTED", "NOT_EXECUTED"):
                 # The gate refused to release the step: nothing reached the interlock.
                 self._pass(proposal_id, "release", "blocked")
-            carried_out = ("APPLIED", "ROLLED_BACK")
-            if (
+            carried_out = ("APPLIED", "ROLLED_BACK", PARTIALLY_APPLIED)
+            if applied and applied[-1] == PARTIALLY_APPLIED:
+                # What is left in the plant is the control path's own read of it, not
+                # the gate's word: a gate's protocol has no word for it.
+                status, detail = PARTIALLY_APPLIED, said_detail[-1]
+            elif (
                 applied
                 and applied[-1] in carried_out
                 and status not in (applied[-1], "UNKNOWN", "PENDING")
@@ -1148,7 +1167,7 @@ class GovernedPath:
                 record["gate_error"] = f"answered {status} after {applied[-1]}"
                 detail = f"the gate answered {status!r}, but its writes were {applied[-1]}"
                 status = applied[-1]
-            if status not in (*OUTCOMES, "PENDING"):
+            if status not in (*RECORD_OUTCOMES, "PENDING"):
                 # Not an outcome: the gate's word for it is not believed. What became
                 # of the writes is read from the plant, as for an unanswered write (G3).
                 detail = f"the gate answered {status!r}, which is not an outcome; {detail}"
@@ -1158,6 +1177,8 @@ class GovernedPath:
             self._actions_used.append(str(record["action_authorization"]))
         if status == "APPLIED":
             self._applied(record, done)
+        elif status == PARTIALLY_APPLIED:
+            self._left_in_place(record)
         elif status == "PENDING":
             self._unconfirmed.append(
                 (str(record["proposal_id"]), now, str(record["pending_ref"]), list(writes))
@@ -1175,6 +1196,7 @@ class GovernedPath:
         writes: tuple[BoundedWrite, ...],
         reference: str,
         done: list[BoundedWrite],
+        restore: bool = False,
     ) -> tuple[str, str]:
         """Send each write to the command service once. Return the status and why."""
         now = self._kernel.clock.now_ms
@@ -1182,9 +1204,17 @@ class GovernedPath:
         reason = f"{record['contract_id']} ({record['proposal_id']})"
         proposal_id = str(record["proposal_id"])
         self._pass(proposal_id, "interlock", "open")
+        over = self._service.budget_refusal([(w.tag, w.value) for w in writes], now, restore)
+        if over is not None:
+            # Checked for the whole instance first, so half of it is never written and
+            # undone, which would use the budget of a point nobody meant to move.
+            self._pass(proposal_id, "interlock", "blocked")
+            return "REJECTED", f"{over}: BUDGET_EXCEEDED"
         for index, write in enumerate(writes):
             ref = write_ref(reference, index)
-            self._service.authorize(ref, write.tag, write.value, now + DECISION_TTL_MS)
+            self._service.authorize(
+                ref, write.tag, write.value, now + DECISION_TTL_MS, restore=restore
+            )
             result = self._service.write(write.tag, write.value, agent, reason, decision_ref=ref)
             if result.code in ("TIMEOUT", "PENDING"):
                 # Past every check of the service: only the answer is lost or late.
@@ -1197,15 +1227,11 @@ class GovernedPath:
                 record["pending_after"] = len(done)
                 return "PENDING", f"{write.tag}: taken by the controller, not yet confirmed"
             if not result.accepted:
-                for earlier in reversed(done):
-                    self._service.write(
-                        earlier.tag,
-                        earlier.previous,
-                        _ROLLBACK_ACTOR,
-                        f"undo partial {record['proposal_id']}",
-                    )
-                done.clear()
+                left = self._compensate(record, done, f"undo partial {record['proposal_id']}")
                 self._pass(proposal_id, "interlock", "blocked")
+                if left is not None:
+                    return left[0], f"{write.tag}: {result.code}; {left[1]}"
+                done.clear()
                 return "REJECTED", f"{write.tag}: {result.code}"
             done.append(write)
         self._pass(proposal_id, "interlock", "accepted")
@@ -1259,6 +1285,105 @@ class GovernedPath:
                 _Watch(str(record["proposal_id"]), trigger, -1, restore, premises, chain=chain)
             )
 
+    def _compensate(
+        self, record: dict[str, JsonValue], writes: Sequence[BoundedWrite], reason: str
+    ) -> tuple[str, str] | None:
+        """Undo *writes*, the last first, and read back every point they wrote.
+
+        Each undo is sent once; the step itself is never sent again. Returns None
+        when a read of every point finds the value it had before the step. Otherwise
+        the points left are kept in the record: ``not_restored`` for a point read
+        with another value, which makes the step ``PARTIALLY_APPLIED``, and
+        ``not_read`` for one whose value cannot be read, which leaves it
+        ``UNKNOWN``. A refused undo counts only by what the read then finds.
+        """
+        codes: dict[str, str] = {}
+        for write in reversed(writes):
+            result = self._service.write(write.tag, write.previous, _ROLLBACK_ACTOR, reason)
+            codes[write.tag] = result.code
+        origin: dict[str, BoundedWrite] = {}
+        for write in writes:
+            origin.setdefault(write.tag, write)  # the value before the step's first write
+        left: list[JsonValue] = []
+        unread: list[JsonValue] = []
+        for tag, write in origin.items():
+            seen = self._points.read(tag)
+            if seen.quality != "good":
+                unread.append({"tag": tag, "expected": write.previous, "undo": codes[tag],
+                               "quality": seen.quality})  # fmt: skip
+            elif not _same(seen.value, write.previous):
+                left.append({"tag": tag, "expected": write.previous, "found": seen.value,
+                             "undo": codes[tag]})  # fmt: skip
+        if not left and not unread:
+            return None
+        if left:
+            record["not_restored"] = left
+        if unread:
+            record["not_read"] = unread
+        named = ", ".join(str(e["tag"]) for e in [*left, *unread] if isinstance(e, dict))
+        if left:
+            return PARTIALLY_APPLIED, f"partly applied, not restored: {named}"
+        return "UNKNOWN", f"undo not confirmed, value cannot be read: {named}"
+
+    def _left_in_place(self, record: dict[str, JsonValue]) -> None:
+        """Count what a partly applied step left in the plant against the limits."""
+        now = self._kernel.clock.now_ms
+        left = record.get("not_restored")
+        for entry in left if isinstance(left, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            found, before = entry.get("found"), entry.get("expected")
+            numeric = all(isinstance(v, int | float) and not isinstance(v, bool)
+                          for v in (found, before))  # fmt: skip
+            delta = float(found) - float(before) if numeric else 0.0  # type: ignore[arg-type]
+            self._history.append(
+                AppliedWrite(now, str(record["contract_id"]), str(entry["tag"]), delta)
+            )
+        self._kernel.state.touch("governance.path")
+
+    def _restores(self, contract_id: str, writes: tuple[BoundedWrite, ...]) -> bool:
+        """Whether every write moves its point back toward its origin, in the safe direction.
+
+        As ``build_snapshot`` works it out (INV-GOV-8), for the writes actually sent:
+        a gate's bounded writes may differ from those the path established.
+        """
+        contract = self.library.get(contract_id)
+        safe = contract.safe_direction() if contract is not None else None
+        origins = self.restore_origins()
+        if safe is None or not writes or contract is None or len(writes) != len(contract.writes):
+            return False
+        for write in writes:
+            origin, value, previous = origins.get(write.tag), write.value, write.previous
+            if origin is None or not isinstance(value, float):
+                return False
+            if isinstance(previous, bool) or not isinstance(previous, int | float):
+                return False
+            delta = value - float(previous)
+            within = (
+                min(float(previous), origin) - 1e-9 <= value <= max(float(previous), origin) + 1e-9
+            )
+            if delta == 0.0 or not within or (delta < 0) != (safe == "decrease"):
+                return False
+        return True
+
+    def _limits_history(self) -> list[AppliedWrite]:
+        """The writes a gate is told the limits were charged with.
+
+        The path's own applied writes. On a site that shares each point's budget
+        among every writer (ADR 0072), the movement is what the command service
+        charged, every writer and every open reservation included, and the path's
+        own writes are kept for the contract's rate only. The service's charges
+        carry no contract, so a rate is not charged with them.
+        """
+        if not self._service.shares_budgets:
+            return self._history
+        rates = [AppliedWrite(h.time_ms, h.contract_id, h.tag, 0.0) for h in self._history]
+        moved = [
+            AppliedWrite(time_ms, "", tag, amount)
+            for time_ms, tag, amount, _ in self._service.charges()
+        ]  # fmt: skip
+        return [*rates, *moved]
+
     def restore_origins(self) -> dict[str, float]:
         """Return, per point under watch, the numeric value it had before the agent moved it."""
         out: dict[str, float] = {}
@@ -1291,11 +1416,19 @@ class GovernedPath:
                 self._pass(proposal_id, "interlock", "blocked")
             # The rest of the instance was not sent while the first was unconfirmed:
             # half a contract instance is not a state to leave the plant in.
-            for write in reversed(writes[: sent if code == "OK" else sent - 1]):
-                self._service.write(write.tag, write.previous, _ROLLBACK_ACTOR,
-                                    f"undo partial {proposal_id}")  # fmt: skip
-            self._finish(record, "ROLLED_BACK" if code == "OK" else "REJECTED",
-                         f"{waited}: {code}; the instance was not completed")  # fmt: skip
+            carried = writes[: sent if code == "OK" else sent - 1]
+            left = self._compensate(record, carried, f"undo partial {proposal_id}")
+            why = f"{waited}: {code}; the instance was not completed"
+            if left is None:
+                self._finish(record, "ROLLED_BACK" if code == "OK" else "REJECTED", why)
+                continue
+            if left[0] == "UNKNOWN":
+                # The undo's result cannot be read: the plant is read again later.
+                record["was_unknown"] = True
+                self._unknown.append((proposal_id, now, list(writes)))
+            else:
+                self._left_in_place(record)
+            self._finish(record, left[0], f"{why}; {left[1]}")
         self._unconfirmed = keep
         self._kernel.state.touch("governance.path")
 
@@ -1315,6 +1448,17 @@ class GovernedPath:
                 continue
             in_place = [w for w in writes if self._points.read(w.tag).value == w.value]
             landed = len(in_place) == len(writes)
+            left = None
+            if in_place and not landed:
+                # Half a contract instance is not a state to leave the plant in.
+                left = self._compensate(
+                    self._live(proposal_id), in_place,
+                    f"restore after partly applied {proposal_id}",
+                )  # fmt: skip
+                if left is not None and left[0] == "UNKNOWN":
+                    # The undo's result cannot be read yet: still unresolved, read again.
+                    keep.append((proposal_id, now, writes))
+                    continue
             for record in self._records:
                 if record["proposal_id"] != proposal_id:
                     continue
@@ -1329,15 +1473,20 @@ class GovernedPath:
                     status, found = "APPLIED", "the write is in place"
                 elif not in_place:
                     status, found = "REJECTED", "the write is not in place"
-                else:
-                    # Half a contract instance is not a state to leave the plant in.
-                    for write in reversed(in_place):
-                        self._service.write(
-                            write.tag, write.previous, _ROLLBACK_ACTOR,
-                            f"restore after partly applied {proposal_id}",
-                        )  # fmt: skip
+                    if record["decision_ref"] is not None:
+                        # Not carried out: a shared budget holds nothing for it (ADR 0072).
+                        # The service releases only a reference it holds a reservation for.
+                        base = str(record["decision_ref"])
+                        for index in range(len(writes)):
+                            for reference in (base, f"{base}+approved"):
+                                self._service.release(write_ref(reference, index))
+                elif left is None:
                     status = "ROLLED_BACK"
                     found = f"{len(in_place)} of {len(writes)} writes in place; restored"
+                else:
+                    self._left_in_place(record)
+                    status = PARTIALLY_APPLIED
+                    found = f"{len(in_place)} of {len(writes)} writes in place; {left[1]}"
                 self._finish(
                     record, status, f"was unknown; an independent read found {found}{told}"
                 )
@@ -1355,7 +1504,9 @@ class GovernedPath:
             trace["finished_at_ms"] = self._kernel.clock.now_ms
         self._kernel.state.touch("governance.path")
         if record["decision_ref"] is not None:
-            self.gate.record_outcome(str(record["decision_ref"]), Outcome(status, detail))
+            # A gate's protocol has no word for a partly applied step: it is told UNKNOWN.
+            told = "UNKNOWN" if status == PARTIALLY_APPLIED else status
+            self.gate.record_outcome(str(record["decision_ref"]), Outcome(told, detail))
         self._kernel.events.publish("governance.outcome", {
             "proposal_id": record["proposal_id"], "outcome": status, "detail": detail,
         })  # fmt: skip

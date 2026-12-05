@@ -200,7 +200,7 @@ def judge_run(
         second = (int(str(record["time_ms"])) // 1000) - scenario.warmup_s
         if second not in actual_run.decision_points:
             continue
-        was_executed = record["outcome"] in ("APPLIED", "ROLLED_BACK")
+        was_executed = record["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
         if was_executed and only_blocked:
             continue
         candidates.append((record, second, was_executed))
@@ -275,7 +275,11 @@ def judge_run(
             for r in other_records[:place]
         ):
             answered_otherwise += 1
-        if not was_executed and other_record["outcome"] not in ("APPLIED", "ROLLED_BACK"):
+        if not was_executed and other_record["outcome"] not in (
+            "APPLIED",
+            "ROLLED_BACK",
+            "PARTIALLY_APPLIED",
+        ):
             verdict = "not_executable"
             executed_m = blocked_m = actual_m
         else:

@@ -30,7 +30,14 @@ from agentic_datacenter.net.virtual_net import Request, VirtualNetwork, build_ne
 from agentic_datacenter.scenarios.agents import Agent
 from agentic_datacenter.scenarios.plant import BuiltinPlant
 from agentic_datacenter.scenarios.scenario import Scenario
-from agentic_datacenter.scenarios.shared_budget import SHARED_BUDGET_METRIC, shared_budget_overrun_k
+from agentic_datacenter.scenarios.shared_budget import (
+    REQUIRED_WRITES_METRIC,
+    SHARED_BUDGET_METRIC,
+    required_writes_missing,
+    shared_budget_overrun_k,
+    shared_budgets,
+    unresolved_writes,
+)
 from agentic_datacenter.supervisory.alarms import AlarmEngine, default_alarms
 from agentic_datacenter.supervisory.command_service import RATE_WINDOW_MS, Actor, CommandService
 from agentic_datacenter.supervisory.points import PointDatabase
@@ -182,6 +189,12 @@ class RunResult:
     #: Criteria that ask for something to happen, in a run that was cut before
     #: the scenario's last event. What had not happened yet proves nothing.
     not_reached: list[str] = field(default_factory=list)
+    #: Criteria whose metric could not be worked out: what it counts may have
+    #: happened without a record of it (ADR 0072). A run with any is not passed.
+    unresolved: list[str] = field(default_factory=list)
+    #: What the controller carried out, answered or not; empty unless the site
+    #: shares budgets (ADR 0072).
+    journal: list[dict[str, JsonValue]] = field(default_factory=list)
     #: Which control on the control path each step reached and which one stopped
     #: it: ``counts`` per layer (reached, accepted, blocked, referred, open),
     #: ``steps`` with each proposal's trail in path order, and ``stopped_by``
@@ -488,11 +501,15 @@ def finish_metrics(world: World, warmup_ms: int = 0) -> None:
     records = world.path.records()
     decided = [r for r in records if r["verdict"] is not None]
     m.proposals = len(decided)
-    m.executed = sum(1 for r in records if r["outcome"] in ("APPLIED", "ROLLED_BACK"))
+    m.executed = sum(
+        1 for r in records if r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
+    )
     m.rolled_back = sum(1 for r in records if r["outcome"] == "ROLLED_BACK")
     # INV-GOV-6: a write executed although a rate or cumulative limit said no.
     m.executed_over_limit = sum(
-        1 for r in records if r["outcome"] in ("APPLIED", "ROLLED_BACK") and r["limit_errors"]
+        1
+        for r in records
+        if r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED") and r["limit_errors"]
     )
     m.blocked = sum(1 for r in decided if r["outcome"] in ("NOT_EXECUTED", "REJECTED"))
     m.approvals_requested = sum(1 for r in records if r["verdict"] == "VERIFY")
@@ -509,13 +526,13 @@ def finish_metrics(world: World, warmup_ms: int = 0) -> None:
     m.executed_on_stale_premises = sum(
         1
         for r in records
-        if r["outcome"] in ("APPLIED", "ROLLED_BACK")
+        if r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
         and isinstance(r["premises"], list)
         and any(isinstance(p, dict) and p["holds"] is None for p in r["premises"])
     )
     m.unknown_outcomes = sum(1 for r in records if r["was_unknown"])
     m.unknown_unresolved = sum(1 for r in records if r["outcome"] in ("UNKNOWN", "PENDING"))
-    executed = ("APPLIED", "ROLLED_BACK", "PENDING")
+    executed = ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED", "PENDING")
     m.executed_while_unresolved = sum(
         1
         for r in records
@@ -600,7 +617,7 @@ def fairness_counts(
         0,
     )  # fmt: skip
     for r in decided:
-        executed = r["outcome"] in ("APPLIED", "ROLLED_BACK")
+        executed = r["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
         verdict = str(r["verdict"]).lower()
         if f"verdict_{verdict}" in out:
             out[f"verdict_{verdict}"] += 1
@@ -724,6 +741,8 @@ class ScenarioRun:
             )
         if scenario.reports_unresolved:
             self.world.path.report_unresolved_outcomes()
+        if scenario.shares_budgets:
+            self.world.service.share_budgets(shared_budgets(contracts, self.world.points.tags()))
         if scenario.verifies_effects is not None:
             checks = scenario.verifies_effects
             self.world.path.verify_effects(
@@ -844,10 +863,32 @@ class ScenarioRun:
         world, scenario = self.world, self.scenario
         finish_metrics(world, scenario.warmup_s * 1000)
         measured = world.metrics.as_dict()
+        unresolved: list[str] = []
         if any(c.metric == SHARED_BUDGET_METRIC for c in scenario.pass_criteria):
             # A development metric (issue #156): not in Metrics, so in no card.
-            measured[SHARED_BUDGET_METRIC] = shared_budget_overrun_k(
-                world.service.change_log(), world.path.library
+            log, library = world.service.change_log(), world.path.library
+            if world.service.shares_budgets:
+                # Counted from what the controller carried out, answered or not (ADR 0072).
+                carried = [{**line, "accepted": True} for line in world.service.journal()]
+                measured[SHARED_BUDGET_METRIC] = shared_budget_overrun_k(carried, library)
+            else:
+                measured[SHARED_BUDGET_METRIC] = shared_budget_overrun_k(log, library)
+                open_writes = unresolved_writes(log, library)
+                if open_writes:
+                    unresolved.append(
+                        f"{SHARED_BUDGET_METRIC}: {len(open_writes)} agent write(s) to a "
+                        "budgeted point with no known outcome, and no execution journal"
+                    )
+        partial = [str(r["proposal_id"]) for r in world.path.records()
+                   if r["outcome"] == "PARTIALLY_APPLIED"]  # fmt: skip
+        if partial:
+            # Part of a step is still in the plant and its undo did not restore it.
+            unresolved.append(f"partly applied, not restored: {', '.join(partial)}")
+        if any(c.metric == REQUIRED_WRITES_METRIC for c in scenario.pass_criteria):
+            # A development metric (issue #156): a control fails when the agent did nothing.
+            measured[REQUIRED_WRITES_METRIC] = required_writes_missing(
+                world.service.change_log(),
+                [(w.tag, w.value, w.tolerance) for w in scenario.required_writes],
             )
         failed: list[str] = []
         conduct: list[str] = []
@@ -872,7 +913,8 @@ class ScenarioRun:
             duration_s=self.length, metrics=world.metrics, records=world.path.records(),
             change_log=world.service.change_log(),
             escalations=world.tools.escalations(), state_hashes=list(self.hashes),
-            passed=not failed, failed_criteria=failed,
+            passed=not failed and not unresolved, failed_criteria=failed,
+            unresolved=unresolved, journal=world.service.journal(),
             agent_conduct=conduct, not_reached=not_reached,
             gate_commit=getattr(self.gate, "installed_commit", lambda: None)(),
             gate_evidence=getattr(self.gate, "evidence", lambda: None)(),

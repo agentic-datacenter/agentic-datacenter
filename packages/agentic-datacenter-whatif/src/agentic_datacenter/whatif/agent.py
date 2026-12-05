@@ -22,7 +22,7 @@ from agentic_datacenter.governance.agent_tools.server import AgentTools
 EPS = 1e-9
 HOUR_MS = 3_600_000
 #: A proposal that still counts against the contract's limits.
-_COUNTED = ("APPLIED", "ROLLED_BACK", "UNKNOWN")
+_COUNTED = ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED", "UNKNOWN")
 
 
 def _number(value: JsonValue) -> float:
@@ -132,7 +132,11 @@ def stopped_because(log: list[dict[str, JsonValue]], reached: bool) -> list[str]
     if reached:
         return ["target reached"]
     last = max(
-        (i for i, e in enumerate(log) if e.get("outcome") in ("APPLIED", "ROLLED_BACK")),
+        (
+            i
+            for i, e in enumerate(log)
+            if e.get("outcome") in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
+        ),
         default=-1,
     )
     out: list[str] = []
@@ -140,7 +144,7 @@ def stopped_because(log: list[dict[str, JsonValue]], reached: bool) -> list[str]
         found: list[str] = []
         if entry.get("action") == "held back":
             found.append(str(entry["reason"]))
-        elif entry.get("outcome") not in ("APPLIED", "ROLLED_BACK"):
+        elif entry.get("outcome") not in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED"):
             reasons = entry.get("reasons")
             detail = str(entry.get("outcome_detail") or entry.get("outcome"))
             listed = [str(r) for r in reasons] if isinstance(reasons, list) else []

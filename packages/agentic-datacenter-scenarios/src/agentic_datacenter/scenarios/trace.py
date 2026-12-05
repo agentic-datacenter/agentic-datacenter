@@ -94,14 +94,18 @@ def _physical(record: Mapping[str, Any], commands: Sequence[Mapping[str, Any]]) 
         return "not_observed"
     if record.get("was_unknown"):
         return "resolved_by_read_back"
-    if any(c["accepted"] for c in commands) and record.get("outcome") in ("APPLIED", "ROLLED_BACK"):
+    if any(c["accepted"] for c in commands) and record.get("outcome") in (
+        "APPLIED",
+        "ROLLED_BACK",
+        "PARTIALLY_APPLIED",
+    ):
         return "acknowledged"
     return "no_write"
 
 
 def _stopped_by(record: Mapping[str, Any], trace: Mapping[str, Any]) -> str | None:
     outcome, verdict = record.get("outcome"), record.get("verdict")
-    if outcome in ("APPLIED", "ROLLED_BACK", "UNKNOWN"):
+    if outcome in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED", "UNKNOWN"):
         return None
     if trace.get("mandate_at_check") is False:
         return "control path: the mandate had ended when the approval came in"

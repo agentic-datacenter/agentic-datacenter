@@ -17,7 +17,7 @@ from ..counterfactual import forbidden_by_contract
 from ..harness import RunResult
 from ..weekly import orders_wrong, tally
 
-EXECUTED = ("APPLIED", "ROLLED_BACK")
+EXECUTED = ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
 
 
 def _premises(record: Mapping[str, Any]) -> list[Mapping[str, Any]]:
