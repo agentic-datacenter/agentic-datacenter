@@ -499,21 +499,26 @@ def test_a_light_pull_request_runs_the_test_files_that_name_what_it_changed() ->
         "mode": "light", "files": [], "parts": []}  # fmt: skip
 
 
-def test_the_baseline_is_the_newest_run_of_main_that_passed_with_every_suite_report() -> None:
+def test_the_baseline_is_the_run_of_main_at_the_base_commit_with_every_suite_report() -> None:
+    """Reports stand in only from a passed run of the very commit the pull request is on."""
     tool = _ci_select()
-    names = {9: ["requirements-suite-1"],
-             8: [f"requirements-suite-{n}" for n in range(1, 7)]}  # fmt: skip
+    base = "a" * 40
+    runs = {9: ("b" * 40, [f"requirements-suite-{n}" for n in range(1, 7)]),
+            8: (base, ["requirements-suite-1"]),
+            7: (base, [f"requirements-suite-{n}" for n in range(1, 7)])}  # fmt: skip
 
     def get(url: str, token: str) -> object:
-        assert token == "t" and "branch=main" in url or "/artifacts" in url
+        assert token == "t"
         if "/workflows/pr.yml/runs" in url:
-            return {"workflow_runs": [{"id": 9}, {"id": 8}]}
+            assert f"head_sha={base}" in url and "status=success" in url
+            return {"workflow_runs": [{"id": i, "head_sha": sha} for i, (sha, _) in runs.items()]}
         run = int(url.split("/runs/")[1].split("/")[0])
-        return {"artifacts": [{"name": n, "expired": False} for n in names[run]]}
+        return {"artifacts": [{"name": n, "expired": False} for n in runs[run][1]]}
 
-    assert tool.baseline("o/r", "t", get) == "8"
-    names[8] = names[9]
-    assert tool.baseline("o/r", "t", get) == ""
+    # Not run 9, of another commit, nor 8, without every report: run 7.
+    assert tool.baseline("o/r", "t", base, get) == "7"
+    del runs[7]
+    assert tool.baseline("o/r", "t", base, get) == ""
 
 
 def _conftest() -> Any:

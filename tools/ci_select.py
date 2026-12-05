@@ -4,8 +4,9 @@ A pull request that changes only the light paths below (the tools, the documenta
 the workflows, the examples, tests/conformance and the like) cannot change what the
 packages do. For it the whole of tests/conformance still runs, as do the other test
 files that changed or that name a changed file. The rest of the suite is not run
-again: its requirement reports are taken from the newest run of ``pr`` on the main
-branch that passed, and that branch runs every test on every change, so whatever this
+again: its requirement reports are taken from the run of ``pr`` on the main branch at
+the pull request's base commit, if it passed; else everything runs. The main branch
+runs every test on every change, so whatever this
 choice misses is found there. Everything else runs the whole suite, and so does
 anything this tool is not sure of.
 
@@ -142,12 +143,19 @@ def _api(url: str, token: str) -> object:
         return json.load(answer)
 
 
-def baseline(repository: str, token: str, get: Callable[[str, str], object] = _api) -> str:
-    """The newest run of ``pr`` on the main branch that passed and kept the suite's reports."""
+def baseline(repository: str, token: str, base: str,
+             get: Callable[[str, str], object] = _api) -> str:  # fmt: skip
+    """The run of ``pr`` on the main branch at *base*, the pull request's base commit.
+
+    Only a run of that very commit that passed and kept all six of the suite's reports
+    stands in for the rest of the suite; any other gives none, and the run is whole.
+    """
     api = f"https://api.github.com/repos/{repository}/actions"
-    runs = get(f"{api}/workflows/pr.yml/runs?branch=main&event=push&status=success&per_page=5",
-               token)  # fmt: skip
+    runs = get(f"{api}/workflows/pr.yml/runs?branch=main&event=push&status=success"
+               f"&head_sha={base}&per_page=5", token)  # fmt: skip
     for run in (runs or {}).get("workflow_runs", []) if isinstance(runs, dict) else []:
+        if run.get("head_sha") != base:
+            continue
         found = get(f"{api}/runs/{int(run['id'])}/artifacts?per_page=100", token)
         listed = found.get("artifacts", []) if isinstance(found, dict) else []
         names = {a.get("name") for a in listed if isinstance(a, dict) and not a.get("expired")}
@@ -172,11 +180,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     base_run = ""
     if result["mode"] == "light":
         try:
-            base_run = baseline(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"])
+            base_run = baseline(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"], args.base)
         except (KeyError, OSError, ValueError) as exc:
             print(f"no baseline: {type(exc).__name__}: {exc}", file=sys.stderr)
         if not base_run:
-            print("no run of the main branch to stand in for the rest: a whole run",
+            print("no passed run of the main branch at the base commit: a whole run",
                   file=sys.stderr)  # fmt: skip
             result = plan([])
     files = [str(f) for f in _list(result["files"])]
