@@ -138,3 +138,35 @@ def test_a_single_previously_measured_figure_cannot_silently_disappear(
 
 def test_a_figure_not_measured_on_either_card_is_not_required(tmp_path: Path) -> None:
     assert compare(tmp_path, card(), card()) == 0
+
+
+@pytest.mark.parametrize("side", ["earlier", "current"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_duplicate_selected_rows_are_not_comparable_regardless_of_order(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], side: str, reverse: bool
+) -> None:
+    old, new = card(), card(figures={"false_block_rate": 0.2})
+    duplicate = old if side == "earlier" else new
+    first = duplicate["results"][0]
+    second = {**first, "false_block_rate": 0.4}
+    duplicate["results"] = [second, first] if reverse else [first, second]
+    assert compare(tmp_path, old, new) == NOT_COMPARABLE
+    assert f"duplicate result row on the {side} card" in capsys.readouterr().out
+
+
+def test_identical_duplicate_selected_rows_are_not_comparable(tmp_path: Path) -> None:
+    old, new = card(), card()
+    old["results"].append(dict(old["results"][0]))
+    assert compare(tmp_path, old, new) == NOT_COMPARABLE
+
+
+def test_duplicates_outside_the_explicit_gate_filter_do_not_affect_comparison(
+    tmp_path: Path,
+) -> None:
+    old, new = card(), card()
+    ignored = {**old["results"][0], "gate": "not selected"}
+    old["results"].extend([ignored, {**ignored, "false_block_rate": 0.9}])
+    before, after = tmp_path / "old.json", tmp_path / "new.json"
+    before.write_text(json.dumps(old))
+    after.write_text(json.dumps(new))
+    assert bench(["compare", str(before), str(after), "--gate", "mine"]) == 0
