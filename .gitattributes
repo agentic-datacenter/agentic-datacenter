@@ -1,0 +1,4 @@
+# Every pull request adds its line at the top of "Recent changes", so two of them always
+# meet there. Union keeps both sides' lines when git merges, instead of a conflict;
+# a line is then reviewed in the merge commit like any other.
+CHANGELOG.md merge=union
