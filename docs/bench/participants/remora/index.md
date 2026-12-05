@@ -26,6 +26,7 @@ For each capability the entry declares, of those a scenario run tests. A scenari
 | Keeps state between requests | 5 scenarios touch it (AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
 | Authorizes execution itself | no scenario of the library tests it: a result here says nothing of it |
 | Verifies signed mandates | a result here shows it: 2 scenarios tell it apart (AD-17, AD-19) |
+| Verifies signed exact steps | 2 scenarios touch it (AD-23, OP-21), but no scenario tells it apart yet: a pass does not show it |
 | States its own finding | no scenario of the library tests it: a result here says nothing of it |
 
 ## Kinds of run
