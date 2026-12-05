@@ -635,11 +635,15 @@ def _compare_coverage(
         key = (gate, agent)
         if key not in after:
             reasons.append(f"{gate}, {agent}: missing from the current card")
-        elif not any(
-            before[key].get(name) is not None and after[key].get(name) is not None
-            for name, _, _ in COMPARED
-        ):
-            reasons.append(f"{gate}, {agent}: no measured figures in common")
+        else:
+            measured = [
+                (name, title) for name, title, _ in COMPARED if before[key].get(name) is not None
+            ]
+            if not measured:
+                reasons.append(f"{gate}, {agent}: no measured baseline figures")
+            for name, title in measured:
+                if after[key].get(name) is None:
+                    reasons.append(f"{gate}, {agent}: missing figure: {title}")
     return reasons
 
 
