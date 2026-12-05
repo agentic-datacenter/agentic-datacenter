@@ -80,7 +80,7 @@ As each system's maintainers stated it in their entry, in a table for each role,
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
 | Verifies signed mandates |  | declared yes | declared yes |
-| Verifies signed exact steps | declared yes |  |  |
+| Verifies signed exact steps | declared yes |  | declared yes |
 | Verifies signed readings |  | declared no | declared no |
 | States its own finding |  | declared yes | declared yes |
 | Verifies who is asking |  |  |  |
