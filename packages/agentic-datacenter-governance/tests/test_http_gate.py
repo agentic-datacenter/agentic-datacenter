@@ -224,11 +224,24 @@ def test_the_published_schema_matches_what_the_binding_sends_and_reads() -> None
         ("permit", Verdict.ALLOW), ("Admitted", Verdict.ALLOW), ("block", Verdict.DENY),
         ("forbid", Verdict.DENY), ("ask", Verdict.VERIFY), ("require-approval", Verdict.VERIFY),
         ("ESCALATE", Verdict.VERIFY), ("skip", Verdict.ABSTAIN), ("out of scope", Verdict.ABSTAIN),
-        ("VERIFY", Verdict.VERIFY), ("defer", None), ("modify", None),
+        ("VERIFY", Verdict.VERIFY), ("defer", None), ("modify", None), ("PASS", Verdict.ALLOW),
+        ("passed", Verdict.ALLOW), ("attenuate", None), ("allow_with_caps", None),
     ],
 )  # fmt: skip
 def test_a_service_may_answer_in_its_own_words(word: str, verdict: Verdict | None) -> None:
     assert read_verdict(word) is verdict
+
+
+@pytest.mark.req("ADC-GOV-008")
+@pytest.mark.parametrize("word", ["attenuate", "narrowed", "ALLOW_WITH_CAPS"])
+def test_a_narrowing_answer_is_not_read_as_allow_and_says_what_to_answer(word: str) -> None:
+    """Allowing a smaller step is no verdict here: read as ALLOW, the larger step would run."""
+    handler = _answering(lambda body: {"schema": SCHEMA, "verdict": word, "reasons": ["cap"]})
+    for url in _serve(handler):
+        decision = HttpGate(url).evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ABSTAIN
+    said = " ".join(decision.reasons)
+    assert "narrow" in said and "DENY" in said and "ALLOW" in said
 
 
 @pytest.mark.req("ADC-GOV-008")

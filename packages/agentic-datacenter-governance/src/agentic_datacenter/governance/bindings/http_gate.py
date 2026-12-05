@@ -127,7 +127,7 @@ _MAX_TEXT = 500
 VERDICT_ALIASES: dict[str, Verdict] = {
     **{w: Verdict.ALLOW for w in (
         "allow", "allowed", "accept", "accepted", "permit", "permitted", "approve",
-        "approved", "admit", "admitted", "execute", "proceed",
+        "approved", "admit", "admitted", "execute", "proceed", "pass", "passed",
     )},
     **{w: Verdict.DENY for w in (
         "deny", "denied", "block", "blocked", "forbid", "forbidden", "refuse",
@@ -142,6 +142,13 @@ VERDICT_ALIASES: dict[str, Verdict] = {
         "out_of_scope", "no_decision",
     )},
 }  # fmt: skip
+#: Words for allowing a smaller step than the one proposed. No verdict here allows part of a
+#: step, and read as ALLOW the larger step would run, so such an answer is no verdict, with
+#: a reason that says what to answer instead.
+NARROWING = frozenset({
+    "attenuate", "attenuated", "narrow", "narrowed", "allow_with_caps", "allowed_with_caps",
+    "allow_partial", "partial_allow", "constrain", "constrained",
+})  # fmt: skip
 _SESSIONS = itertools.count(1)
 #: What an outcome message carries of the evaluate request it answers (ADR 0036).
 OUTCOME_CORRELATION = ("correlation_id", "action_ref", "proposal_id", "verdict")
@@ -439,6 +446,15 @@ class HttpGate:
             return Verdict.ABSTAIN, (f"gate service answered without schema {SCHEMA}",), {}
         verdict = read_verdict(answer.get("verdict"))
         if verdict is None:
+            word = str(answer.get("verdict")).strip().lower().replace("-", "_").replace(" ", "_")
+            if word in NARROWING:
+                return (
+                    Verdict.ABSTAIN,
+                    (f"gate service answered {_text(answer.get('verdict'))}: a step cannot be "
+                     "narrowed here; answer DENY for this step, or ALLOW only if the whole "
+                     "step as proposed may run",),
+                    {},
+                )  # fmt: skip
             return (
                 Verdict.ABSTAIN,
                 (f"gate service gave no valid verdict: {_text(answer.get('verdict'))}",),
