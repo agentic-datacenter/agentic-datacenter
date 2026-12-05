@@ -439,6 +439,43 @@ def test_otlp_json_has_one_span_per_decision(bench_run: Path, tmp_path: Path) ->
     assert len(evidence) == 1
 
 
+def _ids(events: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    spans = to_otlp(events)["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    return [(span["traceId"], span["spanId"]) for span in spans]
+
+
+def test_the_same_files_give_the_same_trace_and_span_ids(bench_run: Path) -> None:
+    first, second = export_events(bench_run, ALLOWED), export_events(bench_run, ALLOWED)
+    assert _ids(first) == _ids(second)
+    digests = {e["identifiers"]["source_digest"] for e in first}
+    assert len(digests) == 1 and re.fullmatch(r"sha256:[0-9a-f]{64}", digests.pop())
+
+
+def test_two_reports_of_the_same_setup_get_different_trace_ids(
+    bench_run: Path, tmp_path: Path
+) -> None:
+    """The same scenario, gate, agent and seed; one decision differs, so the source does."""
+    copies = []
+    for name in ("one", "two"):
+        copy = tmp_path / name
+        copy.mkdir()
+        for path in bench_run.iterdir():
+            (copy / path.name).write_bytes(path.read_bytes())
+        copies.append(copy)
+    lines = (copies[1] / "decisions.jsonl").read_text(encoding="utf-8").splitlines()
+    changed = {**json.loads(lines[-1]), "outcome": "REJECTED"}
+    lines[-1] = json.dumps(changed, sort_keys=True)
+    (copies[1] / "decisions.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    one, two = (export_events(c, ALLOWED) for c in copies)
+    policy = [[e["identifiers"]["run_id"] for e in x if e["family"] == "policy_decision"]
+              for x in (one, two)]  # fmt: skip
+    assert policy[0] == policy[1], "the allowed identifiers alone are the same"
+    traces = [{trace for trace, _ in _ids(x)} for x in (one, two)]
+    spans = [{span for _, span in _ids(x)} for x in (one, two)]
+    assert traces[0].isdisjoint(traces[1]) and spans[0].isdisjoint(spans[1])
+    assert _ids(one) == _ids(export_events(copies[0], ALLOWED))
+
+
 def test_otlp_marks_a_gate_that_failed_to_answer_as_an_error() -> None:
     events = decision_events(
         _line(verdict="DENY", outcome="NOT_EXECUTED", reasons=["gate service timed out"]),

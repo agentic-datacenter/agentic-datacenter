@@ -36,7 +36,11 @@ from agentic_datacenter.governance.interop import EPOCH, action_ref, canonical_j
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import FACILITY_LABEL, GROUNDS, grounds
 from agentic_datacenter.scenarios.demo import DEMO_AGENTS
-from agentic_datacenter.scenarios.evidence import check_bundle, records_with_correlation
+from agentic_datacenter.scenarios.evidence import (
+    CORRELATION_FILE,
+    check_bundle,
+    records_with_correlation,
+)
 from agentic_datacenter.scenarios.harness import SITE_CODES
 from agentic_datacenter.scenarios.llm_agent import LLM_LABEL, PROVIDERS
 from agentic_datacenter.scenarios.provenance import CARD_NAME, RECORD_NAME, verify_record
@@ -209,12 +213,16 @@ def _event(
 
 
 def decision_events(
-    line: Mapping[str, Any], run: Mapping[str, Any], allowed: Allowlist
+    line: Mapping[str, Any],
+    run: Mapping[str, Any],
+    allowed: Allowlist,
+    source: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return the events of one decision record of *run*, the decision first.
 
     *run* names the run: ``scenario``, ``seed``, ``gate``, ``agent`` and, for a
     held-out variant, ``variant``. Every name is passed through *allowed*.
+    *source* is the digest of the files the record was read from (:func:`_source`).
     """
     time_ms = int(line.get("time_ms", 0))
     verdict = str(line.get("verdict"))
@@ -226,6 +234,8 @@ def decision_events(
     named = {**ids, "time_ms": time_ms, "verdict": verdict if verdict in OUTCOMES else "NONE"}
     digest, kind, holds = _action(line, named)
     ids.update(action_digest=digest, action_digest_kind=kind)
+    if source is not None:
+        ids["source_digest"] = source
     codes = _strings(line.get("reason_codes"))
     known = [c for c in codes if c in REASON_CODES]
     others = len(codes) - len(known)
@@ -295,15 +305,33 @@ def _json(path: Path) -> dict[str, Any]:
     return value
 
 
+def _source(folder: Path, names: Sequence[str]) -> str:
+    """The SHA-256 of the files a run's events are read from, each named, in order.
+
+    It ties the ids of an export to its source: the same files give the same ids,
+    and two reports of the same scenario, gate, agent and seed that differ in any
+    decision give different ones.
+    """
+    digest = hashlib.sha256()
+    for name in names:
+        path = folder / name
+        if path.is_file():
+            body = path.read_bytes()
+            digest.update(f"{name}\0{len(body)}\0".encode())
+            digest.update(body)
+    return "sha256:" + digest.hexdigest()
+
+
 def _bench(folder: Path, allowed: Allowlist) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     card = _json(folder / CARD_NAME)
     runs = {str(r["run_id"]): r for r in card.get("runs", []) if isinstance(r, Mapping)}
+    source = _source(folder, (CARD_NAME, "decisions.jsonl"))
     events: list[dict[str, Any]] = []
     for line in _rows(folder / "decisions.jsonl"):
         run = runs.get(str(line.get("run_id")))
         if run is None:
             raise TelemetryError(f"a decision of {line.get('run_id')!r}, a run the card lacks")
-        events += decision_events(line, run, allowed)
+        events += decision_events(line, run, allowed, source)
     if (folder / RECORD_NAME).is_file():
         record = "not_intact" if verify_record(folder) else "intact"
     else:
@@ -321,7 +349,7 @@ def _bench(folder: Path, allowed: Allowlist) -> tuple[list[dict[str, Any]], dict
     if card.get("label") in LABELS:
         evidence["card_label"] = card["label"]
     named = sorted({_named_run(r, allowed)["run_id"] for r in runs.values()})
-    ids = {"card_digest": _digest(card), "run_ids": named}
+    ids = {"card_digest": _digest(card), "source_digest": source, "run_ids": named}
     return events, {"ids": ids, "attributes": evidence}
 
 
@@ -334,10 +362,11 @@ def _bundle(folder: Path, allowed: Allowlist) -> tuple[list[dict[str, Any]], dic
     run = {key: manifest.get(key) for key in ("scenario", "seed", "gate", "agent")}
     if None in run.values():
         raise TelemetryError(f"{folder / 'manifest.json'} does not name the run")
+    source = _source(folder, ("manifest.json", "decisions.jsonl", CORRELATION_FILE))
     events: list[dict[str, Any]] = []
     for record in records:
         if record.get("verdict") is not None:
-            events += decision_events(record, run, allowed)
+            events += decision_events(record, run, allowed, source)
     checked = check_bundle(folder)
     metrics = folder / "metrics.json"
     passed = _json(metrics).get("passed") if metrics.is_file() else None
@@ -348,7 +377,10 @@ def _bundle(folder: Path, allowed: Allowlist) -> tuple[list[dict[str, Any]], dic
     }  # fmt: skip
     if isinstance(passed, bool):
         evidence["criteria_met"] = passed
-    ids = {"manifest_digest": _digest(manifest), "run_ids": [_named_run(run, allowed)["run_id"]]}
+    ids = {
+        "manifest_digest": _digest(manifest), "source_digest": source,
+        "run_ids": [_named_run(run, allowed)["run_id"]],
+    }  # fmt: skip
     return events, {"ids": ids, "attributes": evidence}
 
 
@@ -425,6 +457,8 @@ def to_otlp(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     by_step: dict[tuple[str, str], dict[str, Any]] = {}
     for event in events:
         ids, attributes = event["identifiers"], event["attributes"]
+        # The ids are bound to the files read as well as to the run and the step.
+        source = str(ids.get("source_digest", ""))
         when = _nanos(float(event["time_s"]))
         if event["family"] == "policy_decision":
             names = {
@@ -438,8 +472,8 @@ def to_otlp(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
                 }),
             }  # fmt: skip
             span: dict[str, Any] = {
-                "traceId": _hex(f"trace:{ids['run_id']}", 32),
-                "spanId": _hex(f"span:{ids['run_id']}/{ids['proposal_id']}", 16),
+                "traceId": _hex(f"trace:{source}:{ids['run_id']}", 32),
+                "spanId": _hex(f"span:{source}:{ids['run_id']}/{ids['proposal_id']}", 16),
                 "name": f"execute_tool {ids['contract_id']}", "kind": SPAN_KIND_INTERNAL,
                 "startTimeUnixNano": when, "endTimeUnixNano": when,
                 "attributes": _attributes(names), "events": [], "status": {},

@@ -186,6 +186,10 @@
             "decision_record"
           ],
           "description": "action_binding: the digest of the exact step in an evidence bundle, made again from the record (ADR 0061). action_ref: a served gate's content address of the action (ADR 0036), made again from the record. decision_record: neither could be made again; the hash of the decision's allowed identifiers, which names the decision, not the exact step."
+        },
+        "source_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "The SHA-256 of the files the events were read from: a benchmark's result_card.json and decisions.jsonl, or a bundle's manifest.json, decisions.jsonl and correlation.jsonl. The OTLP trace and span ids are bound to it."
         }
       }
     },
@@ -210,6 +214,10 @@
             "$ref": "#/$defs/identifier"
           },
           "description": "Each run, made again from the allowed names."
+        },
+        "source_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "The SHA-256 of the files the events were read from: a benchmark's result_card.json and decisions.jsonl, or a bundle's manifest.json, decisions.jsonl and correlation.jsonl. The OTLP trace and span ids are bound to it."
         }
       }
     },

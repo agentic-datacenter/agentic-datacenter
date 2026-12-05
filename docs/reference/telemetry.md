@@ -27,7 +27,7 @@ Each event is one JSON object. The schema is [`telemetry-v1.schema.json`](teleme
 
 ### `policy_decision`
 
-One event per decision of a gate. Identifiers: `run_id`, `scenario`, `seed`, `gate`, `agent`, `proposal_id`, `contract_id`, and `action_digest` with its `action_digest_kind`. Each name is one ADC holds, or a fixed word in its place (see [the allowlist](#what-is-exported-the-allowlist)). Attributes: `outcome`, `adc_verdict`, `reason_codes`, `reason_codes_other`, `grounds`, and `action_ref_holds` for a served gate whose record holds the arguments.
+One event per decision of a gate. Identifiers: `run_id`, `scenario`, `seed`, `gate`, `agent`, `proposal_id`, `contract_id`, and `action_digest` with its `action_digest_kind`. Every event of a decision also has `source_digest` (see [OpenTelemetry-compatible JSON](#opentelemetry-compatible-json)). Each name is one ADC holds, or a fixed word in its place (see [the allowlist](#what-is-exported-the-allowlist)). Attributes: `outcome`, `adc_verdict`, `reason_codes`, `reason_codes_other`, `grounds`, and `action_ref_holds` for a served gate whose record holds the arguments.
 
 The latency of a gate's answer is not recorded by ADC, so `latency_ms` is not written.
 
@@ -55,7 +55,7 @@ One event per decision: whether the step was carried out and how it ended.
 
 ### `evidence_lifecycle`
 
-One event per folder, after the others. Its `time_s` is the time of the last decision. Identifiers: the hash of the card or of the manifest, and the run ids. Attributes:
+One event per folder, after the others. Its `time_s` is the time of the last decision. Identifiers: the hash of the card or of the manifest, `source_digest`, and the run ids. Attributes:
 
 - `record`: a benchmark's `provenance.json` checked as `bench verify` checks it: `intact`, `not_intact` or `absent`.
 - `bundle`: a bundle's manifest checked as `scenario verify` checks it: `intact` or `not_intact`. `absent` for a benchmark.
@@ -86,7 +86,11 @@ Where a served gate's record holds the arguments, `action_ref_holds` says whethe
 
 ## What is exported: the allowlist
 
-Only what ADC itself names is exported. A string a gate, its service or an agent supplied is never passed on, however short or well formed it is. Each field is one of these, or a fixed word in its place:
+Only what ADC itself names is exported. A string a gate, its service or an agent supplied is never passed on, however short or well formed it is.
+
+Two parts of the allowlist are local to the machine that exports. Gate names are those registered on it: every entry point of the `agentic_datacenter.gates` group installed there, built-in or from a participant's package. Contract ids are those of the contract library given to `--contracts`. Export on a machine where the run's gate is installed, with the library the run used, or the gate is `unregistered` and the contracts are `other`.
+
+Each field is one of these, or a fixed word in its place:
 
 | Field | Exported when | Otherwise |
 | --- | --- | --- |
@@ -115,7 +119,7 @@ Everything else is left out. That includes a gate's reasons, its reason codes be
 - The approval and execution events of a step are span events of its decision's span: `adc.approval.requested`, `adc.approval.approved` or `adc.approval.declined`, and `adc.action_execution`.
 - A step the gate failed to answer has status `ERROR` (2).
 - The evidence of the folder is a span of its own, `adc.evidence`.
-- The trace id is derived from the run id, and the span id from the run and the proposal, so the same run gives the same ids.
+- The trace id is derived from `source_digest` and the run id, and the span id from `source_digest`, the run and the proposal. `source_digest` is the SHA-256 of the files read: a benchmark's `result_card.json` and `decisions.jsonl`, or a bundle's `manifest.json`, `decisions.jsonl` and `correlation.jsonl`. The same files give the same ids. Two reports of the same scenario, gate, agent and seed that differ in any decision give different ids, although their allowed identifiers are the same.
 - Times are simulated time counted from the nominal anchor `2026-01-01T00:00:00Z`, as for a served gate (ADC-INT-003). They are not when the run was made.
 
 The same folder gives the same bytes in either format.
