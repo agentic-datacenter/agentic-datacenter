@@ -142,3 +142,31 @@ def test_a_published_card_of_a_command_gate_is_checked_under_the_entrys_name(cop
     card_path.write_text(renamed)
     problems = tool.offline("my_system", _result(), copy)
     assert not any("did not run" in p for p in problems), problems
+
+
+def test_a_404_is_no_attestation_only_where_the_repository_is_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """gh says HTTP 404 both for a file without attestation and for a repository not there."""
+    from types import SimpleNamespace
+
+    def gh(repo_there: bool, out: str = "[]", code: int = 1, err: str = "") -> Any:
+        def run(args: list[str], **kwargs: Any) -> Any:
+            if args[:2] == ["gh", "api"]:
+                missing = "" if repo_there else "HTTP 404: Not Found"
+                return SimpleNamespace(returncode=int(not repo_there), stdout="{}", stderr=missing)
+            said = err or "Error: HTTP 404: Not Found (https://api.github.com/x)"
+            return SimpleNamespace(returncode=code, stdout=out, stderr=said)
+
+        return run
+
+    monkeypatch.setattr(tool.subprocess, "run", gh(repo_there=True))
+    assert tool.gh_verify_strict(Path("p"), "acme/gate") == []
+    monkeypatch.setattr(tool.subprocess, "run", gh(repo_there=False))
+    with pytest.raises(tool.VerifyUnavailable, match="not found"):
+        tool.gh_verify_strict(Path("p"), "acme/gone")
+    # An answer in a form gh does not give is no answer, never an empty one.
+    for odd in ('{"not": "a list"}', '"text"', "null"):
+        monkeypatch.setattr(tool.subprocess, "run", gh(True, out=odd, code=0))
+        with pytest.raises(tool.VerifyUnavailable):
+            tool.gh_verify_strict(Path("p"), "acme/gate")
