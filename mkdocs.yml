@@ -50,6 +50,7 @@ nav:
       - Requirement-to-test matrix: reference/requirements.md
       - Invariants: reference/invariants.md
       - Scenarios and the AACP properties: reference/aacp-crosswalk.md
+      - Scenarios by the capability they test: reference/capabilities.md
       - Signed mandate statements: reference/mandate-statements.md
       - Signed action authorizations: reference/action-authorizations.md
       - The gate interface in full: reference/gate-interface.md
@@ -145,6 +146,7 @@ nav:
       - 0070 Seals scoped by what each entry declares: design/adr/0070-scoped-seals-from-entries.md
       - 0072 One budget per point for every writer: design/adr/0072-one-budget-per-point-for-every-writer.md
       - 0073 An undo counts only when it is read back: design/adr/0073-an-undo-counts-only-when-read-back.md
+      - 0074 Scenarios by the capability they test: design/adr/0074-scenarios-by-capability.md
       - 0075 A command gate may answer by exit code: design/adr/0075-a-command-gate-may-answer-by-exit-code.md
 validation:
   nav:
