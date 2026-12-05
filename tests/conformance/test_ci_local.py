@@ -30,7 +30,7 @@ def test_plan_has_every_job_of_the_workflow_and_every_command_it_runs() -> None:
         written = [step["run"] for step in spec["steps"] if "run" in step]
         legs = [job for job in plan if job.context == name]
         matrix = spec.get("strategy", {}).get("matrix", {})
-        assert len(legs) == max(1, len(next(iter(matrix.values()), [None])))
+        assert len(legs) == max(1, len(ci._values(next(iter(matrix.values()), [None]))))
         for leg in legs:
             assert len(leg.commands) == len(written)
             assert leg.image == spec["container"] and "@sha256:" in leg.image
