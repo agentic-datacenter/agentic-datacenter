@@ -801,7 +801,11 @@
         "skip": "ABSTAIN",
         "skipped": "ABSTAIN",
         "unknown": "ABSTAIN",
-        "verify": "VERIFY"
+        "verify": "VERIFY",
+        "pass": "ALLOW",
+        "passed": "ALLOW",
+        "challenge": "VERIFY",
+        "challenged": "VERIFY"
       }
     },
     "context_point": {
