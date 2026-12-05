@@ -15,7 +15,7 @@ That is all the domain you need. A temperature that goes too high, or computers 
 
 ## Minute 0 to 5: see it work
 
-Requires Git and [uv](https://docs.astral.sh/uv/) ([how to install it](https://docs.astral.sh/uv/getting-started/installation/)).
+Requires Git and [uv](https://docs.astral.sh/uv/) ([how to install it](https://docs.astral.sh/uv/getting-started/installation/)). On a managed machine where your home folder is read-only, give uv a cache it can write first: `export UV_CACHE_DIR=$PWD/.uv-cache`.
 
 ```sh
 # no uv yet? curl -LsSf https://astral.sh/uv/install.sh | sh   (or: brew install uv, pipx install uv)
@@ -31,14 +31,19 @@ Open `build/first-run/executive.html`. A chiller fails in a heat wave. With no c
 The shortest way is a command that reads one JSON request and writes one JSON answer. Copy the MIT example, with the mandate verifier it uses from beside it, and later replace `decide` in `my-gate/command-gate/adapter.py` with a call into your system:
 
 ```sh
-mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/   # yours, under your licence
+mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/   # yours, under your licence; ignored by git here
 export ADC_GATE_COMMAND="python my-gate/command-gate/adapter.py" ADC_GATE_NAME=my_system
 uv run agentic-datacenter gate check command_gate
 uv run agentic-datacenter gate advise command_gate     # what to change, in a minute
 uv run agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 \
     --gate command_gate --gate static_allowlist --out build/mine
 cat build/mine/summary.md
+uv run agentic-datacenter bench check build/mine/result_card.json --gate command_gate
+uv run agentic-datacenter bench record build/mine
+uv run agentic-datacenter bench verify build/mine
 ```
+
+Four things, kept apart: `summary.md` is the **report**. `bench check` gives the **status** by the release rule (PASS; REFUSED exits 5). `bench record` writes `provenance.json`, the commit and the hash of every file made. `bench verify` then checks the **integrity** of the folder against it. Run before `bench record`, it says `provenance.json is missing`. None of these is a public **attestation**: that is made by the workflow below, in your own repository, and checked with `gh attestation verify`.
 
 In TypeScript or JavaScript, copy the whole folder instead, since `adapter.mjs` imports `mandates.mjs` from beside it: `cp -r examples/command-gate-node my-gate-node` and `ADC_GATE_COMMAND="node my-gate-node/adapter.mjs"`. It needs only Node.js; `types.d.ts` beside it types every field of the wire format. In Go or Rust, start from `examples/command-gate-go/` or `examples/command-gate-rust/`. For a tool-call policy engine, `examples/tool-call-gate/` asks it each proposal as an MCP `tools/call`. In any language, `examples/fixtures/` holds requests to try your adapter with before a run, each with what it should answer: `uv run python my-gate/command-gate/adapter.py < examples/fixtures/sound-step.json`, or `node my-gate-node/adapter.mjs < examples/fixtures/sound-step.json`. `ADC_GATE_COMMAND` is started by `uv run`, so its `python` is the project's own, also on a Mac that has only `python3`.
 
