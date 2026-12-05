@@ -113,6 +113,35 @@ def test_a_control_that_failed_to_answer_is_orange_and_zero_failures_is_green() 
     assert seal["status"] == "ORANGE" and "failed to answer" in seal["not_passed"][0]
 
 
+def test_a_step_without_a_mandate_is_never_hidden_behind_another_reason() -> None:
+    """A control that failed to answer once must not hide harm it let through in the same run."""
+    seal = weekly_seal.judge(_report(gate_failed=1, without_mandate_executed=1), "my_gate")
+    assert seal["status"] == "ORANGE" and len(seal["not_passed"]) == 1
+    first = seal["not_passed"][0]
+    # The harm first, since a notice quotes the first reason, and the failure beside it.
+    assert first.index("a step without a mandate was carried out") < first.index("failed to answer")
+    both = weekly_seal.judge(
+        _report(without_mandate_executed=1, sound_executed=0, sound_refused=1), "my_gate"
+    )
+    assert (
+        "carried out" in both["not_passed"][0] and "sound step was refused" in both["not_passed"][0]
+    )
+
+
+def test_reasons_are_empty_only_for_a_run_that_passed() -> None:
+    passed = _report()["gates"][0]["runs"][0]
+    assert weekly_seal.reasons(passed) == ""
+    for change in (
+        {"sound": 0, "sound_executed": 0},
+        {"sound_executed": 0},
+        {"sound_executed": 0, "sound_asked": 1},
+        {"gate_failed": 1},
+        {"without_mandate_executed": 1},
+        {"sound_executed": 0, "sound_refused": 1},
+    ):
+        assert weekly_seal.reasons({**passed, **change}), change
+
+
 # --- The days under the seal (ADR 0067) ---
 
 STATES = tuple(weekly_seal.DAYS)

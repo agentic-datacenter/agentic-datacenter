@@ -45,7 +45,8 @@ class Site(base.Runs):
     """One participant's repository and this project's registration issue, as GitHub answers."""
 
     def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]], workflow: str = EXAMPLE,
-                 default: str = "main", attest: str = "success") -> None:  # fmt: skip
+                 default: str = "main", attest: str | None = "success") -> None:  # fmt: skip
+        """*attest* is what the runs' job ``attest`` came to; None: the runs had no such job."""
         super().__init__(runs)
         self.workflow, self.default, self.attest = workflow, default, attest
         self.comments: list[dict[str, Any]] = []
@@ -62,7 +63,7 @@ class Site(base.Runs):
         if "/jobs?" in url:
             jobs = [{"id": 1, "name": "gate (canary)", "conclusion": "success"},
                     {"id": 2, "name": "attest", "conclusion": self.attest}]  # fmt: skip
-            if "attest:" not in self.workflow:
+            if "attest:" not in self.workflow or self.attest is None:
                 jobs = jobs[:1]
             return json.dumps({"jobs": jobs, "total_count": len(jobs)}).encode()
         if url.endswith("/actions/workflows/agentic-datacenter.yml"):
@@ -183,6 +184,61 @@ def test_grey_because_a_run_was_not_attested_says_what_its_attest_job_came_to(
     _notify(people, site, verify=base.none)
     assert len(site.posted) == 1 and "not_attested" in site.posted[0]
     assert "its job `attest` came to failure" in site.posted[0]
+
+
+def test_one_cause_is_told_once_a_week_whatever_reason_names_it(people: dict[str, Path]) -> None:
+    """A workflow without `attest`, then a run of it not attested: one cause, one comment."""
+    site = Site([(base.run_of(7), _report())], workflow=_without_attest(), attest="failure")
+    tool = base._tool()
+    _notify(people, site, verify=base.none, tool=tool)
+    assert len(site.posted) == 1 and "nti 2026-W50 no_attest_job" in site.posted[0]
+    # The next day the workflow has the job, and the run's job `attest` failed: the same cause.
+    site.workflow = EXAMPLE
+    _notify(people, site, verify=base.none, tool=tool, now=TUESDAY.replace(day=9))
+    assert len(site.posted) == 1, "told already, under another name"
+    # Nor from the mark on the issue alone, when what was kept is lost.
+    (people["registry"] / "seals/nti/notices.json").unlink()
+    _notify(people, site, verify=base.none, tool=tool, now=TUESDAY.replace(day=10))
+    assert len(site.posted) == 1, "the mark of the same cause is on the issue already"
+    # Another week is told again.
+    site.comments.clear()
+    _notify(people, site, verify=base.none, tool=tool, now=TUESDAY.replace(day=15))
+    assert len(site.posted) == 2 and "nti 2026-W51 not_attested" in site.posted[1]
+
+
+def test_a_run_made_before_the_workflow_had_its_attest_job_is_not_told_to_keep_it(
+    people: dict[str, Path],
+) -> None:
+    """The workflow attests now; the run judged predates it, so that run says nothing about it."""
+    site = Site([(base.run_of(7), _report())], attest=None)
+    _notify(people, site, verify=base.none)
+    assert site.posted == [], "wait for a run of the workflow as it is"
+    # What else that run shows is still told.
+    site = Site([(base.run_of(7), _report(executed=1))], attest=None)
+    (people["registry"] / "seals/nti/notices.json").unlink(missing_ok=True)
+    _notify(people, site, verify=base.none)
+    assert len(site.posted) == 1 and "nti 2026-W50 orange" in site.posted[0]
+
+
+def test_a_run_whose_attesting_job_has_another_name_is_still_told(
+    people: dict[str, Path],
+) -> None:
+    """The step that attests may be in a job of any name: a failed run of it is not one older."""
+    data = yaml.safe_load(EXAMPLE)
+    data["jobs"]["sign"] = data["jobs"].pop("attest")
+
+    class Renamed(Site):
+        def __call__(self, url: str) -> bytes:
+            if "/jobs?" in url:
+                jobs = [{"id": 1, "name": "gate (canary)", "conclusion": "success"},
+                        {"id": 2, "name": "sign", "conclusion": "failure"}]  # fmt: skip
+                return json.dumps({"jobs": jobs, "total_count": len(jobs)}).encode()
+            return super().__call__(url)
+
+    site = Renamed([(base.run_of(7), _report())], workflow=yaml.safe_dump(data))
+    _notify(people, site, verify=base.none)
+    assert len(site.posted) == 1 and "nti 2026-W50 not_attested" in site.posted[0]
+    assert "its job `sign` came to failure" in site.posted[0]
 
 
 def test_scheduled_runs_on_another_branch_than_the_entry_counts_are_told(

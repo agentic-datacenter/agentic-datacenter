@@ -19,7 +19,9 @@ The seal also said what the system checks itself (signed mandates, or signed exa
 
 **3. After a seal is issued orange or grey.** The same comment is posted for the week after it, with why the seal was not green and what to change before that week's counted run. The seal stays as it was issued.
 
-**4. Idempotent.** What was told is kept in `seals/<id>/notices.json` in the registry, beside the seals, as `(week, reason)`; the comment carries a hidden mark with the same, and a mark already on the issue is not posted again. A notice after an issued seal and the preview of the same week for the same reason are one notice. At most one comment a day for a system. A report's recount is kept by its hash, so it runs once.
+**4. Idempotent.** What was told is kept in `seals/<id>/notices.json` in the registry, beside the seals, as `(week, reason)`; the comment carries a hidden mark with the same, and a mark already on the issue is not posted again. A notice after an issued seal and the preview of the same week for the same reason are one notice. Reasons that ask for the same change are one cause, told once for a week between them, by what was kept and by the marks on the issue: `no_attest_job` and `not_attested` are both the job `attest` (added 2026-12-04, after issue 89 was told both a day apart). At most one comment a day for a system.
+
+**4a. A run older than the workflow.** When the workflow file has a step that attests the report and the run judged had no job `attest`, the run was made before the job was added. It says nothing about whether the next run is attested, so it gives no `not_attested` notice; its report is still judged for everything else, and the next run with the job is judged as usual. A report's recount is kept by its hash, so it runs once.
 
 **5. Nothing when it is green again.** No comment says a warning is resolved. The next seal says it, at the fixed address every participant already has; a "resolved" line from a preview could be read as a promise about a run not made yet.
 
