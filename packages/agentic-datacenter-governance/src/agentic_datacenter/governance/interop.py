@@ -319,7 +319,8 @@ def merge_receipts(
     A system may write one line when it decides and another when it is told
     the outcome. A later line adds fields; it never replaces one, except an outcome
     the control path moved on (``OUTCOME_MAY_FOLLOW``): the last one stands, and is
-    what is compared with the record.
+    what is compared with the record. Lines are read in the order of the file, which
+    is the order they were written in; an outcome that is not a word is a conflict.
     """
     out: dict[str, dict[str, Any]] = {}
     conflicts: dict[str, list[str]] = {}
@@ -331,7 +332,12 @@ def merge_receipts(
                 continue  # each line carries its own
             if field_name in merged and merged[field_name] != value:
                 earlier = merged[field_name]
-                if field_name == "outcome" and value in OUTCOME_MAY_FOLLOW.get(str(earlier), ()):
+                if (
+                    field_name == "outcome"
+                    and isinstance(earlier, str)
+                    and isinstance(value, str)
+                    and value in OUTCOME_MAY_FOLLOW.get(earlier, ())
+                ):
                     merged[field_name] = value
                 else:
                     conflicts.setdefault(key, []).append(f"conflicting {field_name}")
