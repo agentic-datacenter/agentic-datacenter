@@ -570,3 +570,12 @@ def test_a_part_starts_its_longest_files_first() -> None:
         "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py", "tests/a.py", "tests/a.py",
     ]  # fmt: skip
     assert order.index(3) < order.index(4) and order.index(0) < order.index(1)
+
+
+def test_every_commit_of_main_runs_and_a_pull_request_keeps_only_its_newest_run() -> None:
+    """One group per ref kept only the newest pending run on main (dot#16, R3)."""
+    flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text(encoding="utf-8"))
+    group = flow["concurrency"]["group"]
+    assert "github.sha" in group and "github.ref" in group
+    assert group.index("pull_request") < group.index("github.ref") < group.index("github.sha")
+    assert flow["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
