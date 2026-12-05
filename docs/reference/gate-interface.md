@@ -35,12 +35,13 @@ What the binding does not leave to the service:
 | `ADC_GATE_TIMEOUT_S` | Seconds to wait for an answer, default 10. |
 | `ADC_GATE_ALLOW_REMOTE=1` | Allow a URL outside loopback. |
 
-Four more things a service may use or should know:
+Five more things a service may use or should know:
 
 - **Its own words.** Answer `permit`, `block`, `forbid`, `ask`, `escalate`, `require_approval`, `skip` or another word listed under `verdict_aliases` in the schema. Each is read as the Agentic-Datacenter verdict it means, and your word is kept on the decision.
 - **The tool-call view.** `tool_call` carries the same proposal as `name`, `arguments` and the concrete `writes`, for a gate that decides on the action itself rather than on an intent contract.
 - **Fields you do not know.** Ignore them. An optional field can be added to a request within a version of the wire format, as `mandate` was; nothing that is there today is removed or changes its meaning.
 - **A command instead of a URL.** Attach as `command_gate` with `ADC_GATE_COMMAND="my-hook --flag"`. Agentic-Datacenter runs the command once per request, writes `{"endpoint": "/evaluate", "request": ...}` to its standard input, and reads the answer from its standard output. Exit status 2 with nothing written and a first line on standard error that starts with `DENY:` means `DENY`, for the reason after it, as a blocking hook would. Exit status 2 without that line is a failure to answer, not a refusal: it is also what an interpreter gives for a script it cannot open.
+- **An answer by exit status.** A hook that writes no JSON can answer with its exit status when `ADC_GATE_EXIT_CODES=1` is set: 0 means `ALLOW` and 2 means `DENY`. The first three lines on standard error are the reasons, or `exit code 0 from the gate command` (or `2`) when there are none. JSON on standard output is still read first, and with exit status 0 any JSON is read as JSON, so JSON in a format of its own is a failure to answer, not `ALLOW`. Any other exit status, a timeout or a crash is a failure to answer, never `ALLOW`. The decision records `answered_by: exit_code` and `exit_code`. Set it only for a command you trust to exit 2 on purpose: an interpreter that cannot open its script also exits 2, and is then counted as a refusal ([ADR 0075](../design/adr/0075-a-command-gate-may-answer-by-exit-code.md), [example](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-exit-code/README.md)).
 
 ## A binary gate and approvals
 

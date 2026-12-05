@@ -112,7 +112,8 @@ class NotAssessed(Exception):
         if self.kind == "not_json":
             return (
                 "the adapter's answer was not JSON: write one JSON answer to standard output, "
-                "and logs to standard error"
+                "and logs to standard error; for an adapter that answers by exit status 0 or 2, "
+                "set ADC_GATE_EXIT_CODES=1"
             )
         return "the adapter gave no valid answer: run `gate check` to see why"
 

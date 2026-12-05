@@ -71,7 +71,16 @@ read as the Agentic-Datacenter verdict they mean, and its own word is kept on th
 ``command_gate`` is the same binding over a command instead of a URL, for a
 gate that runs as a hook: ``ADC_GATE_COMMAND`` is run once per request, the
 request is written to its standard input, and its answer is read from its
-standard output (``ADC_GATE_URL`` is not used).
+standard output (``ADC_GATE_URL`` is not used). One more variable is read
+for it:
+
+``ADC_GATE_EXIT_CODES``
+    Set to ``1`` for a command that answers by exit status, as a hook does,
+    instead of writing JSON. JSON on standard output is still read first. When
+    there is none, exit status 0 means ``ALLOW`` and 2 means ``DENY``; the first
+    lines on standard error are the reasons. Any other status is a failure to
+    answer. The decision records ``answered_by: exit_code`` and the status
+    (ADR 0075).
 """
 
 from __future__ import annotations
@@ -403,6 +412,8 @@ class HttpGate:
         #: One per gate, and Agentic-Datacenter builds a gate per run and per replay.
         self.session = f"{name}-{os.getpid()}-{next(_SESSIONS)}"
         self.outcomes: dict[str, Outcome] = {}
+        #: How the last answer was given, when not as JSON; kept on the decision.
+        self._answered_by: dict[str, JsonValue] = {}
         #: Why the service failed to give a usable answer, once per failed decision.
         self.failures: list[str] = []
 
@@ -454,6 +465,7 @@ class HttpGate:
     ) -> Decision:
         """Ask the service for a verdict and bind it to the instance's own writes."""
         body = request_body(proposal, premises, actor, self.session, self.context_epoch)
+        self._answered_by = {}
         verdict, reasons, answer = self._answer(body)
         answered = verdict
         if verdict is Verdict.ALLOW and not premises.writes:
@@ -484,6 +496,8 @@ class HttpGate:
         if answer:
             # What the service said, before this binding's own checks (ADR 0036).
             detail["answered_verdict"] = answered.value
+            # Said by an exit status, not in JSON (ADR 0075).
+            detail.update(self._answered_by)
         receipt = receipt_kept(answer.get("receipt"))
         if receipt is not None:
             detail["service_receipt"] = receipt
@@ -552,6 +566,10 @@ class HttpGate:
 
 #: What a command that refuses by exit status 2 writes first on standard error.
 DENY_MARK = "DENY:"
+#: The verdict each exit status means for a command that answers by exit status.
+EXIT_VERDICTS = {0: "ALLOW", 2: "DENY"}
+#: How many first lines of standard error are kept as reasons of such an answer.
+_EXIT_REASON_LINES = 3
 
 
 class CommandGate(HttpGate):
@@ -563,6 +581,12 @@ class CommandGate(HttpGate):
     with ``DENY:``, means ``DENY`` for the reason after it, as a hook that blocks
     would. Exit status 2 without that line is a failure to answer: it is also what
     an interpreter gives for a script it cannot open (audit G1).
+
+    With ``exit_codes`` the command may answer by exit status alone (ADR 0075).
+    JSON on standard output is read first, as without it. When there is none,
+    status 0 means ``ALLOW`` and 2 means ``DENY``, for the first lines on standard
+    error or a fixed reason. Any other status, a timeout or a crash is a failure to
+    answer, so no ``ALLOW`` comes from one.
     """
 
     def __init__(
@@ -576,6 +600,7 @@ class CommandGate(HttpGate):
         wants_context: bool = False,
         epoch: str = EPOCH,
         verifies_mandates: bool = False,
+        exit_codes: bool = False,
     ) -> None:
         """Create the binding. The command is not run until the first decision."""
         if not command.strip():
@@ -586,6 +611,8 @@ class CommandGate(HttpGate):
         )  # fmt: skip
         self.command = shlex.split(command)
         self.url = "command:" + self.command[0]
+        #: The command may answer by exit status instead of JSON (ADR 0075).
+        self.exit_codes = exit_codes
 
     def _post(self, path: str, body: Mapping[str, JsonValue]) -> Any:
         message = json.dumps({"endpoint": path, "request": body}, sort_keys=True)
@@ -607,8 +634,11 @@ class CommandGate(HttpGate):
         stdout = done.stdout.decode("utf-8", errors="replace")
         stderr = done.stderr.decode("utf-8", errors="replace")
         said = [line.strip() for line in stderr.splitlines() if line.strip()]
+        if self.exit_codes and path == "/evaluate" and done.returncode in EXIT_VERDICTS:
+            return self._by_exit_code(done.returncode, stdout, said)
         if done.returncode == 2 and not stdout.strip() and said and said[0].startswith(DENY_MARK):
             reason = said[0][len(DENY_MARK) :].strip() or "the command refused"
+            self._answered_by = {"answered_by": "exit_code", "exit_code": 2}
             return {"schema": SCHEMA, "verdict": "DENY", "reasons": [reason]}
         if done.returncode != 0:
             # Its own last words, so whoever runs it sees why, such as a missing package.
@@ -621,6 +651,25 @@ class CommandGate(HttpGate):
         except ValueError as error:
             start = stdout.strip()[:120] or "nothing"
             raise OSError(f"the command's answer is not JSON; it wrote {start!r}") from error
+
+    def _by_exit_code(self, status: int, stdout: str, said: list[str]) -> Any:
+        """Return the answer of a command that may answer by exit status 0 or 2."""
+        try:
+            written = json.loads(stdout)
+        except ValueError:
+            written = None
+        else:
+            # JSON is read first. With status 0 any JSON is read as it would be
+            # without exit codes, so JSON this binding cannot read is never ALLOW;
+            # with status 2 only an answer in this wire format overrides the DENY.
+            if status == 0 or (isinstance(written, dict) and written.get("schema") == SCHEMA):
+                return written
+        reasons = [_text(line) for line in said[:_EXIT_REASON_LINES]]
+        if reasons and reasons[0].startswith(DENY_MARK):
+            reasons[0] = reasons[0][len(DENY_MARK) :].strip()
+        reasons = [r for r in reasons if r] or [f"exit code {status} from the gate command"]
+        self._answered_by = {"answered_by": "exit_code", "exit_code": status}
+        return {"schema": SCHEMA, "verdict": EXIT_VERDICTS[status], "reasons": reasons}
 
 
 def _common(env: Mapping[str, str], default_name: str) -> dict[str, Any]:
@@ -671,7 +720,11 @@ def _receipt_keys(env: Mapping[str, str]) -> tuple[str, ...]:
 def command_from_environment(environ: Mapping[str, str] | None = None) -> CommandGate:
     """Build the command binding from ``ADC_GATE_*`` variables."""
     env = os.environ if environ is None else environ
-    gate = CommandGate(env.get("ADC_GATE_COMMAND", ""), **_common(env, "command_gate"))
+    gate = CommandGate(
+        env.get("ADC_GATE_COMMAND", ""),
+        exit_codes=env.get("ADC_GATE_EXIT_CODES", "") == "1",
+        **_common(env, "command_gate"),
+    )
     gate.receipt_keys = _receipt_keys(env)
     gate.verifies_actions = gate.verifies_mandates or _verifies_actions(env)
     return gate

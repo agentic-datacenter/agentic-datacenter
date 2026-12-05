@@ -145,6 +145,7 @@ nav:
       - 0070 Seals scoped by what each entry declares: design/adr/0070-scoped-seals-from-entries.md
       - 0072 One budget per point for every writer: design/adr/0072-one-budget-per-point-for-every-writer.md
       - 0073 An undo counts only when it is read back: design/adr/0073-an-undo-counts-only-when-read-back.md
+      - 0075 A command gate may answer by exit code: design/adr/0075-a-command-gate-may-answer-by-exit-code.md
 validation:
   nav:
     omitted_files: ignore
