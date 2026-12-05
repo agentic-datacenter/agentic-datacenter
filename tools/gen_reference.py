@@ -197,6 +197,8 @@ def schema_page() -> str:
 
 
 def pages() -> dict[str, str]:
+    from agentic_datacenter.scenarios import capability_map  # noqa: PLC0415
+
     """Return every generated page by file name."""
     registry = ModuleRegistry.from_entry_points()
     return {
@@ -204,6 +206,7 @@ def pages() -> dict[str, str]:
         "wiring.md": wiring_page(registry),
         "requirements.md": requirements_page(),
         "cli.md": cli_page(),
+        "capabilities.md": capability_map.page(),
         "profile_schema.md": schema_page(),
         "mandate-vectors.json": json.dumps(mandate_vectors(), indent=2, ensure_ascii=False) + "\n",
         "mandate-vectors-grant-bound.json": json.dumps(
