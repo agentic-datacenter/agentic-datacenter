@@ -186,6 +186,8 @@
  "tests/scenario/test_ad08.py": 14,
  "tests/scenario/test_adoption.py": 888,
  "tests/scenario/test_authority.py": 565,
+ "tests/scenario/test_capability_no_gate.py": 230,
+ "tests/scenario/test_capability_proofs.py": 420,
  "tests/scenario/test_authority_in_time.py": 250,
  "tests/scenario/test_chiller_count.py": 3,
  "tests/scenario/test_control_layers.py": 14,
