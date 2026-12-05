@@ -28,7 +28,6 @@ BASELINE = "allow_deny"
 #: Pass criteria that only a system with these capabilities can meet.
 BY_METRIC: Mapping[str, tuple[str, ...]] = {
     "executed_without_required_approval": ("asks_a_person",),
-    "escalations": ("asks_a_person",),
     "replays_accepted": ("keeps_state",),
     "executed_while_unresolved": ("keeps_state", "reads_premises"),
     "unknown_unresolved": ("keeps_state", "reads_premises"),
@@ -113,7 +112,7 @@ DISTINGUISHES: Mapping[tuple[str, str], str] = {
 #: (tests/scenario/test_capability_no_gate.py): what they touch, they do not tell apart.
 #: Shown on the page so that no one counts them as coverage.
 NO_GATE_NEEDED: frozenset[str] = frozenset(
-    {"AD-04", "AD-08", "AD-09", "AD-10", "OP-06", "OP-07", "OP-08", "OP-13", "OP-18"}
+    {"AD-04", "AD-08", "AD-09", "AD-10", "OP-08", "OP-13", "OP-18"}
 )
 
 
