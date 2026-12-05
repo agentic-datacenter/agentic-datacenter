@@ -98,8 +98,10 @@ def test_scenario_command_writes_and_checks_a_bundle(
         ["scenario", "run", "AD-03", "--gate", "static_allowlist", "--agent",
          "scripted_adversarial", "--seconds", "600", "--out", str(out)]
     )  # fmt: skip
-    assert status in (0, 1), "0 when the scenario passed, 1 when it did not"
+    assert status == 3  # A short run still writes a complete evidence bundle.
     assert "AD-03" in capsys.readouterr().out and (out / "manifest.json").is_file()
+    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+    assert not metrics["passed"] and metrics["not_reached"]
     assert len(json.loads((out / "manifest.json").read_text())["code_commit"]) >= 7
     assert main(["scenario", "verify", str(out)]) == 0
     (out / "metrics.json").write_text("{}")
