@@ -153,6 +153,7 @@ def test_every_system_says_what_it_brings_and_uses_and_the_page_shows_it(tmp_pat
         ({"capabilities": {"allow_deny": "sometimes"}}, "a capability is one of"),
         ({"ci": {"repository": "a/b", "workflow": "x.yml", "branch": "../main"}}, "ci is"),
         ({"ci": {"repository": "a/b", "workflow": "x.yml", "on": "main"}}, "ci is"),
+        ({"ci": {"repository": "a/b", "workflow": "x.yml", "notices": "off"}}, "ci is"),
     ):
         found = participants._problems(_entry(**changes), "their-gate", tmp_path)
         assert any(problem in p for p in found), changes
@@ -167,6 +168,8 @@ def test_every_system_says_what_it_brings_and_uses_and_the_page_shows_it(tmp_pat
     assert "(reference control)" in page and "remora" not in page.lower()
     named = _entry(ci={"repository": "a/b", "workflow": "x.yml", "branch": "master"})
     assert participants._problems(named, "their-gate", tmp_path) == []
+    quiet = _entry(ci={"repository": "a/b", "workflow": "x.yml", "notices": False})
+    assert participants._problems(quiet, "their-gate", tmp_path) == []
     # The form leaves it optional; an entry made from it may not say yet, and says so.
     assert participants._problems(_entry(provides=[]), "their-gate", tmp_path) == []
     assert "| independent | not stated |" in participants.render([_entry(provides=[])], tmp_path)

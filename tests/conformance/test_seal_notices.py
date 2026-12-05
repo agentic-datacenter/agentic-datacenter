@@ -242,6 +242,21 @@ def test_a_second_reason_waits_three_days_unless_the_counted_run_is_near(
     assert len(site.posted) == 1 and "2026-W51 branch" in site.posted[0]
 
 
+def test_an_entry_with_notices_off_is_told_nothing_and_still_sealed(
+    people: dict[str, Path],
+) -> None:
+    path = people["people"] / "nti.yaml"
+    entry = yaml.safe_load(path.read_text())
+    entry["ci"]["notices"] = False
+    path.write_text(yaml.safe_dump(entry))
+    site = Site([(base.run_of(7), _report(executed=1))], default="master")
+    tool = base._tool()
+    assert _notify(people, site, tool=tool) == [] and site.posted == []
+    issued = tool.issue(people["registry"], WEEK, site, people["people"], base.verified())
+    assert [s["status"] for s in issued] == ["ORANGE"]
+    assert _notify(people, site, tool=tool, now=TUESDAY.replace(day=9)) == []
+
+
 def test_grey_for_want_of_the_attest_job_names_it(people: dict[str, Path]) -> None:
     site = Site([(base.run_of(7), _report())], workflow=_without_attest())
     _notify(people, site, verify=base.none)

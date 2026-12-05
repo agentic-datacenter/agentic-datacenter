@@ -1161,12 +1161,16 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
 
     On its registration issue, to the one who opened it. A reason told is not told again
     while it stands (``_due``), and a system gets at most one comment in three days, one a
-    day when its counted run is near (``_quiet``). With *dry_run*, each comment is printed
+    day when its counted run is near (``_quiet``). An entry with ``ci.notices: false`` is
+    told nothing; its seal is issued as any other. With *dry_run*, each comment is printed
     and nothing is posted or kept.
     """
     now = now or datetime.now(UTC)  # noqa: TID251 - the day notices are sent, not simulated
     told = []
     for entry in entries(people):
+        if entry["ci"].get("notices") is False:
+            print(f"{entry['id']}: notices are off (ci.notices: false)")
+            continue
         seals = folder / "seals" / str(entry["id"])
         kept = seals / NOTICES
         state = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
