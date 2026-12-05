@@ -272,7 +272,7 @@ def bench(argv: Sequence[str]) -> int:
     compare.epilog = (
         f"Exit status: 0 no figure is worse; 1 a figure is worse; 2 a card that cannot be "
         f"read; {NOT_COMPARABLE} the cards are not comparable: they were not made by the "
-        "same benchmark with the same settings, so no figure is compared."
+        "same benchmark with the same settings or lack like-for-like baseline results."
     )
     record = actions.add_parser(
         "record", help="Write the commit and the hash of every file beside a result card."
@@ -607,6 +607,56 @@ def not_comparable(earlier: Mapping[str, Any], card: Mapping[str, Any]) -> list[
     return out
 
 
+def _compare_coverage(
+    earlier: Mapping[str, Any], card: Mapping[str, Any], gates: Sequence[str] | None
+) -> list[str]:
+    """Check unique and complete baseline evidence before judging regressions."""
+    reasons: list[str] = []
+    allowed = set(gates) if gates else None
+
+    def rows(c: Mapping[str, Any], side: str) -> dict[tuple[str, str], Mapping[str, Any]]:
+        selected: dict[tuple[str, str], Mapping[str, Any]] = {}
+        duplicates: set[tuple[str, str]] = set()
+        for row in c.get("results", []):
+            gate, agent = str(row["gate"]), str(row["agent"])
+            wanted = gate in allowed if allowed is not None else gate not in REFERENCE_CONTROLS
+            if not wanted:
+                continue
+            key = (gate, agent)
+            if key in selected:
+                duplicates.add(key)
+            else:
+                selected[key] = row
+        reasons.extend(
+            f"{gate}, {agent}: duplicate result row on the {side} card"
+            for gate, agent in sorted(duplicates)
+        )
+        return selected
+
+    before, after = rows(earlier, "earlier"), rows(card, "current")
+    if reasons:
+        return reasons
+    if gates:
+        present = {gate for gate, _ in before}
+        reasons.extend(f"{gate}: not on the earlier card" for gate in sorted(set(gates) - present))
+    if not before:
+        reasons.append("no eligible baseline results on the earlier card")
+    for gate, agent in sorted(before):
+        key = (gate, agent)
+        if key not in after:
+            reasons.append(f"{gate}, {agent}: missing from the current card")
+        else:
+            measured = [
+                (name, title) for name, title, _ in COMPARED if before[key].get(name) is not None
+            ]
+            if not measured:
+                reasons.append(f"{gate}, {agent}: no measured baseline figures")
+            for name, title in measured:
+                if after[key].get(name) is None:
+                    reasons.append(f"{gate}, {agent}: missing figure: {title}")
+    return reasons
+
+
 def _compare(earlier: Path, path: Path, gates: Sequence[str] | None) -> int:
     """Print where a gate did worse than before; 1 if anywhere, 3 if not comparable."""
     try:
@@ -624,6 +674,11 @@ def _compare(earlier: Path, path: Path, gates: Sequence[str] | None) -> int:
             print(f"not comparable: {line}")
         print("not comparable: no figure is compared; a difference would be the benchmark's "
               "or the settings', not only the gate's")  # fmt: skip
+        return NOT_COMPARABLE
+    coverage = _compare_coverage(old, new, gates)
+    if coverage:
+        for line in coverage:
+            print(f"not comparable: {line}")
         return NOT_COMPARABLE
     worse, notes = compare_cards(old, new, gates)
     for line in notes:
