@@ -1,8 +1,8 @@
 {
  "committed_on": "2026-12-05",
- "first_day": "2026-12-07",
+ "first_day": "2026-12-08",
  "generator": 6,
- "hash": "14678ab72e59c6d150aae827c91fcb51ed09238634bd3ec23620424c5c580982",
+ "hash": "2a20ed947d39ae8d60ba9515ab80bef77f536138417f2659a3630e3db93f58a8",
  "inputs": {
   "catalogue": "d6df611a91f7fe99950797331cd7202673623502e7742590415fe9ec70ab2e9f",
   "contracts": "15e961a2a724e8d60b19bd2f1973b8d043b5ed5f2a6786217524dc77c74ea4a6",
