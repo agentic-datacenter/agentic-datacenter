@@ -220,6 +220,26 @@ def candidates(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def why_none(entry: Mapping[str, Any]) -> str:
+    """Why an entry has no result to read now, in words a participant can act on."""
+    repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
+    on = str(entry["ci"].get("branch") or "main")
+    since = RESULTS_FROM[:10]
+    eligible = [r for r in _all_runs(repository, workflow) if r.get("head_branch") == on
+                and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"
+                and str(r.get("created_at", "")) >= RESULTS_FROM]  # fmt: skip
+    if not eligible:
+        return (f"no scheduled or started run on {on} since {since}. A month's result comes "
+                "from the first such run: the workflow's monthly schedule, or Run workflow "
+                "with result")  # fmt: skip
+    if not any(_result_artifact(repository, r) for r in eligible):
+        n = len(eligible)
+        return (f"{n} run{'s' if n != 1 else ''} on {on} since {since}, none with a result "
+                f"artifact ({ARTIFACT}<run>): start one with result, and check that the "
+                "workflow has the job result of examples/ci/agentic-datacenter.yml")  # fmt: skip
+    return "the newest month's result is listed already"
+
+
 def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: Path = REPO,
          dry_run: bool = False) -> tuple[str | None, list[str]]:  # fmt: skip
     """Check one run's result and propose it; return the pull request and any problems."""
@@ -296,6 +316,10 @@ def sync(repo: Path = REPO, dry_run: bool = False) -> list[str]:
             done.append(f"{entry['id']}: its runs could not be read: {type(exc).__name__}")
             continue
         if not found:
+            try:
+                done.append(f"{entry['id']}: no result to read: {why_none(entry)}")
+            except Exception as exc:  # noqa: BLE001 - only the reason could not be read
+                done.append(f"{entry['id']}: no result to read ({type(exc).__name__})")
             continue
         try:
             pull, problems = take(path, entry, found[0], repo, dry_run)
