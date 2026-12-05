@@ -53,6 +53,26 @@ A request holds the proposal, the premises and who is asking. An answer is a ver
 
 `summary.md` puts your system beside two reference controls, no control and limits only: harmful steps let through, sound steps blocked, people asked.
 
+### On Windows, in PowerShell
+
+Run the Git and uv setup above in PowerShell. Then, from the repository root, use this block instead of the one above. Stop if a command reports an error.
+
+```powershell
+New-Item -ItemType Directory -Force -Path my-gate | Out-Null
+Copy-Item -Recurse -LiteralPath examples/command-gate,examples/mandate-verifier -Destination my-gate
+$env:ADC_GATE_COMMAND = 'python my-gate/command-gate/adapter.py'
+$env:ADC_GATE_NAME = 'my_system'
+uv run agentic-datacenter gate check command_gate
+uv run agentic-datacenter gate advise command_gate
+uv run agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 --gate command_gate --gate static_allowlist --out build/mine
+Get-Content build/mine/summary.md
+uv run agentic-datacenter bench check build/mine/result_card.json --gate command_gate
+uv run agentic-datacenter bench record build/mine
+uv run agentic-datacenter bench verify build/mine
+```
+
+For the authority scenarios below, set `$env:ADC_GATE_VERIFIES_MANDATES = '1'` instead of `export`, and put the benchmark command on one line.
+
 ## Minute 15 to 30: the part that is about authority
 
 If your system deals in identity, delegation, credentials or trust, this is where it shows. Run the scenarios in which a mandate is withdrawn, expires, is passed on, or is forged:

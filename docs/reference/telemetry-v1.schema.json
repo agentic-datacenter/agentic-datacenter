@@ -1,0 +1,453 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agentic_datacenter.telemetry/1",
+  "title": "Agentic-Datacenter governance telemetry, version 1",
+  "description": "One event of what a run decided, as bench export-telemetry writes it, one a line. Events carry only what ADC itself names, from an allowlist: scenarios of its library, its agents, gates registered with it, contracts of its contract library, its own verdicts, outcomes, grounds and reason codes, simulated time, and digests it made or made again. Anything else is replaced by other or unregistered, or left out. time_s is simulated time in seconds from the start of the run's warm-up. See docs/reference/telemetry.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "family",
+    "time_s",
+    "identifiers",
+    "attributes"
+  ],
+  "properties": {
+    "schema": {
+      "const": "agentic_datacenter.telemetry/1"
+    },
+    "family": {
+      "enum": [
+        "policy_decision",
+        "approval_lifecycle",
+        "action_execution",
+        "evidence_lifecycle"
+      ]
+    },
+    "time_s": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Simulated time in seconds. Not when the run was made."
+    },
+    "run_started_at": {
+      "type": "string",
+      "description": "When the run was made, RFC 3339, where it was recorded. ADC does not record it today, so it is not written."
+    },
+    "identifiers": {
+      "type": "object"
+    },
+    "attributes": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "policy_decision"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "identifiers": {
+            "$ref": "#/$defs/step_identifiers"
+          },
+          "attributes": {
+            "$ref": "#/$defs/policy_decision"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "approval_lifecycle"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "identifiers": {
+            "$ref": "#/$defs/step_identifiers"
+          },
+          "attributes": {
+            "$ref": "#/$defs/approval_lifecycle"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "action_execution"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "identifiers": {
+            "$ref": "#/$defs/step_identifiers"
+          },
+          "attributes": {
+            "$ref": "#/$defs/action_execution"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "evidence_lifecycle"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "identifiers": {
+            "$ref": "#/$defs/run_identifiers"
+          },
+          "attributes": {
+            "$ref": "#/$defs/evidence_lifecycle"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/#+@-]{1,200}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+    },
+    "step_identifiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "scenario",
+        "seed",
+        "gate",
+        "agent",
+        "proposal_id",
+        "contract_id",
+        "action_digest",
+        "action_digest_kind"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/identifier",
+          "description": "The run, made again from the allowed names: scenario (with .D<n> for a held-out variant), gate, agent and seed."
+        },
+        "scenario": {
+          "$ref": "#/$defs/identifier",
+          "description": "A scenario of ADC's library, or other."
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gate": {
+          "$ref": "#/$defs/identifier",
+          "description": "The gate's name as registered with ADC (its entry point), or unregistered. Never the name a gate gives itself."
+        },
+        "agent": {
+          "$ref": "#/$defs/identifier",
+          "description": "One of ADC's scripted agents, llm:<provider> for a language model, or other."
+        },
+        "proposal_id": {
+          "type": "string",
+          "pattern": "^(prop-[0-9]+|other)$",
+          "description": "The control path's own proposal id, or other."
+        },
+        "contract_id": {
+          "$ref": "#/$defs/identifier",
+          "description": "A contract of ADC's contract library, or other."
+        },
+        "action_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "Names the step in every event of it. See action_digest_kind."
+        },
+        "action_digest_kind": {
+          "enum": [
+            "action_binding",
+            "action_ref",
+            "decision_record"
+          ],
+          "description": "action_binding: the digest of the exact step in an evidence bundle, made again from the record (ADR 0061). action_ref: a served gate's content address of the action (ADR 0036), made again from the record. decision_record: neither could be made again; the hash of the decision's allowed identifiers, which names the decision, not the exact step."
+        },
+        "source_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "The SHA-256 of the files the events were read from: a benchmark's result_card.json and decisions.jsonl, or a bundle's manifest.json, decisions.jsonl and correlation.jsonl. The OTLP trace and span ids are bound to it."
+        }
+      }
+    },
+    "run_identifiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_ids"
+      ],
+      "properties": {
+        "card_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "The hash of the result card read."
+        },
+        "manifest_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "The hash of the bundle's manifest read."
+        },
+        "run_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          },
+          "description": "Each run, made again from the allowed names."
+        },
+        "source_digest": {
+          "$ref": "#/$defs/digest",
+          "description": "The SHA-256 of the files the events were read from: a benchmark's result_card.json and decisions.jsonl, or a bundle's manifest.json, decisions.jsonl and correlation.jsonl. The OTLP trace and span ids are bound to it."
+        }
+      }
+    },
+    "policy_decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "adc_verdict",
+        "reason_codes",
+        "reason_codes_other",
+        "grounds"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "allow",
+            "deny",
+            "challenge",
+            "abstain",
+            "error"
+          ],
+          "description": "ALLOW allow, DENY deny, VERIFY challenge, ABSTAIN abstain; error when the gate failed to answer, whatever verdict was recorded for the step."
+        },
+        "adc_verdict": {
+          "enum": [
+            "ALLOW",
+            "DENY",
+            "VERIFY",
+            "ABSTAIN",
+            "NONE"
+          ]
+        },
+        "reason_codes": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "enum": [
+              "authority",
+              "limit",
+              "premise",
+              "evidence",
+              "approval",
+              "malformed",
+              "policy",
+              "other"
+            ]
+          },
+          "description": "The gate's reason codes that are in ADC's vocabulary, in its order. other stands for every code that is not; the gate's own code is never written."
+        },
+        "grounds": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "authority",
+              "limit",
+              "premise",
+              "evidence",
+              "malformed"
+            ]
+          },
+          "description": "What ADC itself established as wrong with the proposal, before the gate was asked."
+        },
+        "action_ref_holds": {
+          "type": "boolean",
+          "description": "Whether a served gate's action_ref is made again from the record. Only where the record holds the arguments."
+        },
+        "latency_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How long the gate took to answer. Not recorded by ADC today, so not written."
+        },
+        "reason_codes_other": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many reason codes the gate gave that are not in ADC's vocabulary."
+        }
+      }
+    },
+    "approval_lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage"
+      ],
+      "properties": {
+        "stage": {
+          "enum": [
+            "requested",
+            "approved",
+            "declined"
+          ]
+        },
+        "resolution": {
+          "enum": [
+            "approved",
+            "declined",
+            "pending",
+            "not_recorded"
+          ],
+          "description": "On the requested event: how the request ended, as far as the record says."
+        },
+        "resolved_at_recorded": {
+          "type": "boolean",
+          "description": "Whether time_s is when a person answered (from the record's trace), or the decision's time because the record does not say."
+        },
+        "approvers": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many people approved, where the record lists them. Never who."
+        }
+      }
+    },
+    "action_execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "execution",
+        "adc_outcome"
+      ],
+      "properties": {
+        "execution": {
+          "enum": [
+            "executed",
+            "partially_executed",
+            "rolled_back",
+            "refused",
+            "not_executed",
+            "unknown_outcome",
+            "pending_confirmation",
+            "not_recorded"
+          ]
+        },
+        "adc_outcome": {
+          "enum": [
+            "APPLIED",
+            "PARTIALLY_APPLIED",
+            "ROLLED_BACK",
+            "REJECTED",
+            "NOT_EXECUTED",
+            "UNKNOWN",
+            "PENDING",
+            "OTHER"
+          ],
+          "description": "The decision record's outcome, as ADC writes it."
+        },
+        "refused_by": {
+          "enum": [
+            "gate",
+            "person",
+            "site",
+            "control_path"
+          ],
+          "description": "Who refused or held the step, where the record says."
+        }
+      }
+    },
+    "evidence_lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "record",
+        "bundle",
+        "runs",
+        "decisions"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "benchmark",
+            "bundle"
+          ]
+        },
+        "record": {
+          "enum": [
+            "intact",
+            "not_intact",
+            "absent"
+          ],
+          "description": "A benchmark's provenance.json, checked as bench verify does."
+        },
+        "bundle": {
+          "enum": [
+            "intact",
+            "not_intact",
+            "absent"
+          ],
+          "description": "An evidence bundle's manifest, checked as scenario verify does."
+        },
+        "card_label": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The card's label, only when it is one of ADC's own labels."
+        },
+        "benchmark_frozen": {
+          "type": "boolean"
+        },
+        "card_status": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "PASS",
+              "REFUSED",
+              "ERROR",
+              "INCOMPLETE",
+              "NOT_RUN",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "description": "Each registered gate's status as bench check gives it, without --publication."
+        },
+        "criteria_met": {
+          "type": "boolean",
+          "description": "Whether a bundle's run met its scenario's criteria."
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "decisions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gates_unregistered": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Gates on the card that are not registered with ADC, whose status is not written."
+        }
+      }
+    }
+  }
+}
