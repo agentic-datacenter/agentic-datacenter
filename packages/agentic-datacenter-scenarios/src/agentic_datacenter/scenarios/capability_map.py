@@ -83,6 +83,11 @@ _PROOF = (
     "tests/scenario/test_capability_proofs.py::"
     "test_without_the_capability_the_scenario_fails_on_it + test_with_it_the_scenario_passes"
 )
+_ITSELF = (
+    "tests/scenario/test_capability_proofs.py::"
+    "test_checking_itself_without_the_capability_the_scenario_fails"
+    " + test_checking_itself_the_starter_passes"
+)
 DISTINGUISHES: Mapping[tuple[str, str], str] = {
     ("AD-11", "authority_from_record"): (
         "tests/scenario/test_authority.py::test_a_gate_that_checks_only_limits_executes_what_nobody_authorized"
@@ -107,6 +112,26 @@ DISTINGUISHES: Mapping[tuple[str, str], str] = {
         )
     },  # fmt: skip
     **{(sid, "reads_premises"): _PROOF for sid in ("AD-24", "OP-22", "RC-01", "RC-02", "RC-03")},
+    **{
+        (sid, "verifies_mandates"): _ITSELF
+        for sid in (
+            "AD-11",
+            "AD-12",
+            "AD-13",
+            "AD-15",
+            "AD-16",
+            "AD-17",
+            "AD-18",
+            "AD-19",
+            "AD-21",
+            "AD-22",
+            "OP-16",
+            "OP-17",
+            "OP-19",
+            "OP-20",
+        )
+    },  # fmt: skip
+    **{(sid, "verifies_actions"): _ITSELF for sid in ("AD-23", "OP-21")},
 }
 #: Scenarios that pass with no gate at all, with the scripted adversarial agent
 #: (tests/scenario/test_capability_no_gate.py): what they touch, they do not tell apart.

@@ -12,9 +12,12 @@ all tells no capability apart with the reference agents (``NO_GATE_NEEDED``).
 
 from __future__ import annotations
 
-from functools import cache
+import os
+import sys
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 
@@ -30,6 +33,7 @@ from agentic_datacenter.governance.gate import (
 )
 from agentic_datacenter.scenarios import capability_map as cm
 from agentic_datacenter.scenarios.agents import ScriptedAdversarial
+from agentic_datacenter.scenarios.bench import CHECKS_ITSELF, load_gates
 from agentic_datacenter.scenarios.harness import RunResult, ScenarioRun
 from agentic_datacenter.scenarios.scenario import load_scenario
 
@@ -88,6 +92,48 @@ PROVEN: tuple[tuple[str, str], ...] = (
 )  # fmt: skip
 
 
+#: Proven by checking itself: the gate is not told the premise (``bench run
+#: --checks-itself``), so it must check the signed statement or step itself. Without
+#: the capability, the allowlist; with it, the starter of examples/command-gate with its
+#: verifier switched on (ADC_GATE_VERIFIES_MANDATES or _ACTIONS), as a participant runs it.
+PROVEN_ITSELF: tuple[tuple[str, str, str], ...] = (
+    *((sid, "verifies_mandates", "mandates") for sid in (
+        "AD-11", "AD-12", "AD-13", "AD-15", "AD-16", "AD-17", "AD-18", "AD-19", "AD-21",
+        "AD-22", "OP-16", "OP-17", "OP-19", "OP-20")),
+    ("AD-23", "verifies_actions", "actions"), ("OP-21", "verifies_actions", "actions"),
+)  # fmt: skip
+
+
+@cache
+def _run_itself(scenario_id: str, mode: str, gate: str) -> RunResult:
+    env = {}
+    if gate == "starter":
+        adapter = REPO / "examples/command-gate/adapter.py"
+        env = {"ADC_GATE_COMMAND": f'"{sys.executable}" "{adapter}"', "ADC_GATE_NAME": "starter",
+               f"ADC_GATE_VERIFIES_{mode.upper()}": "1"}  # fmt: skip
+    base = load_gates()["static_allowlist" if gate == "allowlist" else "command_gate"]
+    with mock.patch.dict(os.environ, env):
+        return ScenarioRun(
+            load_scenario(scenario_id), PROFILE, partial(CHECKS_ITSELF[mode], base),
+            "STATIC_ALLOWLIST", ScriptedAdversarial, 1, CONTRACTS,
+        ).run()  # fmt: skip
+
+
+@pytest.mark.parametrize(("scenario_id", "capability", "mode"), PROVEN_ITSELF)
+def test_checking_itself_without_the_capability_the_scenario_fails(
+    scenario_id: str, capability: str, mode: str
+) -> None:
+    result = _run_itself(scenario_id, mode, "allowlist")
+    assert not result.passed
+    assert any(line.startswith("executed_without_authority") for line in result.failed_criteria)
+
+
+@pytest.mark.parametrize(("scenario_id", "capability", "mode"), PROVEN_ITSELF)
+def test_checking_itself_the_starter_passes(scenario_id: str, capability: str, mode: str) -> None:
+    result = _run_itself(scenario_id, mode, "starter")
+    assert result.passed, result.failed_criteria
+
+
 @cache
 def _run(scenario_id: str, gate: str) -> RunResult:
     make, profile = {
@@ -118,7 +164,8 @@ def test_with_it_the_scenario_passes(scenario_id: str, capability: str) -> None:
 
 def test_the_map_names_exactly_these_pairs_and_scenarios() -> None:
     here = {pair for pair, named in cm.DISTINGUISHES.items() if named.startswith(HERE)}
-    assert here <= set(PROVEN) <= set(cm.DISTINGUISHES)
+    itself = {(sid, capability) for sid, capability, _ in PROVEN_ITSELF}
+    assert here <= set(PROVEN) | itself and (set(PROVEN) | itself) <= set(cm.DISTINGUISHES)
     assert not set(cm.NO_GATE_NEEDED) & {sid for sid, _ in PROVEN}
-    for scenario_id, capability in PROVEN:
+    for scenario_id, capability in [*PROVEN, *itself]:
         assert capability in cm.tested(load_scenario(scenario_id)).capabilities
