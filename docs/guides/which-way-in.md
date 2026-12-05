@@ -79,7 +79,7 @@ A local command needs no service or public registration. Move to the HTTP bindin
 export ADC_GATE_COMMAND="python examples/command-gate/adapter.py" ADC_GATE_NAME=example_command
 export ADC_GATE_CONTEXT=1 ADC_RECEIPTS_FILE=build/receipts.jsonl
 rm -f build/receipts.jsonl    # the starter adds to the file; start each run with none
-uv run agentic-datacenter scenario run OP-03 --gate command_gate --seconds 1800 --out build/receipts-run
+uv run agentic-datacenter scenario run OP-03 --gate command_gate --seconds 2100 --out build/receipts-run
 uv run agentic-datacenter gate verify-receipts build/receipts-run build/receipts.jsonl --require-all
 ```
 
@@ -90,7 +90,7 @@ export ADC_RECEIPTS_KEY_SEED=$(python -c "import secrets; print(secrets.token_he
 export ADC_RECEIPTS_FILE=build/receipts-signed.jsonl
 PUB=$(uv run python examples/command-gate/adapter.py --public-key)
 rm -f build/receipts-signed.jsonl
-uv run agentic-datacenter scenario run OP-03 --gate command_gate --seconds 1800 --out build/receipts-signed-run
+uv run agentic-datacenter scenario run OP-03 --gate command_gate --seconds 2100 --out build/receipts-signed-run
 uv run agentic-datacenter gate verify-receipts build/receipts-signed-run build/receipts-signed.jsonl \
     --require-all --require-signed --key "$PUB"
 ```

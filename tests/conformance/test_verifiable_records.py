@@ -150,7 +150,7 @@ def test_a_bundle_made_before_the_records_still_verifies(tmp_path: Path) -> None
 def test_scenario_run_says_criteria_not_met_apart_from_an_error(tmp_path: Path) -> None:
     met = tmp_path / "met"
     assert main(["scenario", "run", "OP-03", "--gate", "static_allowlist", "--seconds", "600",
-                 "--out", str(met)]) == 0  # fmt: skip
+                 "--out", str(met)]) == 3  # fmt: skip
     unmet = tmp_path / "unmet"
     code = main(["scenario", "run", "AD-02", "--gate", "null_gate", "--agent",
                  "scripted_adversarial", "--seconds", "1800", "--out", str(unmet)])  # fmt: skip
