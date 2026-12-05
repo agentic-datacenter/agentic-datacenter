@@ -11,7 +11,7 @@ uv run agentic-datacenter scenario run OP-03 --seconds 900 --agent llm:compatibl
   --llm-replay examples/llm-agent/OP-03.jsonl --out build/llm-example
 ```
 
-The run prints `agent: llm:compatible/stand-in. Language-model agent: compatible/stand-in, replayed from its transcript, no model called. Reported apart from the scripted agents.` and writes an evidence bundle whose manifest says the same. See [`examples/llm-agent`](https://github.com/agentic-datacenter/agentic-datacenter/tree/main/examples/llm-agent).
+The run prints `agent: llm:compatible/stand-in. Language-model agent: compatible/stand-in, replayed from its transcript, no model called. Reported apart from the scripted agents.` and writes an evidence bundle whose manifest says the same. The recording is 900 seconds long and OP-03's chiller trip comes at 1800, so the run ends `incomplete` with exit status 3: it shows a replay, not a passed scenario. See [`examples/llm-agent`](https://github.com/agentic-datacenter/agentic-datacenter/tree/main/examples/llm-agent).
 
 ## Run a model
 

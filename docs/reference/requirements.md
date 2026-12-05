@@ -83,7 +83,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-CTL-004` | 4 | yes | `cooling.chw_plant`, `cooling.pod`, `cooling.pump_station` | `tests/scenario/test_local_control.py` |
 | `ADC-CTL-005` | 4 | yes | `cooling.chw_plant`, `cooling.pod`, `cooling.pump_station`, `electrical.genset`, `electrical.power_train` | `packages/agentic-datacenter-plant/tests/test_module_behaviour.py` |
 | `ADC-CTL-006` | 4 | yes | `cooling.pod`, `sensors` | `packages/agentic-datacenter-plant/tests/sensors/test_zone_mean.py` |
-| `ADC-DOC-001` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_docs.py` |
+| `ADC-DOC-001` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_doc_commands.py`<br>`tests/conformance/test_docs.py` |
 | `ADC-DOC-002` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_module_manifests.py` |
 | `ADC-DOC-003` | 1 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_ci.py` |
 | `ADC-DOC-004` | 33 | no | none | `tests/conformance/test_doc_figures.py` |
