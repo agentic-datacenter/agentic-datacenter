@@ -730,27 +730,41 @@ def monday_time(workflow: Any) -> tuple[int, int] | None:
     return None
 
 
-def attests_report(workflow: Any) -> bool:
-    """Whether the workflow has a step attesting the weekly report, as the example's ``attest``."""
+def attesting_jobs(workflow: Any) -> list[str]:
+    """The names of the jobs with a step that attests the weekly report."""
     jobs = workflow.get("jobs") if isinstance(workflow, Mapping) else None
-    for job in jobs.values() if isinstance(jobs, Mapping) else []:
+    names: list[str] = []
+    for key, job in jobs.items() if isinstance(jobs, Mapping) else []:
         for step in (job.get("steps") or []) if isinstance(job, Mapping) else []:
             given = step.get("with") if isinstance(step, Mapping) else None
             subject = str((given or {}).get("subject-path", ""))
             if str(step.get("uses", "")).startswith("actions/attest") and REPORT in subject:
-                return True
-    return False
+                names.append(str(job.get("name") or key))
+                break
+    return names
 
 
-def _attest_jobs(entry: Mapping[str, Any], run: Mapping[str, Any], get: Get
-                 ) -> list[dict[str, Any]] | None:  # fmt: skip
-    """The run's jobs named ``attest``; None when its jobs cannot be read."""
+def attests_report(workflow: Any) -> bool:
+    """Whether the workflow has a step attesting the weekly report, as the example's ``attest``."""
+    return bool(attesting_jobs(workflow))
+
+
+def _attest_jobs(entry: Mapping[str, Any], run: Mapping[str, Any], get: Get,
+                 names: Sequence[str] = ()) -> list[dict[str, Any]] | None:  # fmt: skip
+    """The run's jobs that attest, by the workflow's *names* for them; None when unreadable.
+
+    A job of a matrix is named ``name (value)``. Without *names*, a job named ``attest``.
+    """
     repository = entry["ci"]["repository"]
     try:
         jobs = _all(get, f"{API}/repos/{repository}/actions/runs/{run['id']}/jobs?", "jobs", 2)
     except (Unreadable, Final, OSError, ValueError):
         return None
-    return [j for j in jobs if "attest" in str(j.get("name", "")).lower()]
+    if not names:
+        return [j for j in jobs if "attest" in str(j.get("name", "")).lower()]
+    return [j for j in jobs if any(str(j.get("name", "")) == n
+                                   or str(j.get("name", "")).startswith(f"{n} (")
+                                   for n in names)]  # fmt: skip
 
 
 def _attest_job(found: list[dict[str, Any]] | None) -> str:
@@ -759,7 +773,10 @@ def _attest_job(found: list[dict[str, Any]] | None) -> str:
         return ""
     if not found:
         return "the run has no job `attest`"
-    return f"its job `attest` came to {found[0].get('conclusion') or found[0].get('status')}"
+    job = found[0]
+    # The participant's name for the job, kept to what a job's name is made of.
+    name = re.sub(r"[^\w./() -]", "", str(job.get("name")))[:100]
+    return f"its job `{name}` came to {job.get('conclusion') or job.get('status')}"
 
 
 def _run_url(entry: Mapping[str, Any], run: Mapping[str, Any]) -> str:
@@ -838,7 +855,8 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
                           "weekly reports, not one", _advice("reports", entry),
                           _run_url(entry, run))  # fmt: skip
         if found:
-            return _judged(entry, run, *found[0], get, verify, folder, state)
+            return _judged(entry, run, *found[0], get, verify, folder, state,
+                           attesting_jobs(file))  # fmt: skip
     if runs:
         last = runs[0]
         return Notice("no_report", "GREY",
@@ -849,9 +867,12 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
 
 
 def _judged(entry: Mapping[str, Any], run: Mapping[str, Any], week: str, body: bytes,
-            get: Get, verify: Verify, folder: Path, state: dict[str, Any]
-            ) -> Notice | None:  # fmt: skip
-    """A run's report, judged as a seal is, as the notice it gives; None when green."""
+            get: Get, verify: Verify, folder: Path, state: dict[str, Any],
+            attesting: Sequence[str] = ()) -> Notice | None:  # fmt: skip
+    """A run's report, judged as a seal is, as the notice it gives; None when green.
+
+    *attesting* are the names of the workflow's jobs that attest the report.
+    """
     gate, link = str(entry["gate"]), _run_url(entry, run)
     report = json.loads(body)
     cache = registry.RandomnessCache(folder / registry.CACHE)
@@ -863,10 +884,10 @@ def _judged(entry: Mapping[str, Any], run: Mapping[str, Any], week: str, body: b
     # Attested as the seal checks it, by that very run, on the branch it ran on.
     on_its_branch = {**entry, "ci": {**entry["ci"], "branch": run.get("head_branch")}}
     if not attested(on_its_branch, body, run, verify):
-        jobs = _attest_jobs(entry, run, get)
+        jobs = _attest_jobs(entry, run, get, attesting)
         if jobs == []:
             # The workflow attests the report now (preview read it before this), and this
-            # run had no job `attest`: it was made before the job was added, and says
+            # run had none of the jobs that attest: it was made before they were added, and says
             # nothing about the next run. Telling to keep the job would tell what is done.
             print(f"{entry['id']}: run {run.get('run_number')} predates the workflow's job "
                   "`attest`: its attestation is judged on the next run")  # fmt: skip
