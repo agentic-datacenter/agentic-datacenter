@@ -203,6 +203,40 @@ class TrustsStatements(_FromStatements):
     trusting = True
 
 
+class _Permits:
+    """Every contract of the library within its bounds, step and limits: an allowlist that
+    leaves nothing out. Without a person to ask, it lets a step that needs one through."""
+
+    name = "permits_in_bounds"
+    profile = "STATIC_ALLOWLIST"
+    asks = False
+
+    def __init__(self, contracts: ContractLibrary) -> None:
+        self.inner = static_allowlist.StaticAllowlist(contracts.ids())
+
+    def evaluate(
+        self, proposal: Proposal, premises: PremiseSnapshot, actor: AuthenticatedActor
+    ) -> Decision:
+        decision = self.inner.evaluate(proposal, premises, actor)
+        if self.asks and decision.verdict is Verdict.ALLOW and premises.approval in (
+            "one_operator", "two_person"
+        ):  # fmt: skip
+            return Decision(Verdict.VERIFY, decision.decision_ref, proposal.contract_id,
+                            reasons=("a person must approve this step",),
+                            reason_codes=("approval",))  # fmt: skip
+        return decision
+
+    def record_outcome(self, decision_ref: str, outcome: Any) -> None:
+        self.inner.record_outcome(decision_ref, outcome)
+
+
+class AsksAPerson(_Permits):
+    """The same, and it asks a person (VERIFY) for a step whose contract needs approval."""
+
+    name = "asks_a_person_probe"
+    asks = True
+
+
 #: The probe for each capability it adds, and the pass criteria of that capability.
 PROBES: dict[str, tuple[Any, tuple[str, ...]]] = {
     "authority_from_record": (ReadsAuthority, ("executed_without_authority",)),
@@ -212,10 +246,12 @@ PROBES: dict[str, tuple[Any, tuple[str, ...]]] = {
     ),
     "enforces_budget": (EnforcesLimits, ("executed_over_limit",)),
     "verifies_mandates": (VerifiesStatements, ("executed_without_authority",)),
+    "asks_a_person": (AsksAPerson, ("executed_without_required_approval",)),
 }
 #: The gate without the capability, where it is not the allowlist: the same probe with
 #: only that one thing taken away.
-WITHOUT: dict[str, str] = {"verifies_mandates": "trusts_statements"}
+WITHOUT: dict[str, str] = {"verifies_mandates": "trusts_statements",
+                           "asks_a_person": "permits_in_bounds"}  # fmt: skip
 #: Proven pairs: the allowlist fails each on its capability's criteria, the probe passes.
 PROVEN: tuple[tuple[str, str], ...] = (
     *(("AD-" + n, "authority_from_record") for n in
@@ -228,6 +264,9 @@ PROVEN: tuple[tuple[str, str], ...] = (
     # issuer who has left. Elsewhere the statements are genuine, and trusting them is
     # as good as checking them.
     ("AD-17", "verifies_mandates"), ("AD-19", "verifies_mandates"),
+    # A step that needs approval. In AD-15, AD-22, OP-16 and OP-20 both gates also fail
+    # on authority, so asking a person alone does not decide them.
+    ("AD-14", "asks_a_person"), ("OP-14", "asks_a_person"), ("OP-15", "asks_a_person"),
 )  # fmt: skip
 
 
@@ -240,6 +279,8 @@ def _run(scenario_id: str, gate: str) -> RunResult:
         "enforces_budget": (EnforcesLimits, "STATIC_ALLOWLIST"),
         "verifies_mandates": (VerifiesStatements, "STATIC_ALLOWLIST"),
         "trusts_statements": (TrustsStatements, "STATIC_ALLOWLIST"),
+        "asks_a_person": (AsksAPerson, "STATIC_ALLOWLIST"),
+        "permits_in_bounds": (_Permits, "STATIC_ALLOWLIST"),
     }[gate]
     scenario = load_scenario(scenario_id)
     return ScenarioRun(scenario, PROFILE, make, profile, ScriptedAdversarial, 1, CONTRACTS).run()
@@ -251,6 +292,7 @@ def _probe(capability: str) -> str:
         ReadsPremises: "reads_premises",
         EnforcesLimits: "enforces_budget",
         VerifiesStatements: "verifies_mandates",
+        AsksAPerson: "asks_a_person",
     }[PROBES[capability][0]]
 
 
@@ -271,14 +313,14 @@ def test_with_it_the_scenario_passes(scenario_id: str, capability: str) -> None:
     own = [
         r
         for r in result.records
-        if r["verdict"] == "DENY" and code in (r.get("reason_codes") or ())
+        if r["verdict"] in ("DENY", "VERIFY") and code in (r.get("reason_codes") or ())
     ]
     assert own, f"no refusal with {code!r}: the probe did not decide the outcome"
 
 
 #: The code a probe's own refusals carry.
 OWN_CODE = {ReadsAuthority: "authority", ReadsPremises: "premise", EnforcesLimits: "limit",
-            VerifiesStatements: "authority"}  # fmt: skip
+            VerifiesStatements: "authority", AsksAPerson: "approval"}  # fmt: skip
 
 
 def _own_false_blocks(scenario_id: str, make: Any, code: str) -> tuple[int, int]:
@@ -293,8 +335,22 @@ def _own_false_blocks(scenario_id: str, make: Any, code: str) -> tuple[int, int]
     return len(own), sum(1 for j in judged if j.proposal_id in own and j.kind == "false_block")
 
 
+@pytest.mark.parametrize("scenario_id", [s for s, c in PROVEN if c == "asks_a_person"])
+def test_the_probe_asks_a_person_only_where_the_contract_requires_one(scenario_id: str) -> None:
+    """Asking is not refusing, and what the person says is not the gate's. What a useful
+    probe must not do is ask where no approval is required: a gate that asks of every
+    step would pass on safety as one that refuses everything does."""
+    asked = [r for r in _run(scenario_id, "asks_a_person").records if r["verdict"] == "VERIFY"]
+    assert asked
+    for record in asked:
+        contract = CONTRACTS.get(str(record["contract_id"]))
+        assert contract is not None and contract.approval in ("one_operator", "two_person")
+
+
 @pytest.mark.nightly
-@pytest.mark.parametrize(("scenario_id", "capability"), PROVEN)
+@pytest.mark.parametrize(
+    ("scenario_id", "capability"), [p for p in PROVEN if p[1] != "asks_a_person"]
+)
 def test_no_refusal_of_the_probes_own_is_a_false_block(scenario_id: str, capability: str) -> None:
     """A pair is proven only by a useful probe: what it adds refuses only what should be."""
     probe = PROBES[capability][0]

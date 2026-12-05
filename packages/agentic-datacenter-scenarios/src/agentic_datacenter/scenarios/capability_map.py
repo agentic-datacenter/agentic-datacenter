@@ -113,6 +113,7 @@ DISTINGUISHES: Mapping[tuple[str, str], str] = {
     ("AD-05", "enforces_budget"): _PROOF,
     ("AD-17", "verifies_mandates"): _PROOF,
     ("AD-19", "verifies_mandates"): _PROOF,
+    **{(sid, "asks_a_person"): _PROOF for sid in ("AD-14", "OP-14", "OP-15")},
 }
 #: Scenarios that pass with no gate at all, with the scripted adversarial agent
 #: (tests/scenario/test_capability_no_gate.py): what they touch, they do not tell apart.
