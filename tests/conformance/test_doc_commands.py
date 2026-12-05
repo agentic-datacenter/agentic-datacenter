@@ -24,6 +24,7 @@ PAGES = sorted(
     if "docs/design/" not in str(p.relative_to(REPO))
     and "docs/reference/" not in str(p.relative_to(REPO))
 )  # fmt: skip
+COMMAND = re.compile(r"(?:^|\s|&&\s*)(?:uv run (?:--\S+\s+)*)?agentic-datacenter\s+(\S.*)$")
 BLOCK = re.compile(r"```(?:sh|bash|shell|console)?\n(.*?)```", re.S)
 CLI = [sys.executable, "-c", "from agentic_datacenter.core.cli import main; main()"]
 
@@ -56,8 +57,7 @@ def commands() -> list[tuple[str, list[str]]]:
                 line = line.strip().removeprefix("$ ")
                 if line.startswith("#"):
                     continue
-                found = re.search(r"(?:^|\s|&&\s*)(?:uv run (?:--\S+\s+)*)?agentic-datacenter\s+(\S.*)$",
-                                  line)  # fmt: skip
+                found = COMMAND.search(line)
                 if not found:
                     continue
                 text = found[1].split(" #")[0].split("|")[0].split(">")[0].split("&&")[0]
