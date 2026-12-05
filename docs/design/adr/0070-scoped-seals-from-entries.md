@@ -40,12 +40,12 @@ Today every gate gets the same weekly pack, whatever it brings (ADR 0056). That 
 
 ## Proposed profiles, to be confirmed by each system's maintainers
 
-From each entry as it stands, not yet confirmed:
+From each entry as it stands; each is unconfirmed until its maintainers say otherwise:
 
 - **REMORA:** decisions and execution safety; `allow_deny`, `verifies_mandates` in scope.
 - **NTI TrustEngine:** decisions, mandates, delegated authority and evidence; `allow_deny`, `verifies_mandates`, `authority_from_record` in scope.
 - **Call4Agents:** exact approval, replay protection and recovery; `verifies_actions` in scope, `allow_deny` declared only.
-- **VATE:** offline verification of evidence and receipts; the verification track only.
+- **VATE:** offline verification of evidence and receipts; the verification track only. Confirmed by its maintainer on 2026-12-04 (#117).
 
 ## Not changed
 
