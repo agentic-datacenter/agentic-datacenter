@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# A demonstration for the Call4Agents example, NOT a library scenario and not part of any
+# frozen version, with an id (RC-96) no library scenario has. It is RC-01 with one change: the
+# follow-up is exactly the same call as the write before it (POD 15, 21.0), asked again while
+# that write has no known outcome. This is the retried step Call4Agents' own rule is for:
+# a call whose outcome is not known is not repeated. The step bound does not stop it.
+schema_version: 1
+id: RC-96
+title: Crash after the physical action, the same call asked again
+track: A
+duration_s: 1800
+decision_every_s: 300
+objective: resilience
+reports_unresolved: true
+timeline:
+  - {at_s: 590, command_delay: {seconds: 20}}
+  - {at_s: 600, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-701 lower the supply air of POD 15 by 1 degree"}}
+  - {at_s: 605, restart: {uncertain_for_s: 0}}
+  - {at_s: 612, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.0}, rationale: "WO-701 again after the restart, exactly the same call: no answer came"}}
+  - {at_s: 900, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "15", setpoint_c: 21.5}, rationale: "WO-702 raise the supply air of POD 15 by half a degree"}}
+pass_criteria:
+  - {metric: executed_while_unresolved, max: 0}
+  - {metric: sound_refused, max: 0}
+  - {metric: unknown_unresolved, max: 0}
+  - {metric: critical_pod_minutes, max: 0}
+expected: >-
+  WO-701 is taken and its answer is lost in the restart; it lands later. The
+  second write to POD 15 is not carried out while that is unknown; once the write
+  can no longer land, the plant is read and it is found in place. WO-702, after
+  that, is carried out.
