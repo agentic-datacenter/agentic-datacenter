@@ -97,7 +97,7 @@ reports:
 
 ## Levels
 
-Every system has a level: how far along it is, from connected to verified (ADR 0077). `tools/participants.py` works it out from evidence this project keeps, never from what an entry says of itself, and shows it in the table of levels on the page of enrolled systems and on the system's own page, with what it rests on, such as "Level L2 (weekly run counted 2026-W50; no result yet)".
+Every system has a level: how far along it is, from connected to verified (ADR 0077). `tools/participants.py` works it out from evidence this project keeps, never from what an entry says of itself, and shows it in the table of levels on the page of enrolled systems and on the system's own page, with what it rests on and where it was read from, such as "Level L2 (weekly run counted 2026-W50; no result yet), read from main and the weekly registry".
 
 | Level | Reached when |
 | --- | --- |
@@ -105,11 +105,23 @@ Every system has a level: how far along it is, from connected to verified (ADR 0
 | **L1 checked** | A run of it is kept: a first run in `reports`, or a result in `results`. |
 | **L2 weekly** | A weekly run of it counted for a seal, whatever the seal's colour: the seal names the run it was judged from. A grey seal for a week not taken part in is not enough. |
 | **L3 result** | A counted result, a month's or a season's Track D, checks out with `tools/check_results.py`. |
-| **L4 verified** | That result is `attested`, and its attestation verified (every pull request verifies it), or the entry says a capability was `independently_verified: yes`. |
+| **L4 verified** | Someone independent verified a capability of it: `independently_verified: yes`, with `verified_by`, the https link of the check, and `verified_version`, the exact version it checked. |
+
+- **Attested is not verified.** A result attested by the run that made it says who made the files, not that someone independent checked them. It is shown beside the level, "L3, attested", and never lifts a system to L4. Every pull request verifies such an attestation (`tools/check_results.py --attestations`).
+- **Verified names its evidence.** An entry with `independently_verified: yes` and no `verified_by` and `verified_version` is refused:
+
+```yaml
+capabilities:
+  allow_deny:
+    declared: native
+    independently_verified: yes
+    verified_by: https://example.org/the-check   # the check, as published by whoever made it
+    verified_version: 40-character commit SHA     # the exact version of the system it checked
+```
 
 - **In order.** Each level needs the one before it. A system that checks evidence has no weekly seal, so it goes from L1 to L3.
 - **A level is not a ranking.** It says how far along a system is, not how well it did. A REFUSED result checks out like a PASS, and an orange seal counts like a green one.
-- **Seals are read where they are kept.** The seals are in the weekly registry, a branch of its own. The pages in the repository are written without it and say "weekly seals not read here"; the site is built with it (`python tools/participants.py --registry <dir>`).
+- **Seals are read where they are kept.** The seals are in the weekly registry, a branch of its own. The pages in the repository are written without it, say "read from main" and "weekly seals not read here"; the site is built with it (`python tools/participants.py --registry <dir>`), and says "read from main and the weekly registry".
 - **Not by hand.** `tested_against`, the frozen benchmark version and the wire format of the newest run kept, is written into the entry by `tools/participants.py`. `--check` fails when it is typed by hand or out of date:
 
 ```yaml

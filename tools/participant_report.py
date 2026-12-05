@@ -593,10 +593,14 @@ def standing_lines(standing: Any) -> list[str]:
 
     head = f"**Level {standing.level}**" if standing.level else "**No level yet**"
     rests = participants.rests_on(standing.level, standing.evidence)
-    lines = [f"{head} ({md_escape(rests)}). How far along it is, from evidence this "
-             "project keeps; a level is not a ranking ([the levels]"
+    head += ", attested" if standing.attested else ""
+    lines = [f"{head} ({md_escape(rests)}), read {standing.read_from}. How far along it is, "
+             "from evidence this project keeps; a level is not a ranking ([the levels]"
              "(../../../design/adr/0077-participant-levels.md)).", ""]  # fmt: skip
-    lines += [f"- {e.level}: {md_escape(e.said)}" for e in standing.evidence]
+    lines += [f"- {e.level}: {md_escape(e.said)}"
+              + ("; attested by the run that made it, which says who made the files, not that "
+                 "someone independent checked them" if e.attested else "")
+              for e in standing.evidence]  # fmt: skip
     lines.append("")
     tested = standing.tested
     if tested:

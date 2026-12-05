@@ -4,13 +4,13 @@
 
 Enrolled 2026-11-30 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/117)), `independent`, offline verification (no live gate), registered version `7cd43f0e0591`, [project](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope). [Every enrolled system](../../participants.md).
 
-**Level L4** (the attestation of the result of 2026-12 verified). How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+**Level L3**, attested (result of 2026-12 checks out; no capability verified independently, with its evidence), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
 
 - L0: offline verification (no live gate), as its entry says
 - L1: result kept, 2026-12-03
 - L2: no weekly seal for a system that checks evidence (ADR 0062)
-- L3: result of 2026-12 checks out
-- L4: the attestation of the result of 2026-12 verified
+- L3: result of 2026-12 checks out; attested by the run that made it, which says who made the files, not that someone independent checked them
+- L4: no capability verified independently, with its evidence
 
 Last run against `verification-v1`, wire format `adc-native-outcomes/1`.
 

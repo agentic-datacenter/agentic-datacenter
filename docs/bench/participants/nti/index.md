@@ -4,7 +4,7 @@
 
 Enrolled 2026-11-29 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/89)), `independent`, connected as http gate, registered version `3559406b20cf`, [project](https://github.com/abisheakp197/Neutral-Trust-Infrastructure/tree/main/integrations/agentic-datacenter). [Every enrolled system](../../participants.md).
 
-**Level L1** (first run kept, 2026-12-01; weekly seals not read here). How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+**Level L1** (first run kept, 2026-12-01; weekly seals not read here), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
 
 - L0: connected as http gate, as its entry says
 - L1: first run kept, 2026-12-01

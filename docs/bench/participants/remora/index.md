@@ -4,7 +4,7 @@
 
 Enrolled 2026-11-27 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/67)), `benchmark_authors`, connected as package, registered version `d66abb1774ee`, [project](https://github.com/darklordVirtual/REMORA-research). [Every enrolled system](../../participants.md).
 
-**Level L1** (result kept, 2026-11-29; weekly seals not read here). How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+**Level L1** (result kept, 2026-11-29; weekly seals not read here), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
 
 - L0: connected as package, as its entry says
 - L1: result kept, 2026-11-29

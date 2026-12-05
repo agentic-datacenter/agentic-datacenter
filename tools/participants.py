@@ -175,6 +175,9 @@ USES = {"uses": "yes", "partial": "partly", "not_used": "no"}
 #: whether someone independent verified that.
 DECLARED = {"native": "yes", "partial": "partly", "unsupported": "no", "unknown": "unknown",
             "not_applicable": "n/a"}  # fmt: skip
+#: What an independent verification rests on (ADR 0077): the https link of the check, and
+#: the exact version of the system it checked. Required with ``independently_verified: yes``.
+EVIDENCE = ("verified_by", "verified_version")
 STATES = {
     "declared": tuple(DECLARED),
     "integrated": ("yes", "no", "not_tested"),
@@ -190,10 +193,19 @@ def capability_problem(value: Any) -> str:
     if not isinstance(value, Mapping) or "declared" not in value:
         return "a capability says at least what is declared"
     for key, given in value.items():
+        if key in EVIDENCE:
+            continue
         if key not in STATES:
-            return f"a capability says only {', '.join(STATES)}"
+            return f"a capability says only {', '.join([*STATES, *EVIDENCE])}"
         if given not in STATES[key]:
             return f"{key} is one of {', '.join(STATES[key])}"
+    if value.get("independently_verified") == "yes":
+        link, version = value.get("verified_by"), str(value.get("verified_version") or "").strip()
+        if not (isinstance(link, str) and LINK.fullmatch(link) and version):
+            return ("independently_verified: yes names verified_by and verified_version: the "
+                    "https link of the check and the exact version it checked")  # fmt: skip
+    elif set(value) & set(EVIDENCE):
+        return "verified_by and verified_version are for independently_verified: yes"
     return ""
 
 
@@ -522,8 +534,8 @@ LEVELS = (
     ("L1", "checked", "a run of it is kept: a first run or a result"),
     ("L2", "weekly", "a weekly run of it counted for a seal, whatever the seal's colour"),
     ("L3", "result", "a counted result of it, a month's or a season's, checks out"),
-    ("L4", "verified", "that result's attestation verified, or a capability of it was "
-                       "verified by someone independent"),
+    ("L4", "verified", "a capability of it was verified by someone independent, with a link "
+                       "to the check and the version checked"),
 )  # fmt: skip
 WEEK_FILE = re.compile(r"\d{4}-W\d{2}")
 
@@ -534,6 +546,9 @@ class Evidence(NamedTuple):
     level: str
     holds: bool | None
     said: str
+    #: For L3: the result is attested by the run that made it. A property, not a level:
+    #: it says who made the files, not that someone independent verified anything.
+    attested: bool = False
 
 
 Check = Callable[[Mapping[str, Any], Mapping[str, Any]], list[str]]
@@ -593,9 +608,9 @@ def level(entry: Mapping[str, Any], repo: Path = REPO, entries: Path = ENTRIES,
     said: list[Evidence] = []
     reached: str | None = None
 
-    def step(code: str, holds: bool | None, text: str) -> bool:
+    def step(code: str, holds: bool | None, text: str, attested: bool = False) -> bool:
         nonlocal reached
-        said.append(Evidence(code, holds, text))
+        said.append(Evidence(code, holds, text, attested))
         if holds:
             reached = code
         return holds is not False
@@ -643,23 +658,35 @@ def level(entry: Mapping[str, Any], repo: Path = REPO, entries: Path = ENTRIES,
         step("L3", False, wrong)
         return reached, said
     month = check_results._counted_for(good)
-    step("L3", True, f"result of {month} checks out")
-    if good.get("kind") == "attested" and check_results.RUN.fullmatch(str(good.get("run", ""))):
-        # Every pull request verifies it (pr.yml: check_results.py --attestations), so a
-        # result on main is one whose attestation verified.
-        step("L4", True, f"the attestation of the result of {month} verified")
-        return reached, said
+    # Every pull request verifies an attested result's attestation (pr.yml:
+    # check_results.py --attestations). It says who made the files, and is shown beside the
+    # level, never as one.
+    is_attested = good.get("kind") == "attested" and bool(
+        check_results.RUN.fullmatch(str(good.get("run", "")))
+    )
+    step("L3", True, f"result of {month} checks out", is_attested)
     stated = entry.get("capabilities") or {}
-    verified = [
-        key
-        for key, value in stated.items()
-        if isinstance(value, Mapping) and value.get("independently_verified") == "yes"
-    ]
+    verified = [(key, value) for key, value in stated.items()
+                if isinstance(value, Mapping) and not capability_problem(value)
+                and value.get("independently_verified") == "yes"]  # fmt: skip
     if verified:
-        step("L4", True, f"{CAPABILITIES.get(verified[0], verified[0])} verified independently")
+        key, value = verified[0]
+        version = str(value["verified_version"])[:12]
+        step("L4", True, f"{CAPABILITIES.get(key, key)} verified independently, at {version} "
+                         f"({value['verified_by']})")  # fmt: skip
     else:
-        step("L4", False, "no attestation verified and no capability verified independently")
+        step("L4", False, "no capability verified independently, with its evidence")
     return reached, said
+
+
+def attested(evidence: Sequence[Evidence]) -> bool:
+    """Whether the result a level rests on is attested: a property beside the level."""
+    return any(e.attested and e.holds for e in evidence)
+
+
+def read_from(registry: Path | None) -> str:
+    """Where a level was read from, so a page of the site and of the repository are told apart."""
+    return "from main" if registry is None else "from main and the weekly registry"
 
 
 def rests_on(reached: str | None, evidence: Sequence[Evidence]) -> str:
@@ -736,17 +763,21 @@ class Standing(NamedTuple):
     said: str
     tested: dict[str, str] | None
     tested_said: str
+    attested: bool
+    read_from: str
 
 
 def standings(entries: Sequence[Mapping[str, Any]], repo: Path = REPO, folder: Path = ENTRIES,
-              registry: Path | None = None) -> dict[str, Standing]:  # fmt: skip
+              registry: Path | None = None, check: Check | None = None,
+              ) -> dict[str, Standing]:  # fmt: skip
     """Each system's standing, by id."""
     out = {}
     for entry in entries:
-        reached, evidence = level(entry, repo, folder, registry)
+        reached, evidence = level(entry, repo, folder, registry, check)
         tested = tested_against(entry, repo, folder)
         out[str(entry["id"])] = Standing(reached, evidence, level_said(reached, evidence),
-                                         tested, tested_said(tested))  # fmt: skip
+                                         tested, tested_said(tested), attested(evidence),
+                                         read_from(registry))  # fmt: skip
     return out
 
 
@@ -757,19 +788,23 @@ def _levels(entries: Sequence[Mapping[str, Any]], standing: Mapping[str, Standin
         "How far along each system is, from evidence this project keeps, never from what an "
         "entry says of itself: **L0** connected, its entry says how; **L1** checked, a run of "
         "it is kept; **L2** weekly, a weekly run of it counted for a seal; **L3** result, a "
-        "counted result of it checks out; **L4** verified, that result's attestation verified, "
-        "or someone independent verified a capability of it. Each level needs the one before "
-        "it; a system that checks evidence has no weekly seal, and goes from L1 to L3. A level "
-        "says how far along a system is, not how well it did: a level is not a ranking "
-        "(ADR 0077).", "",
-        "| System | Level | What it rests on | Last run against |",
-        "| --- | --- | --- | --- |",
+        "counted result of it checks out; **L4** verified, someone independent verified a "
+        "capability of it, and the entry links the check and names the version checked. "
+        "\"Attested\" beside a level says the result was attested by the run that made it: who "
+        "made the files, not an independent check. Each level needs the one before it; a "
+        "system that checks evidence has no weekly seal, and goes from L1 to L3. A level says "
+        "how far along a system is, not how well it did: a level is not a ranking (ADR 0077). "
+        "\"Read from\" says where: this page in the repository is written from main alone; the "
+        "site reads the weekly registry too.", "",
+        "| System | Level | What it rests on | Read from | Last run against |",
+        "| --- | --- | --- | --- | --- |",
     ]  # fmt: skip
     for entry in entries:
         mine = standing[str(entry["id"])]
         name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"]) + _own(entry)
         rests = rests_on(mine.level, mine.evidence)
-        lines.append(f"| {name} | {mine.level or 'none yet'} | {md_escape(rests)} | "
+        shown = (mine.level or "none yet") + (", attested" if mine.attested else "")
+        lines.append(f"| {name} | {shown} | {md_escape(rests)} | {mine.read_from} | "
                      f"{mine.tested_said} |")  # fmt: skip
     return [*lines, ""]
 

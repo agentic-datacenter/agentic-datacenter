@@ -105,14 +105,14 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 ## Levels
 
-How far along each system is, from evidence this project keeps, never from what an entry says of itself: **L0** connected, its entry says how; **L1** checked, a run of it is kept; **L2** weekly, a weekly run of it counted for a seal; **L3** result, a counted result of it checks out; **L4** verified, that result's attestation verified, or someone independent verified a capability of it. Each level needs the one before it; a system that checks evidence has no weekly seal, and goes from L1 to L3. A level says how far along a system is, not how well it did: a level is not a ranking (ADR 0077).
+How far along each system is, from evidence this project keeps, never from what an entry says of itself: **L0** connected, its entry says how; **L1** checked, a run of it is kept; **L2** weekly, a weekly run of it counted for a seal; **L3** result, a counted result of it checks out; **L4** verified, someone independent verified a capability of it, and the entry links the check and names the version checked. "Attested" beside a level says the result was attested by the run that made it: who made the files, not an independent check. Each level needs the one before it; a system that checks evidence has no weekly seal, and goes from L1 to L3. A level says how far along a system is, not how well it did: a level is not a ranking (ADR 0077). "Read from" says where: this page in the repository is written from main alone; the site reads the weekly registry too.
 
-| System | Level | What it rests on | Last run against |
-| --- | --- | --- | --- |
-| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | none yet | not connected yet | not run yet |
-| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | L1 | first run kept, 2026-12-01; weekly seals not read here | `benchmark-v1.9`, `agentic_datacenter.gate.http/1` |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | L1 | result kept, 2026-11-29; weekly seals not read here | `benchmark-v1.7`, called in process |
-| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) | L4 | the attestation of the result of 2026-12 verified | `verification-v1`, `adc-native-outcomes/1` |
+| System | Level | What it rests on | Read from | Last run against |
+| --- | --- | --- | --- | --- |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | none yet | not connected yet | from main | not run yet |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | L1 | first run kept, 2026-12-01; weekly seals not read here | from main | `benchmark-v1.9`, `agentic_datacenter.gate.http/1` |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | L1 | result kept, 2026-11-29; weekly seals not read here | from main | `benchmark-v1.7`, called in process |
+| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) | L3, attested | result of 2026-12 checks out; no capability verified independently, with its evidence | from main | `verification-v1`, `adc-native-outcomes/1` |
 
 ## Findings
 

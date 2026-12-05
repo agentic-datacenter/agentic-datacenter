@@ -394,7 +394,7 @@ def test_a_kept_run_is_l1_and_a_counted_weekly_run_is_l2(tmp_path: Path) -> None
 
 
 @pytest.mark.req("ADC-INT-010")
-def test_a_counted_result_that_checks_out_is_l3_and_its_verified_attestation_l4(
+def test_a_counted_result_that_checks_out_is_l3_and_only_independent_verification_l4(
     tmp_path: Path,
 ) -> None:
     entry, entries, repo = _system(
@@ -409,19 +409,59 @@ def test_a_counted_result_that_checks_out_is_l3_and_its_verified_attestation_l4(
     reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
     assert reached == "L3"
     assert participants.level_said(reached, evidence) == (
-        "L3 (result of 2026-12 checks out; no attestation verified and no capability verified "
-        "independently)"
+        "L3 (result of 2026-12 checks out; no capability verified independently, with its evidence)"
     )
+    assert not participants.attested(evidence)
+    # An attestation proves who made the files, not that someone independent verified
+    # anything: still L3, with "attested" beside it.
     entry["results"] = [_monthly(tmp_path, entry, kind="attested")]
     reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
-    assert reached == "L4"
-    assert evidence[-1].said == "the attestation of the result of 2026-12 verified"
-    # Or a capability someone independent verified, said in the entry apart from what it declares.
-    entry["results"] = [_monthly(tmp_path, entry)]
-    entry["capabilities"] = {"allow_deny": {"declared": "native", "independently_verified": "yes"}}
+    assert reached == "L3" and participants.attested(evidence)
+    standing = participants.standings([entry], repo, entries, registry, _passes)["their-gate"]
+    assert standing.level == "L3" and standing.attested
+    # A capability someone independent verified, with a link to the check and the version.
+    verified = {
+        "declared": "native",
+        "independently_verified": "yes",
+        "verified_by": "https://example.org/checks/1",
+        "verified_version": "d" * 40,
+    }
+    entry["capabilities"] = {"allow_deny": verified}
     reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
     assert reached == "L4"
-    assert evidence[-1].said == "Allows and denies verified independently"
+    assert evidence[-1].said == (
+        f"Allows and denies verified independently, at {'d' * 12} (https://example.org/checks/1)"
+    )
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_independently_verified_yes_names_its_evidence(tmp_path: Path) -> None:
+    (tmp_path / "card.json").write_text(json.dumps(CARD), encoding="utf-8")
+    bare = {"declared": "native", "independently_verified": "yes"}
+    for given, problem in (
+        (bare, "independently_verified: yes names verified_by and verified_version"),
+        ({**bare, "verified_by": "http://x", "verified_version": "1"},
+         "independently_verified: yes names verified_by and verified_version"),
+        ({**bare, "verified_by": "https://x.org/1"},
+         "independently_verified: yes names verified_by and verified_version"),
+        ({"declared": "native", "verified_by": "https://x.org/1", "verified_version": "1"},
+         "verified_by and verified_version are for independently_verified: yes"),
+    ):  # fmt: skip
+        found = participants._problems(_entry(capabilities={"allow_deny": given}), "their-gate",
+                                       tmp_path)  # fmt: skip
+        assert any(problem in p for p in found), (given, found)
+    good = {**bare, "verified_by": "https://x.org/1", "verified_version": "1.2.0"}
+    assert participants._problems(_entry(capabilities={"allow_deny": good}), "their-gate",
+                                  tmp_path) == []  # fmt: skip
+    # Without its evidence it lifts no system to L4, even if the entry were not checked.
+    entry, entries, repo = _system(
+        tmp_path,
+        connection="offline_verification",
+        provides=["verification"],
+        capabilities={"allow_deny": bare},
+    )
+    entry["results"] = [_monthly(tmp_path, entry)]
+    assert participants.level(entry, repo, entries, check=_passes)[0] == "L3"
 
 
 @pytest.mark.req("ADC-INT-010")
@@ -482,16 +522,27 @@ def test_the_level_and_what_it_rests_on_are_on_the_page_and_each_systems_page(
     assert "## Levels" in page and "a level is not a ranking" in page
     assert ("| [Their Gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/77)"
             " · [its page](participants/their-gate/index.md) | L1 | first run kept, 2026-12-01; "
-            "no weekly run counted yet: its entry names no workflow | `benchmark-v1.9`, "
-            "`agentic_datacenter.gate.http/1` |") in page  # fmt: skip
+            "no weekly run counted yet: its entry names no workflow | from main | "
+            "`benchmark-v1.9`, `agentic_datacenter.gate.http/1` |") in page  # fmt: skip
     own = participants.participant_report.pages(
         [entry], entries, repo, participants.standings([entry], repo, entries)
     )
     text = own[entries / "their-gate" / "index.md"]
     assert (
         "**Level L1** (first run kept, 2026-12-01; no weekly run counted yet: its entry "
-        "names no workflow)."
+        "names no workflow), read from main."
     ) in text
+    # With the weekly registry, every level line says so: the site and the repository differ.
+    registry = tmp_path / "registry"
+    registry.mkdir()
+    standing = participants.standings([entry], repo, entries, registry)
+    assert "| from main and the weekly registry |" in participants.render(
+        [entry], repo, entries, standing
+    )
+    text = participants.participant_report.pages([entry], entries, repo, standing)[
+        entries / "their-gate" / "index.md"
+    ]
+    assert "), read from main and the weekly registry." in text
     assert (
         "Last run against `benchmark-v1.9`, wire format `agentic_datacenter.gate.http/1`." in text
     )
@@ -506,6 +557,10 @@ def test_every_enrolled_system_has_its_level_from_the_repository_alone() -> None
         assert evidence, entry["id"]
         page = (REPO / "docs/bench/participants" / entry["id"] / "index.md").read_text()
         head = f"**Level {reached}**" if reached else "**No level yet**"
-        assert f"{head} ({participants.rests_on(reached, evidence)})." in page, entry["id"]
+        attested = ", attested" if participants.attested(evidence) else ""
+        assert (
+            f"{head}{attested} ({participants.rests_on(reached, evidence)}), read from main."
+            in page
+        ), entry["id"]
         if entry["connection"] == "not_yet":
             assert reached is None
