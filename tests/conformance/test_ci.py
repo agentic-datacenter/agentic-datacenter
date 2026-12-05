@@ -455,3 +455,20 @@ def test_a_shard_is_given_as_i_of_n_and_the_times_are_whole_seconds() -> None:
             root.parse_shard(wrong)
     seconds = json.loads((REPO / "tests/durations.json").read_text(encoding="utf-8"))
     assert all(type(s) is int and s > 0 for s in seconds.values())
+
+
+@pytest.mark.req("ADC-CI-005")
+def test_a_part_starts_its_longest_files_first() -> None:
+    """With xdist a long file started last keeps its part running alone; start it first.
+
+    Files keep their tests in order, files of the same time keep their order, and a file
+    without a time is given the median, as in ``shards``.
+    """
+    root = _conftest()
+    files = ["tests/a.py", "tests/a.py", "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py"]
+    seconds = {"tests/a.py": 5, "tests/b.py": 50, "tests/c.py": 20}
+    order = root.longest_first(files, seconds)
+    assert [files[i] for i in order] == [
+        "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py", "tests/a.py", "tests/a.py",
+    ]  # fmt: skip
+    assert order.index(3) < order.index(4) and order.index(0) < order.index(1)

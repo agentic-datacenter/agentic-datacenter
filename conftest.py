@@ -45,8 +45,7 @@ def shards(files: Sequence[str], parts: int, seconds: Mapping[str, float]) -> di
     A file without a time is given the median of the known ones. Ties go by name and by
     the lower part, so the result depends on nothing but the files and the times.
     """
-    known = sorted(seconds.values())
-    median = known[len(known) // 2] if known else 1.0
+    median = _median(seconds)
     load = [0.0] * parts
     out: dict[str, int] = {}
     for path in sorted(set(files), key=lambda f: (-seconds.get(f, median), f)):
@@ -56,16 +55,33 @@ def shards(files: Sequence[str], parts: int, seconds: Mapping[str, float]) -> di
     return out
 
 
+def _median(seconds: Mapping[str, float]) -> float:
+    known = sorted(seconds.values())
+    return known[len(known) // 2] if known else 1.0
+
+
+def longest_first(files: Sequence[str], seconds: Mapping[str, float]) -> list[int]:
+    """The positions of *files* (one per test), longest file first, else in their order.
+
+    With pytest-xdist a long file handed out last keeps its part running long after the
+    other workers are idle. A file without a time is given the median, as in ``shards``.
+    """
+    median = _median(seconds)
+    return sorted(range(len(files)), key=lambda i: -seconds.get(files[i], median))
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Keep only this part's files. Not a deselection: another part runs the rest."""
+    """Keep only this part's files, longest first. Not a deselection: another part runs the rest."""
     spec = config.getoption("--shard")
     if not spec:
         return
     index, parts = parse_shard(str(spec))
     seconds = json.loads(DURATIONS.read_text(encoding="utf-8")) if DURATIONS.is_file() else {}
     part = shards([item.nodeid.split("::", 1)[0] for item in items], parts, seconds)
-    items[:] = [item for item in items if part[item.nodeid.split("::", 1)[0]] == index]
+    mine = [item for item in items if part[item.nodeid.split("::", 1)[0]] == index]
+    order = longest_first([item.nodeid.split("::", 1)[0] for item in mine], seconds)
+    items[:] = [mine[i] for i in order]
 
 
 def _ids(item: pytest.Item) -> list[str]:
