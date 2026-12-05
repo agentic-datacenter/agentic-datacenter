@@ -169,10 +169,18 @@ jobs:
         if: matrix.track == 'stable'
         working-directory: adc
         run: |
+          # The checks of what your gate exported (gate verify-receipts) are not the
+          # simulator: they run from the commit checked out above, kept beside it, so a
+          # fix to a check reaches the stable track without a new season. The scenarios
+          # and the score stay the season's. Both commits are in the job's summary.
+          verifier=$(git rev-parse HEAD)
+          git worktree add -q --detach ../adc-verifier "$verifier"
+          echo "ADC_VERIFIER=$GITHUB_WORKSPACE/adc-verifier" >> "$GITHUB_ENV"
           version=$(uv run --frozen python tools/season.py current --version)
           git checkout -q "$version"
           uv sync --frozen
           echo "stable track: $version ($(git rev-parse HEAD)), the version of the season that is open"
+          echo "simulator: $version $(git rev-parse HEAD); checks of receipts: $verifier" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: How your gate is reached, worked out from ADC_GATE
         env:
           REPOSITORY: ${{ github.event.repository.name }}
@@ -237,7 +245,8 @@ jobs:
             exit "$status"
           fi
           if [ -s "$ADC_RECEIPTS_FILE" ]; then
-            uv run agentic-datacenter gate verify-receipts ../result/evidence "$ADC_RECEIPTS_FILE"
+            uv run --frozen --project "${ADC_VERIFIER:-.}" agentic-datacenter gate verify-receipts \
+              ../result/evidence "$ADC_RECEIPTS_FILE"
             : > "$ADC_RECEIPTS_FILE"
           fi
       - name: Runs that are the same for everyone, from an earlier run of this workflow
