@@ -451,6 +451,30 @@ def test_a_named_branch_never_lets_a_run_or_attestation_of_main_count(
     assert _tool().issue(world["registry"], WEEK, on_master, world["people"], verified()) == []
 
 
+def test_a_relayed_run_on_the_named_branch_counts_and_the_relay_does_not(
+    world: dict[str, Path],
+) -> None:
+    """The default branch's schedule starts the workflow on ``ci.branch`` (a relay).
+
+    The relay's own run, scheduled on the default branch, comes first and makes no report;
+    the run it starts on the named branch, by ``workflow_dispatch``, is the week's.
+    """
+    path = world["people"] / "nti.yaml"
+    entry = yaml.safe_load(path.read_text())
+    entry["ci"]["branch"] = "dev"
+    path.write_text(yaml.safe_dump(entry))
+    relayed = Runs([
+        (run_of(7, head_branch="master"), None),
+        (run_of(8, head_branch="dev", event="workflow_dispatch",
+                created="2026-12-07T09:01:00Z"), _report()),
+    ])  # fmt: skip
+    issued = _tool().issue(world["registry"], WEEK, relayed, world["people"],
+                           verified(run=8, ref="refs/heads/dev"))  # fmt: skip
+    assert [s["status"] for s in issued] == ["GREEN"]
+    first = json.loads((world["registry"] / "seals/nti/first-runs" / f"{WEEK}.json").read_text())
+    assert first["run"] == 8
+
+
 def test_a_system_that_only_verifies_is_not_judged_as_a_gate(world: dict[str, Path]) -> None:
     """A verifier's workflow makes no weekly_run.json: as a gate its week would be grey for good.
 

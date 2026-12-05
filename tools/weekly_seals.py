@@ -624,6 +624,14 @@ LOOK_BACK = timedelta(days=15)
 PREVIEW_RUNS = 5
 #: Reports whose recount is kept, so a report is counted again once and not every day.
 KEEP_RECOUNTS = 12
+#: A reason told is not told again while it stands. One that went away and came back is
+#: told again, but not sooner than this after it was last told.
+AGAIN_AFTER = timedelta(days=14)
+#: At most one comment for a system in this long ...
+QUIET = timedelta(days=3)
+#: ... unless its next counted run is nearer than this: then one a day, as before.
+URGENT = timedelta(days=2)
+DAY = timedelta(hours=20)
 
 Post = Callable[[str, Mapping[str, Any]], Any]
 
@@ -648,7 +656,8 @@ def _advice(code: str, entry: Mapping[str, Any]) -> str:
     return {
         "branch": f"scheduled runs are made on your repository's default branch. Make `{on}` "
         f"the default branch, or name the default branch as `ci.branch` in {path}, "
-        "by pull request.",
+        "by pull request, or let the default branch's Monday schedule start the workflow on "
+        f"`{on}`, with a step that runs `gh workflow run {entry['ci']['workflow']} --ref {on}`.",
         "disabled": "enable the workflow again in your repository's Actions tab. GitHub turns "
         "a schedule off in a repository without activity for sixty days.",
         "no_workflow": f"keep the workflow `{entry['ci']['workflow']}` on `{on}`, or name the "
@@ -695,10 +704,12 @@ def _json(get: Get, url: str) -> Any:
     return json.loads(get(url))
 
 
-def _workflow_file(entry: Mapping[str, Any], get: Get) -> tuple[dict[str, Any], Any]:
-    """The workflow as GitHub knows it (its state and path) and its file on the entry's branch.
+def _workflow_file(entry: Mapping[str, Any], get: Get, ref: str | None = None
+                   ) -> tuple[dict[str, Any], Any]:  # fmt: skip
+    """The workflow as GitHub knows it (its state and path) and its file on *ref*.
 
-    The file is None when the branch does not hold it, or it cannot be read as YAML.
+    *ref* is the entry's branch when not given. The file is None when the branch does not
+    hold it, or it cannot be read as YAML.
     """
     import base64  # noqa: PLC0415
 
@@ -706,7 +717,7 @@ def _workflow_file(entry: Mapping[str, Any], get: Get) -> tuple[dict[str, Any], 
     known = _json(get, f"{API}/repos/{repository}/actions/workflows/{workflow}")
     path = str(known.get("path") or f".github/workflows/{workflow}")
     try:
-        found = _json(get, f"{API}/repos/{repository}/contents/{path}?ref={branch(entry)}")
+        found = _json(get, f"{API}/repos/{repository}/contents/{path}?ref={ref or branch(entry)}")
         text = base64.b64decode(str(found.get("content", ""))).decode("utf-8")
         return known, yaml.safe_load(text)
     except Exception:  # noqa: BLE001 - a file that is not there, or not YAML
@@ -728,6 +739,47 @@ def monday_time(workflow: Any) -> tuple[int, int] | None:
                for d in days):  # fmt: skip
             return int(fields[1]), int(fields[0])
     return None
+
+
+def relays_to(workflow: Any, name: str, to: str) -> bool:
+    """Whether a step of the workflow starts the workflow *name* on the branch *to*.
+
+    GitHub runs a schedule only from the default branch. A participant whose runs count
+    on another branch starts them there from its schedule, with a step such as
+    ``gh workflow run agentic-datacenter.yml --ref dev`` (a ``workflow_dispatch``, which
+    the workflow's own token may start). Only that form is recognised.
+    """
+    jobs = workflow.get("jobs") if isinstance(workflow, Mapping) else None
+    wanted = re.compile(
+        rf"\bgh\s+workflow\s+run\s+(?:\S*/)?{re.escape(name)}\b[^\n]*?--ref[=\s]+[\"']?"
+        rf"{re.escape(to)}(?![\w./-])"
+    )
+    for job in jobs.values() if isinstance(jobs, Mapping) else []:
+        for step in (job.get("steps") or []) if isinstance(job, Mapping) else []:
+            if isinstance(step, Mapping) and wanted.search(str(step.get("run", ""))):
+                return True
+    return False
+
+
+def _relayed(entry: Mapping[str, Any], get: Get, default: str) -> Any:
+    """The workflow file on the default branch, when its schedule starts the entry's branch.
+
+    None when the default branch is the entry's, or its file has no Monday schedule or
+    does not start the workflow on the entry's branch.
+    """
+    if not default or default == branch(entry):
+        return None
+    file = _workflow_file(entry, get, default)[1]
+    relays = relays_to(file, str(entry["ci"]["workflow"]), branch(entry))
+    return file if relays and monday_time(file) is not None else None
+
+
+def schedule_of(entry: Mapping[str, Any], get: Get) -> tuple[int, int] | None:
+    """The Monday time of the schedule that starts the entry's counted run, if any."""
+    default = str(_json(get, f"{API}/repos/{entry['ci']['repository']}").get("default_branch")
+                  or "")  # fmt: skip
+    relay = _relayed(entry, get, default)
+    return monday_time(relay if relay is not None else _workflow_file(entry, get)[1])
 
 
 def attesting_jobs(workflow: Any) -> list[str]:
@@ -821,7 +873,13 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
         return Notice("no_workflow", "GREY",
                       f"`{workflow}` is not on the branch `{branch(entry)}` of {repository}",
                       _advice("no_workflow", entry))  # fmt: skip
-    if monday_time(file) is not None and about.get("default_branch") != branch(entry):
+    # A schedule on the default branch that starts the workflow on the entry's branch.
+    relay = _relayed(entry, get, str(about.get("default_branch") or ""))
+    if (
+        relay is None
+        and monday_time(file) is not None
+        and about.get("default_branch") != branch(entry)
+    ):
         return Notice("branch", "GREY",
                       f"your scheduled runs are made on `{_plain(about.get('default_branch'))}`, "
                       "and only "
@@ -836,7 +894,7 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
         return Notice("no_attest_job", "GREY", "the workflow has no job `attest` that attests "
                       "`weekly/weekly_run.json`, so no report of it can be sealed",
                       _advice("no_attest_job", entry))  # fmt: skip
-    if monday_time(file) is None:
+    if monday_time(relay if relay is not None else file) is None:
         return Notice("no_schedule", "GREY", "the workflow has no Monday schedule, so the week "
                       "has a counted run only if you start one by hand",
                       _advice("no_schedule", entry))  # fmt: skip
@@ -1024,7 +1082,7 @@ def body_of(entry: Mapping[str, Any], week: str, notice: Notice, login: str, whe
         "",
         f"To try a change without it counting, start the workflow by hand on a branch other "
         f"than `{branch(entry)}`: only runs on `{branch(entry)}` count. A seal, once issued, "
-        "is final. This notice is sent once for a week and reason "
+        "is final. A reason is told once while it stands, and at most one notice in three days "
         "(docs/bench/participants/README.md).",
     ]
     return "\n".join(lines) + "\n"
@@ -1060,21 +1118,66 @@ def _told(state: Mapping[str, Any], week: str, code: str) -> bool:
                for t in state.get("told", []))  # fmt: skip
 
 
+def _last_told(state: Mapping[str, Any], code: str | None = None) -> datetime | None:
+    """When a notice (for *code*'s cause, or any) was last told, if ever."""
+    times = [datetime.fromisoformat(str(t["told"])) for t in state.get("told", [])
+             if t.get("told") and (code is None or _cause(str(t.get("code"))) == _cause(code))
+             ]  # fmt: skip
+    return max(times, default=None)
+
+
+def _due(state: Mapping[str, Any], week: str, notice: Notice, now: datetime) -> bool:
+    """Whether a notice is to be told: not for a reason that stands since it was told.
+
+    A reason stands while every preview since shows it (``state["standing"]``). One that
+    went away and came back is told again, but not within ``AGAIN_AFTER`` of the last time.
+    Reasons of one cause (``CAUSES``) are one reason here.
+    """
+    if _told(state, week, notice.code):
+        return False
+    last = _last_told(state, notice.code)
+    if last is None:
+        return True
+    if _cause(notice.code) in {_cause(str(c)) for c in state.get("standing", [])}:
+        return False
+    return now - last >= AGAIN_AFTER
+
+
+def _quiet(state: Mapping[str, Any], counted: datetime, now: datetime) -> bool:
+    """Whether a system was told too recently to be told again now.
+
+    At most one comment in ``QUIET``; when its next counted run is nearer than ``URGENT``
+    (or is any run started by hand, the week having none yet), at most one a day.
+    """
+    last = _last_told(state)
+    if last is None:
+        return False
+    gap = DAY if counted - now < URGENT else QUIET
+    return now - last < gap
+
+
 def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify = _gh_verify,
            now: datetime | None = None, post: Post = _post, dry_run: bool = False
            ) -> list[str]:  # fmt: skip
     """Tell each enrolled system, once, when its next seal would not be green; return what was told.
 
-    At most one comment a day for a system, on its registration issue, to the one who
-    opened it. With *dry_run*, each comment is printed and nothing is posted or kept.
+    On its registration issue, to the one who opened it. A reason told is not told again
+    while it stands (``_due``), and a system gets at most one comment in three days, one a
+    day when its counted run is near (``_quiet``). An entry with ``ci.notices: false`` is
+    told nothing; its seal is issued as any other. With *dry_run*, each comment is printed
+    and nothing is posted or kept.
     """
     now = now or datetime.now(UTC)  # noqa: TID251 - the day notices are sent, not simulated
     told = []
     for entry in entries(people):
+        if entry["ci"].get("notices") is False:
+            print(f"{entry['id']}: notices are off (ci.notices: false)")
+            continue
         seals = folder / "seals" / str(entry["id"])
         kept = seals / NOTICES
         state = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
         found: list[tuple[str, Notice]] = []
+        whole = False
         try:
             issued = issued_notice(entry, seals, now)
             if issued:
@@ -1083,13 +1186,18 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
             ahead = preview(entry, folder, get, verify, now, state)
             if ahead:
                 found.append((week, ahead))
+            whole = True
         except Exception as exc:  # noqa: BLE001 - one system's trouble stops no other's notice
             print(f"{entry['id']}: no preview: {type(exc).__name__}: {exc}")
-        fresh = [(w, n) for w, n in found if not _told(state, w, n.code)]
+        fresh = [(w, n) for w, n in found if _due(state, w, n, now)]
+        # What stands now. A preview that failed clears nothing: it saw nothing go away.
+        codes = {n.code for _, n in found}
+        state["standing"] = sorted(codes if whole else codes | set(state.get("standing", [])))
         if not found:
             print(f"{entry['id']}: its next seal would be green: nothing to tell")
         elif not fresh:
-            print(f"{entry['id']}: told already: " + ", ".join(f"{w} {n.code}" for w, n in found))
+            print(f"{entry['id']}: told already, and it stands: "
+                  + ", ".join(f"{w} {n.code}" for w, n in found))  # fmt: skip
         number = ISSUE.fullmatch(str((entry.get("enrolled") or {}).get("issue", "")))
         if fresh and not number:
             print(f"{entry['id']}: no registration issue of {PROJECT} to tell")
@@ -1106,8 +1214,14 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
             except Exception as exc:  # noqa: BLE001 - told another day
                 print(f"{entry['id']}: the issue could not be read: {type(exc).__name__}")
                 continue
-            hand = monday_time(_workflow_file(entry, get)[1])
+            hand = schedule_of(entry, get)
             text = body_of(entry, week, notice, login, _when(entry, week, hand, now))
+            hour, minute = hand or MONDAY
+            counted = datetime.combine(weekly.monday_of(week), dtime(hour, minute), tzinfo=UTC)
+            if _quiet(state, counted, now):
+                print(f"{entry['id']}: {week} {notice.code} waits: told recently")
+                _keep(kept, state, dry_run)
+                continue
             if any(mark in str(c.get("body", ""))
                    for c in comments if isinstance(c, dict) for mark in marks):  # fmt: skip
                 print(f"{entry['id']}: {week} {notice.code} is on the issue already")
@@ -1122,10 +1236,15 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
             state.setdefault("told", []).append(
                 {"week": week, "code": notice.code, "told": now.isoformat(), "comment": url}
             )
-        if not dry_run and state:
-            seals.mkdir(parents=True, exist_ok=True)
-            kept.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        _keep(kept, state, dry_run)
     return told
+
+
+def _keep(kept: Path, state: Mapping[str, Any], dry_run: bool) -> None:
+    """Keep what was told and what stands, unless nothing is to be kept."""
+    if not dry_run and (state.get("told") or state.get("standing") or state.get("recounted")):
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

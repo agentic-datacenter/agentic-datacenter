@@ -45,10 +45,13 @@ class Site(base.Runs):
     """One participant's repository and this project's registration issue, as GitHub answers."""
 
     def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]], workflow: str = EXAMPLE,
-                 default: str = "main", attest: str | None = "success") -> None:  # fmt: skip
+                 default: str = "main", attest: str | None = "success",
+                 files: dict[str, str] | None = None) -> None:  # fmt: skip
         """*attest* is what the runs' job ``attest`` came to; None: the runs had no such job."""
         super().__init__(runs)
         self.workflow, self.default, self.attest = workflow, default, attest
+        #: The workflow file on a branch other than the entry's, by branch.
+        self.files = files or {}
         self.comments: list[dict[str, Any]] = []
         self.posted: list[str] = []
 
@@ -58,7 +61,8 @@ class Site(base.Runs):
                 return json.dumps(self.comments).encode()
             return json.dumps({"user": {"login": "maintainer"}}).encode()
         if "/contents/" in url:
-            content = base64.b64encode(self.workflow.encode()).decode()
+            ref = url.rsplit("?ref=", 1)[-1]
+            content = base64.b64encode(self.files.get(ref, self.workflow).encode()).decode()
             return json.dumps({"content": content}).encode()
         if "/jobs?" in url:
             jobs = [{"id": 1, "name": "gate (canary)", "conclusion": "success"},
@@ -169,6 +173,90 @@ def test_once_a_week_is_counted_the_notice_is_for_the_next_and_says_when_it_runs
     assert seal["status"] == "ORANGE", "a notice changes no seal"
 
 
+def test_a_reason_that_stands_is_not_told_again_the_next_week(people: dict[str, Path]) -> None:
+    """Told once for W50; the seal is issued orange and the same reason stands: no more."""
+    site = Site([(base.run_of(7), _report(executed=1))])
+    tool = base._tool()
+    _notify(people, site, tool=tool)
+    assert len(site.posted) == 1 and "2026-W50 orange" in site.posted[0]
+    tool.issue(people["registry"], WEEK, site, people["people"], base.verified())
+    for day in (9, 10, 15, 22, 29):
+        _notify(people, site, tool=tool, now=TUESDAY.replace(day=day))
+    assert len(site.posted) == 1, "the issued seal says it; the reason was told"
+
+
+def test_a_reason_that_went_away_and_came_back_is_told_again_not_soon(
+    people: dict[str, Path],
+) -> None:
+    orange = Site([(base.run_of(7), _report(executed=1))])
+    green = Site([(base.run_of(7), _report())])
+    tool = base._tool()
+    _notify(people, orange, tool=tool)
+    _notify(people, green, tool=tool, now=TUESDAY.replace(day=9))
+    _notify(people, orange, tool=tool, now=TUESDAY.replace(day=10))
+    assert len(orange.posted) == 1, "back within fourteen days: not told again"
+    # Of a later week, by the rule itself: gone, and back after fourteen days, it is told.
+    told = {"told": [{"week": WEEK, "code": "orange", "told": TUESDAY.isoformat()}]}
+    notice = tool.Notice("orange", "ORANGE", "why", "change")
+    later = TUESDAY.replace(day=22)
+    assert tool._due({**told, "standing": []}, "2026-W52", notice, later)
+    assert not tool._due({**told, "standing": ["orange"]}, "2026-W52", notice, later)
+    assert not tool._due({**told, "standing": []}, "2026-W51", notice, TUESDAY.replace(day=21))
+
+
+def test_a_failed_preview_does_not_make_a_standing_reason_new(people: dict[str, Path]) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))])
+    tool = base._tool()
+    _notify(people, site, tool=tool)
+
+    def broken(url: str) -> bytes:
+        if "/issues/" in url:
+            return site(url)
+        raise OSError("down")
+
+    broken.post = site.post  # type: ignore[attr-defined]
+    _notify(people, broken, tool=tool, now=TUESDAY.replace(day=9))  # type: ignore[arg-type]
+    kept = json.loads((people["registry"] / "seals/nti/notices.json").read_text())
+    assert kept["standing"] == ["orange"]
+
+
+def test_a_second_reason_waits_three_days_unless_the_counted_run_is_near(
+    people: dict[str, Path],
+) -> None:
+    """Told on Tuesday; a wrong branch on Wednesday waits until two days before Monday.
+
+    W50 is counted, so the next counted run is Monday 14 December, 04:17 UTC.
+    """
+    tool = base._tool()
+    orange = Site([(base.run_of(7), _report(executed=1))])
+    tool.issue(people["registry"], WEEK, orange, people["people"], base.verified())
+    _notify(people, orange, tool=tool)
+    assert len(orange.posted) == 1
+    site = Site([(base.run_of(7), _report())], default="master")
+    site.comments.append({"body": "told orange"})
+    _notify(people, site, tool=tool, now=TUESDAY.replace(day=9))
+    _notify(people, site, tool=tool, now=TUESDAY.replace(day=10))
+    assert site.posted == [], "within three days of the last comment, the run five days off"
+    # Saturday 12 December, 10:00 UTC: Monday 14, 04:17 UTC, is less than two days off.
+    _notify(people, site, tool=tool, now=TUESDAY.replace(day=12))
+    assert len(site.posted) == 1 and "2026-W51 branch" in site.posted[0]
+
+
+def test_an_entry_with_notices_off_is_told_nothing_and_still_sealed(
+    people: dict[str, Path],
+) -> None:
+    path = people["people"] / "nti.yaml"
+    entry = yaml.safe_load(path.read_text())
+    entry["ci"]["notices"] = False
+    path.write_text(yaml.safe_dump(entry))
+    site = Site([(base.run_of(7), _report(executed=1))], default="master")
+    tool = base._tool()
+    assert _notify(people, site, tool=tool) == [] and site.posted == []
+    issued = tool.issue(people["registry"], WEEK, site, people["people"], base.verified())
+    assert [s["status"] for s in issued] == ["ORANGE"]
+    assert _notify(people, site, tool=tool, now=TUESDAY.replace(day=9)) == []
+
+
 def test_grey_for_want_of_the_attest_job_names_it(people: dict[str, Path]) -> None:
     site = Site([(base.run_of(7), _report())], workflow=_without_attest())
     _notify(people, site, verify=base.none)
@@ -200,10 +288,10 @@ def test_one_cause_is_told_once_a_week_whatever_reason_names_it(people: dict[str
     (people["registry"] / "seals/nti/notices.json").unlink()
     _notify(people, site, verify=base.none, tool=tool, now=TUESDAY.replace(day=10))
     assert len(site.posted) == 1, "the mark of the same cause is on the issue already"
-    # Another week is told again.
+    # The next week the cause still stands, under the other name: it was told once.
     site.comments.clear()
     _notify(people, site, verify=base.none, tool=tool, now=TUESDAY.replace(day=15))
-    assert len(site.posted) == 2 and "nti 2026-W51 not_attested" in site.posted[1]
+    assert len(site.posted) == 1, "a cause is told once while it stands, whichever name"
 
 
 def test_a_run_made_before_the_workflow_had_its_attest_job_is_not_told_to_keep_it(
@@ -248,6 +336,58 @@ def test_scheduled_runs_on_another_branch_than_the_entry_counts_are_told(
     _notify(people, site)
     assert len(site.posted) == 1 and "seal-notice nti 2026-W50 branch" in site.posted[0]
     assert "`master`" in site.posted[0] and "ci.branch" in site.posted[0]
+
+
+def _relay(
+    to: str = "main", workflow: str = "agentic-datacenter.yml", cron: str = "3 6 * * 1"
+) -> str:
+    """A default branch's workflow whose Monday schedule starts the workflow on *to*."""
+    return yaml.safe_dump({
+        "name": "agentic-datacenter",
+        "on": {"schedule": [{"cron": cron}], "workflow_dispatch": {}},
+        "jobs": {"relay": {
+            "if": "github.event_name == 'schedule'", "runs-on": "ubuntu-latest",
+            "permissions": {"actions": "write"},
+            "steps": [{"run": f'gh workflow run {workflow} --repo "$GITHUB_REPOSITORY" '
+                              f'--ref {to} -f result="$RESULT"'}],
+        }},
+    }, sort_keys=False)  # fmt: skip
+
+
+def test_a_default_branch_whose_schedule_starts_the_run_on_the_entrys_branch_is_not_told(
+    people: dict[str, Path],
+) -> None:
+    """GitHub schedules only on the default branch; a relay from there to ``ci.branch`` counts."""
+    site = Site([(base.run_of(7), _report())], default="master", files={"master": _relay()})
+    assert _notify(people, site) == []
+
+
+def test_a_relay_to_another_branch_or_workflow_is_still_told(people: dict[str, Path]) -> None:
+    for relay in (_relay(to="dev"), _relay(to="main-old"), _relay(workflow="other.yml"),
+                  _relay(cron="17 4 1 * *")):  # fmt: skip
+        site = Site([(base.run_of(7), _report())], default="master", files={"master": relay})
+        (people["registry"] / "seals/nti/notices.json").unlink(missing_ok=True)
+        _notify(people, site)
+        assert len(site.posted) == 1 and "2026-W50 branch" in site.posted[0], relay
+        assert "gh workflow run agentic-datacenter.yml --ref main" in site.posted[0]
+
+
+def test_a_relayed_week_is_due_at_the_default_branchs_monday_time(people: dict[str, Path]) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))], default="master",
+                files={"master": _relay(cron="3 6 * * 1")})  # fmt: skip
+    _notify(people, site)
+    assert len(site.posted) == 1 and "orange" in site.posted[0]
+    assert "Monday 14 December 2026 at 07:03 Europe/Oslo time (06:03 UTC)" in site.posted[0]
+
+
+def test_relays_to_reads_only_the_dispatch_of_that_workflow_on_that_branch() -> None:
+    tool = base._tool()
+    relay = yaml.safe_load(_relay(to="dev"))
+    assert tool.relays_to(relay, "agentic-datacenter.yml", "dev")
+    assert not tool.relays_to(relay, "agentic-datacenter.yml", "de")
+    assert not tool.relays_to(relay, "datacenter.yml", "dev")
+    assert not tool.relays_to(yaml.safe_load(EXAMPLE), "agentic-datacenter.yml", "main")
+    assert not tool.relays_to(None, "agentic-datacenter.yml", "dev")
 
 
 def test_an_entry_without_ci_or_consent_is_told_nothing(people: dict[str, Path]) -> None:
@@ -350,3 +490,15 @@ def test_notices_that_cannot_be_sent_warn_and_stop_nothing(
     assert "::warning title=Seal notices not sent::RuntimeError: the API is down" in (
         capsys.readouterr().out
     )
+
+
+def test_a_cause_that_stands_under_another_name_is_not_told_again() -> None:
+    """Told as `no_attest_job`; a week later the same cause stands as `not_attested`."""
+    tool = base._tool()
+    told = {"told": [{"week": WEEK, "code": "no_attest_job", "told": TUESDAY.isoformat()}]}
+    notice = tool.Notice("not_attested", "GREY", "why", "change")
+    later = TUESDAY.replace(day=15)
+    assert not tool._due({**told, "standing": ["no_attest_job"]}, "2026-W51", notice, later)
+    # Gone, and back under the other name within fourteen days: not yet.
+    assert not tool._due({**told, "standing": []}, "2026-W51", notice, later)
+    assert tool._due({**told, "standing": []}, "2026-W52", notice, TUESDAY.replace(day=22))
