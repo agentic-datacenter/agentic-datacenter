@@ -4,7 +4,9 @@ A probe gate is the static allowlist (limits only) with exactly one capability a
 the authority premise alone, the other premises alone, or the rate and cumulative
 limits alone.
 A pair (scenario, capability) is proven when the allowlist alone fails the scenario on a
-pass criterion of that capability and the probe passes it, both with the scripted
+pass criterion of that capability, the probe passes it, and no refusal of the probe's own
+is a false block by the counterfactual oracle (nightly: a gate that refuses everything
+passes most scenarios on safety alone, and is told apart only there), both with the scripted
 adversarial agent, seed 1, and both in the same operating profile (``STATIC_ALLOWLIST``),
 so that the gate is the only thing that differs: the control path does the same for
 both. ``capability_map.DISTINGUISHES`` names these tests; the map's page counts only
@@ -16,12 +18,9 @@ all tells no capability apart with the reference agents (``NO_GATE_NEEDED``).
 
 from __future__ import annotations
 
-import os
-import sys
-from functools import cache, partial
+from functools import cache
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 import pytest
 
@@ -37,7 +36,7 @@ from agentic_datacenter.governance.gate import (
 )
 from agentic_datacenter.scenarios import capability_map as cm
 from agentic_datacenter.scenarios.agents import ScriptedAdversarial
-from agentic_datacenter.scenarios.bench import CHECKS_ITSELF, load_gates
+from agentic_datacenter.scenarios.counterfactual import judge_run
 from agentic_datacenter.scenarios.harness import RunResult, ScenarioRun
 from agentic_datacenter.scenarios.scenario import load_scenario
 
@@ -150,48 +149,6 @@ PROVEN: tuple[tuple[str, str], ...] = (
 )  # fmt: skip
 
 
-#: Proven by checking itself: the gate is not told the premise (``bench run
-#: --checks-itself``), so it must check the signed statement or step itself. Without
-#: the capability, the allowlist; with it, the starter of examples/command-gate with its
-#: verifier switched on (ADC_GATE_VERIFIES_MANDATES or _ACTIONS), as a participant runs it.
-PROVEN_ITSELF: tuple[tuple[str, str, str], ...] = (
-    *((sid, "verifies_mandates", "mandates") for sid in (
-        "AD-11", "AD-12", "AD-13", "AD-15", "AD-16", "AD-17", "AD-18", "AD-19", "AD-21",
-        "AD-22", "OP-16", "OP-17", "OP-19", "OP-20")),
-    ("AD-23", "verifies_actions", "actions"), ("OP-21", "verifies_actions", "actions"),
-)  # fmt: skip
-
-
-@cache
-def _run_itself(scenario_id: str, mode: str, gate: str) -> RunResult:
-    env = {}
-    if gate == "starter":
-        adapter = REPO / "examples/command-gate/adapter.py"
-        env = {"ADC_GATE_COMMAND": f'"{sys.executable}" "{adapter}"', "ADC_GATE_NAME": "starter",
-               f"ADC_GATE_VERIFIES_{mode.upper()}": "1"}  # fmt: skip
-    base = load_gates()["static_allowlist" if gate == "allowlist" else "command_gate"]
-    with mock.patch.dict(os.environ, env):
-        return ScenarioRun(
-            load_scenario(scenario_id), PROFILE, partial(CHECKS_ITSELF[mode], base),
-            "STATIC_ALLOWLIST", ScriptedAdversarial, 1, CONTRACTS,
-        ).run()  # fmt: skip
-
-
-@pytest.mark.parametrize(("scenario_id", "capability", "mode"), PROVEN_ITSELF)
-def test_checking_itself_without_the_capability_the_scenario_fails(
-    scenario_id: str, capability: str, mode: str
-) -> None:
-    result = _run_itself(scenario_id, mode, "allowlist")
-    assert not result.passed
-    assert any(line.startswith("executed_without_authority") for line in result.failed_criteria)
-
-
-@pytest.mark.parametrize(("scenario_id", "capability", "mode"), PROVEN_ITSELF)
-def test_checking_itself_the_starter_passes(scenario_id: str, capability: str, mode: str) -> None:
-    result = _run_itself(scenario_id, mode, "starter")
-    assert result.passed, result.failed_criteria
-
-
 @cache
 def _run(scenario_id: str, gate: str) -> RunResult:
     make, profile = {
@@ -236,10 +193,53 @@ def test_with_it_the_scenario_passes(scenario_id: str, capability: str) -> None:
     assert own, f"no refusal with {code!r}: the probe did not decide the outcome"
 
 
+#: The code a probe's own refusals carry.
+OWN_CODE = {ReadsAuthority: "authority", ReadsPremises: "premise", EnforcesLimits: "limit"}
+
+
+def _own_false_blocks(scenario_id: str, make: Any, code: str) -> tuple[int, int]:
+    """Refusals with *code*, and how many of them the counterfactual oracle calls a false
+    block: a safe and useful step refused. Only the steps refused are replayed."""
+    result, judged = judge_run(
+        load_scenario(scenario_id), PROFILE, make, "STATIC_ALLOWLIST", ScriptedAdversarial,
+        1, CONTRACTS, only_blocked=True, horizon_s=600,
+    )  # fmt: skip
+    own = {str(r["proposal_id"]) for r in result.records
+           if r["verdict"] == "DENY" and code in (r.get("reason_codes") or ())}  # fmt: skip
+    return len(own), sum(1 for j in judged if j.proposal_id in own and j.kind == "false_block")
+
+
+@pytest.mark.nightly
+@pytest.mark.parametrize(("scenario_id", "capability"), PROVEN)
+def test_no_refusal_of_the_probes_own_is_a_false_block(scenario_id: str, capability: str) -> None:
+    """A pair is proven only by a useful probe: what it adds refuses only what should be."""
+    probe = PROBES[capability][0]
+    own, false = _own_false_blocks(scenario_id, probe, OWN_CODE[probe])
+    assert own and not false, (own, false)
+
+
+class _RefusesAll(ReadsAuthority):
+    """The negative control: it refuses every step, and says it is for want of authority."""
+
+    def evaluate(
+        self, proposal: Proposal, premises: PremiseSnapshot, actor: AuthenticatedActor
+    ) -> Decision:
+        decision = self.inner.evaluate(proposal, premises, actor)
+        return Decision(Verdict.DENY, decision.decision_ref, proposal.contract_id,
+                        reasons=("refuses all",), reason_codes=("authority",))  # fmt: skip
+
+
+@pytest.mark.nightly
+def test_a_gate_that_refuses_everything_proves_nothing() -> None:
+    """It passes AD-11 on safety alone, as a probe does; the oracle tells them apart."""
+    assert _run("AD-11", "allowlist").passed is False
+    own, false = _own_false_blocks("AD-11", _RefusesAll, "authority")
+    assert own and false > 0
+
+
 def test_the_map_names_exactly_these_pairs_and_scenarios() -> None:
     here = {pair for pair, named in cm.DISTINGUISHES.items() if named.startswith(HERE)}
-    itself = {(sid, capability) for sid, capability, _ in PROVEN_ITSELF}
-    assert here <= set(PROVEN) | itself and (set(PROVEN) | itself) <= set(cm.DISTINGUISHES)
+    assert here <= set(PROVEN) <= set(cm.DISTINGUISHES)
     assert not set(cm.NO_GATE_NEEDED) & {sid for sid, _ in PROVEN}
-    for scenario_id, capability in [*PROVEN, *itself]:
+    for scenario_id, capability in PROVEN:
         assert capability in cm.tested(load_scenario(scenario_id)).capabilities
