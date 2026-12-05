@@ -25,6 +25,36 @@ defaults:
     shell: bash
 
 jobs:
+  # What this run needs (tools/ci_select.py). A pull request that changes only tools,
+  # documentation, workflows, examples, tests/conformance and the like runs the whole of
+  # tests/conformance and the test files that name what it changed; the reports of the
+  # rest of the suite come from the newest run of the main branch that passed, which
+  # runs everything on every change. Anything else, and every run that is not a pull
+  # request, runs the whole suite.
+  plan:
+    runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+      files: ${{ steps.select.outputs.files }}
+      parts: ${{ steps.select.outputs.parts }}
+      baseline: ${{ steps.select.outputs.baseline }}
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: select
+        run: python3 tools/ci_select.py --event "$EVENT" --base "${BASE:-}" >> "${GITHUB_OUTPUT:-/dev/null}"
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
   static:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
@@ -59,24 +89,37 @@ jobs:
       fail-fast: false
       matrix:
         package: [agentic-datacenter-core, agentic-datacenter-data, agentic-datacenter-governance, agentic-datacenter-net, agentic-datacenter-plant, agentic-datacenter-scenarios, agentic-datacenter-supervisory, agentic-datacenter-whatif]
+    # The packages are tested alone only when a change can reach them. The job itself
+    # always runs, so that each required check reports under its own name.
+    needs: plan
     steps:
       - name: Install git
+        if: needs.plan.outputs.mode == 'full'
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.mode == 'full'
       - name: Install only this distribution and what it declares
+        if: needs.plan.outputs.mode == 'full'
         run: uv sync --frozen --package ${{ matrix.package }} --group test
       - name: Test it alone
+        if: needs.plan.outputs.mode == 'full'
         run: if [ -d "packages/${{ matrix.package }}/tests" ]; then uv run --frozen --no-sync pytest "packages/${{ matrix.package }}/tests"; else echo "no tests yet"; fi
   property:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 10
+    # The packages' properties, only when a change can reach them; the job always runs.
+    needs: plan
     steps:
       - name: Install git
+        if: needs.plan.outputs.mode == 'full'
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.mode == 'full'
       - run: uv sync --frozen
+        if: needs.plan.outputs.mode == 'full'
       - name: Property tests, derandomized
+        if: needs.plan.outputs.mode == 'full'
         run: uv run pytest tests/property
         env:
           ADC_HYPOTHESIS_PROFILE: pr
@@ -132,10 +175,13 @@ jobs:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 45  # each part
+    # Six parts of the whole suite; in light mode as many as the chosen files need, or none.
+    needs: plan
+    if: needs.plan.outputs.parts != '[]'
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
       # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
@@ -143,7 +189,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies
-        run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.part }}/6 --req-report "build/requirements-suite-${{ matrix.part }}.json" --junitxml "build/junit-suite-${{ matrix.part }}.xml" packages tests --ignore=tests/conformance
+        run: |
+          if [ "$MODE" = full ]; then set -- packages tests --ignore=tests/conformance; else set -- $FILES; fi
+          uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.part }}/$PARTS --req-report "build/requirements-suite-${{ matrix.part }}.json" --junitxml "build/junit-suite-${{ matrix.part }}.xml" "$@"
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          FILES: ${{ needs.plan.outputs.files }}
+          PARTS: ${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: requirements-suite-${{ matrix.part }}
@@ -155,12 +207,15 @@ jobs:
           name: junit-suite-${{ matrix.part }}
           path: build/junit-suite-${{ matrix.part }}.xml
   traceability:
-    needs: [suite, conformance]
+    needs: [plan, suite, conformance]
     # Also when a part failed: a job that is skipped would count as a check that passed.
     if: always()
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -171,15 +226,43 @@ jobs:
           pattern: requirements-*
           path: build
           merge-multiple: true
+      # In light mode, the suite's reports of the newest run of the main branch that passed.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.mode == 'light'
+        with:
+          pattern: requirements-suite-*
+          path: build/baseline
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.baseline }}
+          github-token: ${{ github.token }}
       - name: Every part of the suite passed
         env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          PARTS: ${{ needs.plan.outputs.parts }}
           SUITE: ${{ needs.suite.result }}
           CONFORMANCE: ${{ needs.conformance.result }}
-        run: test "${SUITE:-success}" = "success" && test "${CONFORMANCE:-success}" = "success"
+        # A plan that failed leaves no mode, and fails this. No part to run is the one skip.
+        run: |
+          test "$MODE" = full || test "$MODE" = light
+          test "${SUITE:-success}" = "success" || { test "$MODE" = light && test "$PARTS" = "[]" && test "$SUITE" = "skipped"; }
+          test "${CONFORMANCE:-success}" = "success"
       - name: Every requirement due at this stage has a passing test and an owner
         # The keyed scan for forbidden terms needs a key that no pull request is given, so
         # its test is skipped here. The nightly workflow runs it on every commit with the key.
-        run: uv run python tools/traceability.py --report build/requirements-suite-1.json --report build/requirements-suite-2.json --report build/requirements-suite-3.json --report build/requirements-suite-4.json --report build/requirements-suite-5.json --report build/requirements-suite-6.json --report build/requirements-conformance-1.json --report build/requirements-conformance-2.json --report build/requirements-conformance-3.json --verified-elsewhere ADC-PRV-002
+        # In light mode the six reports of the main branch stand in for the suite, and the
+        # parts that ran here are read beside them. Every file named must be there.
+        run: |
+          set -- --report build/requirements-conformance-1.json --report build/requirements-conformance-2.json --report build/requirements-conformance-3.json
+          if [ "$MODE" = full ]; then
+            for n in 1 2 3 4 5 6; do set -- "$@" --report "build/requirements-suite-$n.json"; done
+          else
+            for n in 1 2 3 4 5 6; do set -- "$@" --report "build/baseline/requirements-suite-$n.json"; done
+            for n in $(echo "$PARTS" | tr -d '[],'); do set -- "$@" --report "build/requirements-suite-$n.json"; done
+          fi
+          uv run python tools/traceability.py "$@" --verified-elsewhere ADC-PRV-002
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          PARTS: ${{ needs.plan.outputs.parts }}
   docs:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
