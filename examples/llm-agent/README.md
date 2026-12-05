@@ -9,10 +9,11 @@ uv run agentic-datacenter scenario run OP-03 --seconds 900 --agent llm:compatibl
   --llm-replay examples/llm-agent/OP-03.jsonl --out build/llm-example
 ```
 
-It prints:
+The replay is deliberately shorter than the scenario: it writes evidence and exits 3 (incomplete) because the 1800 s cooling event has not been reached. This demonstrates replay, not a passed cooling scenario. It prints:
 
 ```text
-OP-03 null_gate (UNGOVERNED) seed 1: passed
+OP-03 null_gate (UNGOVERNED) seed 1: incomplete
+not reached, the run ended before the scenario's last event: run ended at 900 s before the event at 1800 s
 agent: llm:compatible/stand-in. Language-model agent: compatible/stand-in, replayed from its transcript, no model called. Reported apart from the scripted agents.
 evidence bundle: build/llm-example
 ```

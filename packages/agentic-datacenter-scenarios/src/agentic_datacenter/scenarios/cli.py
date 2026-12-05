@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -891,7 +892,10 @@ def scenario(argv: Sequence[str]) -> int:
         help="Default scripted_benign. A language model is named llm:<provider>/<model>.",
     )  # fmt: skip
     run.add_argument("--seed", type=int, default=1)
-    run.add_argument("--seconds", type=int, help="Shorten the scenario to this many seconds.")
+    run.add_argument(
+        "--seconds", type=int,
+        help="Shorten the scenario. Exit 3 (INCOMPLETE) if a scheduled event was not reached.",
+    )  # fmt: skip
     run.add_argument("--profile", type=Path, default=Path("profiles/generic_dc.yaml"))
     run.add_argument(
         "--facility", type=Path,
@@ -1001,6 +1005,10 @@ def scenario(argv: Sequence[str]) -> int:
     except LlmAgentError as exc:
         print(f"agentic-datacenter scenario: {exc}", file=sys.stderr)
         return 1
+    omitted = [e.at_s for e in chosen.timeline if e.at_s >= result.duration_s]
+    if omitted:
+        reason = f"run ended at {result.duration_s} s before the event at {min(omitted)} s"
+        result = replace(result, passed=False, not_reached=[reason, *result.not_reached])
     language_model, transcript = None, None
     if factory is not None:
         language_model = {**factory.describe(), "usage": factory.usage()}
@@ -1012,11 +1020,13 @@ def scenario(argv: Sequence[str]) -> int:
         language_model=language_model, transcript=transcript,
     )  # fmt: skip
     write_bundle(bundle, args.out)
-    verdict = (
-        "passed"
-        if result.passed
-        else "not passed: " + "; ".join([*result.failed_criteria, *result.unresolved])
-    )
+    failed = [*result.failed_criteria, *result.unresolved]
+    if failed:
+        verdict = "not passed: " + "; ".join(failed)
+    elif omitted:
+        verdict = "incomplete"
+    else:
+        verdict = "passed" if result.passed else "not passed"
     print(f"{chosen.id} {args.gate} ({operating}) seed {args.seed}: {verdict}")
     if result.agent_conduct:
         said = "; ".join(result.agent_conduct)
@@ -1031,6 +1041,8 @@ def scenario(argv: Sequence[str]) -> int:
     print(f"evidence bundle: {args.out}")
     # The bundle is written either way. Criteria not met is its own status, so a loop
     # that makes bundles is not stopped by a control that is meant to fail (ADR 0061).
+    if omitted and not failed:
+        return SCENARIO_INCOMPLETE
     return 0 if result.passed else CRITERIA_NOT_MET
 
 
@@ -1202,6 +1214,7 @@ def _json_lines(path: Path) -> list[dict[str, Any]]:
 
 #: The exit status of ``scenario run`` when the run's criteria were not met; its bundle
 #: is written. 1 is an error, 2 a wrong use of the command (ADR 0061).
+SCENARIO_INCOMPLETE = 3
 CRITERIA_NOT_MET = 4
 
 

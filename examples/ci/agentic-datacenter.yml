@@ -222,13 +222,15 @@ jobs:
       - name: One run, with its evidence bundle and receipts
         working-directory: adc
         run: |
-          # 4: the run's own criteria were not met, and its bundle is written; any other
-          # failure (1 an error, 2 a wrong use) stops the job.
+          # Codes 3 (incomplete) and 4 (criteria not met) still write an evidence bundle.
+          # The example runs past the chiller trip at 1800 s; a short smoke can stop sooner.
           status=0
           : > "$ADC_RECEIPTS_FILE"  # only this run's receipts, not the interface check's
-          uv run agentic-datacenter scenario run OP-03 --gate "$ADC_BINDING" --seconds 1800 \
+          uv run agentic-datacenter scenario run OP-03 --gate "$ADC_BINDING" --seconds 2100 \
             --out ../result/evidence || status=$?
-          if [ "$status" -eq 4 ]; then
+          if [ "$status" -eq 3 ]; then
+            echo "::warning title=Evidence is from an incomplete scenario::see the bundle"
+          elif [ "$status" -eq 4 ]; then
             echo "the scenario's own criteria were not met; see the bundle"
           elif [ "$status" -ne 0 ]; then
             echo "::error title=The scenario run failed::exit status $status"
