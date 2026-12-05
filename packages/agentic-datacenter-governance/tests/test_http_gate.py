@@ -366,13 +366,49 @@ def test_with_exit_codes_no_allow_comes_from_a_failure(tmp_path: Path) -> None:
         "sys.exit(1)\n",
         "import os\nos.kill(os.getpid(), 9)\n",
         "import time\ntime.sleep(5)\n",
-        # JSON in a format of its own: read as JSON, as without exit codes, never as exit 0.
-        "print(json.dumps({'decision': 'block'}))\nsys.exit(0)\n",
     ):
         gate = _by_exit(tmp_path, body)
         decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
         assert decision.verdict is Verdict.ABSTAIN, body
         assert gate.failures and "answered_by" not in dict(decision.detail), body
+
+
+@pytest.mark.req("ADC-GOV-008")
+@pytest.mark.parametrize(
+    "written",
+    [
+        "print('ok')",
+        "print(json.dumps({'decision': 'block'}))",
+        "print(json.dumps({'allow': True}))",
+        'sys.stdout.write(\'{"schema": "agentic_datacenter.gate.http/1", "verdict": "ALL\')',
+        "sys.stdout.buffer.write(bytes([0xff, 0xfe, 0x00, 0x41]))",
+    ],
+    ids=["plain-text", "foreign-json", "foreign-allow", "truncated-json", "binary"],
+)
+def test_with_exit_codes_exit_0_with_output_that_is_no_answer_is_a_failure(
+    written: str, tmp_path: Path
+) -> None:
+    gate = _by_exit(tmp_path, written + "\nsys.exit(0)\n")
+    decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ABSTAIN and not decision.bounded_writes
+    assert gate.failures and decision.reasons[0].startswith("gate service did not answer")
+    detail = dict(decision.detail)
+    assert detail["answered_by"] == "exit_code" and detail["exit_code"] == 0
+    assert "answered_verdict" not in detail
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_with_exit_codes_exit_0_allows_on_empty_output_or_a_json_allow(tmp_path: Path) -> None:
+    empty = _by_exit(tmp_path, "print('   ')\nsys.exit(0)\n")
+    decision = empty.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ALLOW and dict(decision.detail)["exit_code"] == 0
+    in_json = _by_exit(tmp_path, (
+        "print(json.dumps({'schema': message['request']['schema'], 'verdict': 'ALLOW', "
+        "'reasons': ['json']}))\nsys.exit(0)\n"
+    ))  # fmt: skip
+    decision = in_json.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ALLOW and decision.reasons == ("json",)
+    assert "answered_by" not in dict(decision.detail) and not in_json.failures
 
 
 def _failed_by_exit_2(gate: CommandGate) -> None:
@@ -420,6 +456,8 @@ def test_with_exit_codes_exit_0_allows_only_without_json_of_another_format(
     foreign = _by_exit(tmp_path, "print(json.dumps({'allow': True}))\nsys.exit(0)\n")
     assert foreign.evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
     assert foreign.failures
+    text = _by_exit(tmp_path, "print('ok')\nsys.exit(0)\n")
+    assert text.evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
 
 
 # --- the mandate record, and which kind of no mandate (issue 31, ADR 0031) -------
