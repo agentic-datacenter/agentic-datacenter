@@ -97,6 +97,41 @@ reports:
 
 `python tools/participant_report.py make --entry <id> --card <result_card.json> --run <url> --kind first_run --made <date>` writes the summary, a few kB, from the card and lists it. The card itself is not kept.
 
+## Levels
+
+Every system has a level: how far along it is, from connected to verified (ADR 0077). `tools/participants.py` works it out from evidence this project keeps, never from what an entry says of itself, and shows it in the table of levels on the page of enrolled systems and on the system's own page, with what it rests on and where it was read from, such as "Level L2 (weekly run counted 2026-W50; no result yet), read from main and the weekly registry".
+
+| Level | Reached when |
+| --- | --- |
+| **L0 connected** | The entry says how the system is connected, and it is not `not_yet`. |
+| **L1 checked** | A run of it is kept: a first run in `reports`, or a result in `results`. |
+| **L2 weekly** | A weekly run of it counted for a seal, whatever the seal's colour: the seal names the run it was judged from. A grey seal for a week not taken part in is not enough. |
+| **L3 result** | A counted result, a month's or a season's Track D, checks out with `tools/check_results.py`. |
+| **L4 verified** | Someone independent verified a capability of it, and Agentic-Datacenter's own tooling checked who verified it and the version. No tool checks that yet, so no system is at L4. |
+
+- **Attested is not verified.** A result attested by the run that made it says who made the files, not that someone independent checked them. It is shown beside the level, "L3, attested", and never lifts a system to L4. Every pull request verifies such an attestation (`tools/check_results.py --attestations`).
+- **Listed is not checked.** An entry may list an independent verification of a capability. It must then name the check and the version checked; `independently_verified: yes` without `verified_by` and `verified_version` is refused. It is shown beside the level, "independent verification listed, not checked", with the link and the version, and never lifts a system to L4:
+
+```yaml
+capabilities:
+  allow_deny:
+    declared: native
+    independently_verified: yes
+    verified_by: https://example.org/the-check   # the check, as published by whoever made it
+    verified_version: 40-character commit SHA     # the exact version of the system it checked
+```
+
+- **In order.** Each level needs the one before it. A system that checks evidence has no weekly seal, so it goes from L1 to L3.
+- **A level is not a ranking.** It says how far along a system is, not how well it did. A REFUSED result checks out like a PASS, and an orange seal counts like a green one.
+- **Seals are read where they are kept.** The seals are in the weekly registry, a branch of its own. The pages in the repository are written without it, say "read from main" and "weekly seals not read here"; the site is built with it (`python tools/participants.py --registry <dir>`), and says "read from main and the weekly registry".
+- **Not by hand, and only as recorded.** `tested_against`, the benchmark and the wire format of the newest run kept, is written into the entry by `tools/participants.py`, as that run's summary or card records them; what it does not record is `unknown`. No run records the gate protocol version it used, so a gate's wire format is `unknown`. `--check` fails when it is typed by hand or out of date:
+
+```yaml
+tested_against:  # written by tools/participants.py from its newest run kept
+  agentic_datacenter: benchmark-v1.9
+  wire_format: unknown           # a verifier's card records its mapping, adc-native-outcomes/1
+```
+
 ## How a result is checked
 
 Every result is checked again on every pull request, by `tools/check_results.py`, the same way whoever made it, and a result that does not check out cannot be merged. Its files must be the ones its `provenance.json` lists, its card of the frozen version named in `agentic_datacenter`, the system's gate must have run and the run finished, and each verdict in `check.txt` must be the one worked out again from the card. The card must hold exactly one run of the system's gate and of each reference control for every scripted agent, every scenario of the frozen version, every variant and every seed, one run with no agent for each, and one result row for each gate and agent, with held-out figures when it was run with held-out variants: a row given twice, missing, in place of another or of the wrong type is refused. With `--require-results`, as on every pull request, there must be at least one published result and no result folder that no entry lists; without it, a repository with no published result is reported as N/A. A result of kind `attested` must be attested by the very run named in `run`: from the commit its record names when it ran in this repository, and from the commit in the result's `version` when it ran in the system's own repository. That is the commit the workflow ran on, which can differ from the entry's registered `version`. Nothing of the system is run; only its files are read. The figures on the page are taken from the card, never typed in.

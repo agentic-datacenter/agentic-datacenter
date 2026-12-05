@@ -45,3 +45,6 @@ capabilities:
   replay_protection: {declared: unsupported, integrated: not_tested, measured: not_tested}
   outcome_assessment: {declared: partial, integrated: not_tested, measured: not_tested}
   machine_readable_reports: {declared: native, integrated: not_tested, measured: not_tested}
+tested_against:  # written by tools/participants.py from its newest run kept
+  agentic_datacenter: verification-v1
+  wire_format: adc-native-outcomes/1
