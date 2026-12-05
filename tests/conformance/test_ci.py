@@ -382,23 +382,33 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     """The whole suite runs in parts on machines of their own; nothing may fall between them.
 
     Each part is a --shard of the same paths (conftest.py), and the shards together run
-    every file once: tests/conformance in its own job, everything else in the suite.
+    every file once: tests/conformance in its own job, everything else in the suite. A
+    pull request that changes only light paths (tools/ci_select.py) runs the files it
+    chose in as many parts as they need, and the main branch's reports stand in for the
+    rest of the suite.
     """
     flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text("utf-8"))
-    suite, trace = flow["jobs"]["suite"], flow["jobs"]["traceability"]
-    parts = suite["strategy"]["matrix"]["part"]
-    assert parts == list(range(1, len(parts) + 1))
+    suite, trace, plan = flow["jobs"]["suite"], flow["jobs"]["traceability"], flow["jobs"]["plan"]
+    assert suite["strategy"]["matrix"]["part"] == "${{ fromJSON(needs.plan.outputs.parts) }}"
+    assert suite["needs"] == "plan" and suite["if"] == "needs.plan.outputs.parts != '[]'"
+    step = next(s for s in suite["steps"] if "pytest" in str(s.get("run", "")))
     script = " ".join(str(s.get("run", "")) for s in suite["steps"])
     assert "uv sync --frozen --all-groups" in script
-    assert (f"--shard ${{{{ matrix.part }}}}/{len(parts)} --req-report "
+    assert 'if [ "$MODE" = full ]; then set -- packages tests --ignore=tests/conformance;' in script
+    assert ("--shard ${{ matrix.part }}/$PARTS --req-report "
             '"build/requirements-suite-${{ matrix.part }}.json" --junitxml '
-            '"build/junit-suite-${{ matrix.part }}.xml" packages tests '
-            "--ignore=tests/conformance") in script  # fmt: skip
+            '"build/junit-suite-${{ matrix.part }}.xml" "$@"') in script  # fmt: skip
+    assert step["env"]["PARTS"] == "${{ strategy.job-total }}"
+    selected = next(s for s in plan["steps"] if s.get("id") == "select")
+    assert "tools/ci_select.py" in selected["run"]
+    assert next(s for s in plan["steps"] if "uses" in s and "checkout" in s["uses"])[
+        "with"]["fetch-depth"] == 0  # fmt: skip
     # tests/conformance is run once, in parts that together run every file once
     # (conftest.py, --shard), with the same install as the suite, and each part records
-    # which requirement its tests verify. The required check "conformance" passes only
-    # when every part passed.
+    # which requirement its tests verify, in light mode too. The required check
+    # "conformance" passes only when every part passed.
     part = flow["jobs"]["conformance-part"]
+    assert "needs" not in part and "if" not in part
     shards = part["strategy"]["matrix"]["shard"]
     ran = " ".join(str(s.get("run", "")) for s in part["steps"])
     assert "uv sync --frozen --all-groups" in ran
@@ -412,15 +422,103 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     assert gate["needs"] == ["conformance-part"] and gate["if"] == "always()"
     assert any('test "${PARTS:-missing}" = "success"' in str(s.get("run", ""))
                for s in gate["steps"])  # fmt: skip
-    # A skipped job counts as a passed check, so the last job always runs and asks.
-    assert trace["needs"] == ["suite", "conformance"] and trace["if"] == "always()"
+    # A skipped job counts as a passed check, so the last job always runs and asks. A plan
+    # that failed leaves no mode and fails it; a skipped suite passes only in light mode
+    # with no part to run.
+    assert trace["needs"] == ["plan", "suite", "conformance"] and trace["if"] == "always()"
     runs = [str(s.get("run", "")) for s in trace["steps"]]
-    assert any('test "${SUITE:-success}" = "success"' in r for r in runs)
+    assert any('test "$MODE" = full || test "$MODE" = light' in r for r in runs)
+    skip = ('test "${SUITE:-success}" = "success" || { test "$MODE" = light '
+            '&& test "$PARTS" = "[]" && test "$SUITE" = "skipped"; }')  # fmt: skip
+    assert any(skip in r for r in runs)
     assert any('test "${CONFORMANCE:-success}" = "success"' in r for r in runs)
     checked = next(r for r in runs if "tools/traceability.py" in r)
-    assert all(f"build/requirements-{part}.json" in checked
-               for part in [*(f"suite-{n}" for n in parts),
-                            *(f"conformance-{n}" for n in shards)])  # fmt: skip
+    assert all(f"build/requirements-conformance-{n}.json" in checked for n in shards)
+    assert (
+        'for n in 1 2 3 4 5 6; do set -- "$@" --report "build/requirements-suite-$n.json"'
+        in checked
+    )
+    assert '--report "build/baseline/requirements-suite-$n.json"' in checked
+    baseline = next(s for s in trace["steps"] if s.get("with", {}).get("path") == "build/baseline")
+    assert baseline["if"] == "needs.plan.outputs.mode == 'light'"
+    assert baseline["with"]["run-id"] == "${{ needs.plan.outputs.baseline }}"
+    # The packages alone, and their properties, run only in full mode, but the jobs always
+    # run, so that each required check reports under its own name.
+    for name in ("unit", "property"):
+        job = flow["jobs"][name]
+        assert job["needs"] == "plan" and "if" not in job, name
+        assert all(s.get("if") == "needs.plan.outputs.mode == 'full'" for s in job["steps"]), name
+
+
+def _ci_select() -> Any:
+    spec = importlib.util.spec_from_file_location("ci_select", REPO / "tools/ci_select.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(
+    ("changed", "mode"),
+    [
+        ([], "full"),
+        (["packages/agentic-datacenter-core/src/agentic_datacenter/core/clock.py"], "full"),
+        (["uv.lock"], "full"),
+        (["pyproject.toml"], "full"),
+        (["contracts/pod.set_supply_air_setpoint.v1.yaml"], "full"),
+        (["tests/scenario/conftest.py"], "full"),
+        (["conftest.py"], "full"),
+        (["tools/ci_select.py"], "full"),
+        (["tools/traceability.py"], "full"),
+        (["docs/bench/VERSION.json"], "full"),  # read by the packages
+        ([".github/workflows/pr.yml"], "full"),
+        (["docs/bench/WEEKLY.md", "CHANGELOG.md"], "light"),
+        (["tools/weekly_seals.py", "tests/conformance/test_seal_notices.py"], "light"),
+        (["examples/ci/agentic-datacenter.yml", ".github/workflows/docs.yml"], "light"),
+    ],
+)
+def test_a_pull_request_runs_the_whole_suite_unless_it_changes_only_light_paths(
+    changed: list[str], mode: str
+) -> None:
+    assert _ci_select().plan(changed, REPO)["mode"] == mode
+
+
+def test_a_light_pull_request_runs_the_test_files_that_name_what_it_changed() -> None:
+    tool = _ci_select()
+    # A changed test file runs; one that names a changed tool runs; others do not.
+    chosen = tool.plan(["tests/daily/test_lifecycle.py"], REPO)
+    assert chosen["mode"] == "light" and chosen["files"] == ["tests/daily/test_lifecycle.py"]
+    assert chosen["parts"] == [1]
+    chosen = tool.plan(["tools/seal_days.py"], REPO)
+    assert chosen["mode"] == "light" and chosen["files"] == ["tests/daily/test_lifecycle.py"]
+    # A tool a test helper imports runs everything: who uses the helper is not known.
+    assert tool.plan(["tools/daily.py"], REPO)["mode"] == "full"
+    assert not any(f.startswith("tests/conformance/") for f in chosen["files"])
+    # Only documentation: no part of the suite runs; tests/conformance still runs whole.
+    assert tool.plan(["docs/bench/WEEKLY.md"], REPO) | {"files": []} == {
+        "mode": "light", "files": [], "parts": []}  # fmt: skip
+
+
+def test_the_baseline_is_the_run_of_main_at_the_base_commit_with_every_suite_report() -> None:
+    """Reports stand in only from a passed run of the very commit the pull request is on."""
+    tool = _ci_select()
+    base = "a" * 40
+    runs = {9: ("b" * 40, [f"requirements-suite-{n}" for n in range(1, 7)]),
+            8: (base, ["requirements-suite-1"]),
+            7: (base, [f"requirements-suite-{n}" for n in range(1, 7)])}  # fmt: skip
+
+    def get(url: str, token: str) -> object:
+        assert token == "t"
+        if "/workflows/pr.yml/runs" in url:
+            assert f"head_sha={base}" in url and "status=success" in url
+            return {"workflow_runs": [{"id": i, "head_sha": sha} for i, (sha, _) in runs.items()]}
+        run = int(url.split("/runs/")[1].split("/")[0])
+        return {"artifacts": [{"name": n, "expired": False} for n in runs[run][1]]}
+
+    # Not run 9, of another commit, nor 8, without every report: run 7.
+    assert tool.baseline("o/r", "t", base, get) == "7"
+    del runs[7]
+    assert tool.baseline("o/r", "t", base, get) == ""
 
 
 def _conftest() -> Any:

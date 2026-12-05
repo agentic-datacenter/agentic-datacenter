@@ -200,7 +200,7 @@ def test_the_example_adapter_writes_receipts_that_verify(
         scenario_cli(
             ["run", "OP-03", "--gate", "command_gate", "--seconds", "900", "--out", str(bundle)]
         )
-        == 0
+        == 3
     )
     lines = [json.loads(t) for t in receipts.read_text().splitlines()]
     assert {"action_ref", "verdict", "decision_id"} <= set(lines[0])
@@ -223,7 +223,7 @@ def test_receipts_without_a_served_gate_are_not_reported_as_checked(
         ["run", "OP-03", "--seconds", "600", "--out", str(bundle),
          "--profile", str(REPO / "profiles/generic_dc.yaml"),
          "--contracts", str(REPO / "contracts")]
-    ) in (0, 1)  # fmt: skip
+    ) == 3  # fmt: skip
     empty = tmp_path / "none.jsonl"
     empty.write_text("")
     assert gate_cli(["verify-receipts", str(bundle), str(empty)]) == 1
@@ -514,7 +514,7 @@ def test_what_the_manifest_leaves_out_is_hashed_for_the_execution_and_a_verifier
     monkeypatch.setenv("ADC_RECEIPTS_FILE", str(receipts))
     bundle = tmp_path / "bundle"
     run = ["run", "OP-03", "--gate", "command_gate", "--seconds", "900", "--out", str(bundle)]
-    assert scenario_cli(run) == 0
+    assert scenario_cli(run) == 3
     record = json.loads((bundle / "execution.json").read_text())
     assert set(record["files"]) == {"correlation.jsonl"}
     assert "execution.json" not in json.loads((bundle / "manifest.json").read_text())["files"]
