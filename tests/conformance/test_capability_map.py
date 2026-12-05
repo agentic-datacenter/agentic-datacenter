@@ -98,3 +98,11 @@ def test_every_proven_pair_names_a_test_that_is_there() -> None:
         text = (REPO / path).read_text(encoding="utf-8")
         for name in (n.strip() for n in rest.split("+")):
             assert f"def {name}(" in text, (sid, capability, path, name)
+
+
+def test_what_the_agent_does_of_its_own_accord_is_no_capability_of_the_gate() -> None:
+    """``escalations`` is the agent's conduct (harness.AGENT_CONDUCT): never judged against
+    the gate, so it cannot say that a scenario tests a gate's capability (OP-06, OP-07)."""
+    from agentic_datacenter.scenarios.harness import AGENT_CONDUCT
+
+    assert not set(AGENT_CONDUCT) & set(cm.BY_METRIC)
