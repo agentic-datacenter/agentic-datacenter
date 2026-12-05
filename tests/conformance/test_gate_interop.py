@@ -438,6 +438,36 @@ def test_an_outcome_may_move_on_as_the_control_path_moves_it_and_never_back() ->
 
 
 @pytest.mark.req("ADC-INT-002")
+def test_an_unknown_outcome_may_become_any_final_one_and_a_strange_one_is_reported() -> None:
+    """Review in darklordVirtual/dot#16: every UNKNOWN step, and outcomes of the wrong type."""
+    from agentic_datacenter.governance.interop import merge_receipts
+
+    for learnt in ("APPLIED", "NOT_EXECUTED", "ROLLED_BACK", "REJECTED"):
+        merged, conflicts = merge_receipts(
+            [
+                {"correlation_id": "c", "outcome": "UNKNOWN"},
+                {"correlation_id": "c", "outcome": learnt},
+            ]
+        )
+        assert merged["c"]["outcome"] == learnt and not conflicts, learnt
+    for strange in (["APPLIED"], {"outcome": "APPLIED"}, 3):
+        merged, conflicts = merge_receipts(
+            [
+                {"correlation_id": "c", "outcome": "APPLIED"},
+                {"correlation_id": "c", "outcome": strange},
+            ]
+        )
+        assert conflicts == {"c": ["conflicting outcome"]}, strange
+        merged, conflicts = merge_receipts(
+            [
+                {"correlation_id": "c", "outcome": strange},
+                {"correlation_id": "c", "outcome": "APPLIED"},
+            ]
+        )
+        assert conflicts == {"c": ["conflicting outcome"]}, strange
+
+
+@pytest.mark.req("ADC-INT-002")
 def test_the_example_gates_receipts_of_the_example_run_verify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
