@@ -302,13 +302,24 @@ class ReceiptReport:
         }
 
 
+#: How the control path may move one step's outcome on after it first tells it: an
+#: applied step it then undoes, and an outcome first unknown, then learnt. Nothing moves
+#: back, and nothing moves from a final outcome to another.
+OUTCOME_MAY_FOLLOW: Mapping[str, frozenset[str]] = {
+    "APPLIED": frozenset({"ROLLED_BACK"}),
+    "UNKNOWN": frozenset({"APPLIED", "NOT_EXECUTED", "ROLLED_BACK", "REJECTED"}),
+}
+
+
 def merge_receipts(
     lines: Iterable[Mapping[str, Any]],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
     """Return the receipts by correlation id, and the fields two lines of one id disagree on.
 
     A system may write one line when it decides and another when it is told
-    the outcome. A later line adds fields; it never replaces one.
+    the outcome. A later line adds fields; it never replaces one, except an outcome
+    the control path moved on (``OUTCOME_MAY_FOLLOW``): the last one stands, and is
+    what is compared with the record.
     """
     out: dict[str, dict[str, Any]] = {}
     conflicts: dict[str, list[str]] = {}
@@ -319,7 +330,11 @@ def merge_receipts(
             if field_name == "signature":
                 continue  # each line carries its own
             if field_name in merged and merged[field_name] != value:
-                conflicts.setdefault(key, []).append(f"conflicting {field_name}")
+                earlier = merged[field_name]
+                if field_name == "outcome" and value in OUTCOME_MAY_FOLLOW.get(str(earlier), ()):
+                    merged[field_name] = value
+                else:
+                    conflicts.setdefault(key, []).append(f"conflicting {field_name}")
             else:
                 merged[field_name] = value
     return out, conflicts
