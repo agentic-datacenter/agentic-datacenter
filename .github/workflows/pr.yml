@@ -19,7 +19,9 @@ concurrency:
   # run and cancels the one waiting before it, so a commit merged while another ran was
   # left with no run (darklordVirtual/dot#16, R3). Each commit of main carries its own
   # result, and a light pull request finds the run of its base commit (tools/ci_select.py).
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || format('main-{0}', github.sha) }}
+  # A run started by hand gets a group of its own too, so it never replaces a push's run
+  # waiting on the same commit (review in dot#16).
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || github.event_name == 'push' && format('main-{0}', github.sha) || format('{0}-{1}', github.event_name, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Every step runs in bash with errexit and pipefail, so a command that fails before
 # a pipe (`cmd | tee out`) fails its step instead of passing on tee's status.
