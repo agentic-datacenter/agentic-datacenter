@@ -94,3 +94,20 @@ def test_no_two_pages_of_the_site_take_the_same_address() -> None:
         and str(readme.relative_to(docs)) not in excluded
     ]
     assert not clashes, f"these hide the page of the same name: {clashes}"
+
+
+@pytest.mark.req("ADC-DOC-001")
+def test_the_published_site_renders_daily_records_before_mkdocs() -> None:
+    build = yaml.safe_load((REPO / ".github/workflows/docs.yml").read_text("utf-8"))["jobs"][
+        "build"
+    ]
+    commands = [step.get("run", "") for step in build["steps"]]
+    render = next(
+        (index for index, command in enumerate(commands) if "tools/daily.py pages" in command),
+        None,
+    )
+    assert render is not None, "the uploaded Daily pages are not part of the public site build"
+    assert render < next(i for i, command in enumerate(commands) if "mkdocs build" in command)
+    assert "refs/heads/daily-registry" in commands[render]
+    assert "--registry daily-registry --out docs/bench" in commands[render]
+    assert "git push" not in commands[render]
