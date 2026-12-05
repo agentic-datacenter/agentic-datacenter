@@ -28,6 +28,8 @@ All under the MIT licence in `examples/`. Copy the whole folder: a starter loads
 | TypeScript or JavaScript | `command-gate-node/` | `node my-gate-node/adapter.mjs` |
 | Go | `command-gate-go/` | see its README |
 | Rust | `command-gate-rust/` | see its README |
+| Rules written as Cedar policies | `cedar-gate/` | `python my-gate/cedar-gate/adapter.py`, with `cedarpy` installed |
+| Rules written as Rego policies | `rego-gate/` | `python my-gate/rego-gate/adapter.py`, with `opa` on `PATH` |
 | A policy engine that decides on tool calls | `tool-call-gate/` | see its README |
 | A long-lived service in any language | `http-gate/` | use `http_gate` and `ADC_GATE_URL` instead ([details](../reference/gate-interface.md#a-service-over-http)) |
 | A Python package | `python-gate/` | loaded by name ([below](#a-python-package)) |
