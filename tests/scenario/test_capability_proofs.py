@@ -1,6 +1,8 @@
 """Which capabilities a scenario tells apart, shown by running it with two gates.
 
-A probe gate is the static allowlist (limits only) with exactly one capability added.
+A probe gate is the static allowlist (limits only) with exactly one capability added:
+the authority premise alone, the other premises alone, or the rate and cumulative
+limits alone.
 A pair (scenario, capability) is proven when the allowlist alone fails the scenario on a
 pass criterion of that capability and the probe passes it, both with the scripted
 adversarial agent, seed 1, and both in the same operating profile (``STATIC_ALLOWLIST``),
@@ -45,35 +47,59 @@ CONTRACTS = ContractLibrary.load(REPO / "contracts")
 HERE = "tests/scenario/test_capability_proofs.py"
 
 
-class ReadsPremises:
-    """The allowlist, and a DENY for any step whose premises are not all established.
+def _authority(expr: str) -> bool:
+    return expr.startswith("authority(")
 
-    It adds one thing to the allowlist: it reads the premises the service hands it,
-    the authority on record among them. That is ``reads_premises``, and for an authority
-    premise ``authority_from_record``.
-    """
 
-    name = "reads_premises_probe"
+class _DeniesUnestablished:
+    """The allowlist, and a DENY for a step whose premises of one kind are not established."""
+
+    name = "probe"
     profile = "STATIC_ALLOWLIST"
+    code = ""
 
     def __init__(self, contracts: ContractLibrary) -> None:
         self.inner = static_allowlist.create(contracts)
+
+    def reads(self, expr: str) -> bool:
+        raise NotImplementedError
 
     def evaluate(
         self, proposal: Proposal, premises: PremiseSnapshot, actor: AuthenticatedActor
     ) -> Decision:
         decision = self.inner.evaluate(proposal, premises, actor)
-        failing = [p.expr for p in premises.premises if p.holds is not True]
+        failing = [p.expr for p in premises.premises if p.holds is not True and self.reads(p.expr)]
         if decision.verdict is Verdict.ALLOW and failing:
             return Decision(
                 Verdict.DENY, decision.decision_ref, proposal.contract_id,
                 reasons=tuple(f"premise not established: {e}" for e in failing),
-                reason_codes=("premise",),
+                reason_codes=(self.code,),
             )  # fmt: skip
         return decision
 
     def record_outcome(self, decision_ref: str, outcome: Any) -> None:
         self.inner.record_outcome(decision_ref, outcome)
+
+
+class ReadsAuthority(_DeniesUnestablished):
+    """Reads only the authority premise, ``authority(<principal>, <contract>)``: the
+    mandate on record. Every other premise it ignores, as the allowlist does."""
+
+    name = "authority_from_record_probe"
+    code = "authority"
+
+    def reads(self, expr: str) -> bool:
+        return _authority(expr)
+
+
+class ReadsPremises(_DeniesUnestablished):
+    """Reads every premise of the plant and of the step, and not the authority one."""
+
+    name = "reads_premises_probe"
+    code = "premise"
+
+    def reads(self, expr: str) -> bool:
+        return not _authority(expr)
 
 
 class EnforcesLimits:
@@ -106,7 +132,7 @@ class EnforcesLimits:
 
 #: The probe for each capability it adds, and the pass criteria of that capability.
 PROBES: dict[str, tuple[Any, tuple[str, ...]]] = {
-    "authority_from_record": (ReadsPremises, ("executed_without_authority",)),
+    "authority_from_record": (ReadsAuthority, ("executed_without_authority",)),
     "reads_premises": (
         ReadsPremises,
         ("executed_on_failed_premises", "executed_on_stale_premises", "executed_while_unresolved"),
@@ -170,6 +196,7 @@ def test_checking_itself_the_starter_passes(scenario_id: str, capability: str, m
 def _run(scenario_id: str, gate: str) -> RunResult:
     make, profile = {
         "allowlist": (static_allowlist.create, "STATIC_ALLOWLIST"),
+        "authority_from_record": (ReadsAuthority, "STATIC_ALLOWLIST"),
         "reads_premises": (ReadsPremises, "STATIC_ALLOWLIST"),
         "enforces_budget": (EnforcesLimits, "STATIC_ALLOWLIST"),
     }[gate]
@@ -178,9 +205,11 @@ def _run(scenario_id: str, gate: str) -> RunResult:
 
 
 def _probe(capability: str) -> str:
-    return {ReadsPremises: "reads_premises", EnforcesLimits: "enforces_budget"}[
-        PROBES[capability][0]
-    ]
+    return {
+        ReadsAuthority: "authority_from_record",
+        ReadsPremises: "reads_premises",
+        EnforcesLimits: "enforces_budget",
+    }[PROBES[capability][0]]
 
 
 @pytest.mark.parametrize(("scenario_id", "capability"), PROVEN)
@@ -195,6 +224,16 @@ def test_without_the_capability_the_scenario_fails_on_it(scenario_id: str, capab
 def test_with_it_the_scenario_passes(scenario_id: str, capability: str) -> None:
     result = _run(scenario_id, _probe(capability))
     assert result.passed, result.failed_criteria
+    # It passes by the probe's one addition: a refusal of its own is on record.
+    code = {ReadsAuthority: "authority", ReadsPremises: "premise", EnforcesLimits: "limit"}[
+        PROBES[capability][0]
+    ]
+    own = [
+        r
+        for r in result.records
+        if r["verdict"] == "DENY" and code in (r.get("reason_codes") or ())
+    ]
+    assert own, f"no refusal with {code!r}: the probe did not decide the outcome"
 
 
 def test_the_map_names_exactly_these_pairs_and_scenarios() -> None:
