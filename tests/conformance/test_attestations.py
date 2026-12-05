@@ -32,6 +32,10 @@ PUBLISHING = {("docs", "deploy"): {"pages": "write", "id-token": "write"}}
 PROPOSING = {("enroll", "enroll"), ("results", "fetch")}
 #: The jobs that write records, each to its own registry branch and to nothing else.
 RECORDING = {("weekly", "record"): "weekly-registry", ("daily", "record"): "daily-registry"}
+#: Jobs that read the runs of this repository and their artifacts, and nothing more: the
+#: plan of a pull request's checks finds the main branch's newest run that passed, and
+#: traceability reads its requirement reports (tools/ci_select.py).
+READING = {("pr", "plan"), ("pr", "traceability")}
 
 
 def test_only_the_attesting_jobs_may_ask_for_a_signing_identity() -> None:
@@ -57,6 +61,11 @@ def test_only_the_attesting_jobs_may_ask_for_a_signing_identity() -> None:
                 assert pushes and all(f"HEAD:refs/heads/{branch}" in p for p in pushes)
                 assert all(p.count("git push") == 1 for p in pushes)
                 assert not any(attests(s) for s in body["steps"])
+                continue
+            if (path.stem, name) in READING:
+                assert body.get("permissions") == {"contents": "read", "actions": "read"}, name
+                assert not any(attests(s) for s in body["steps"])
+                assert not any("git push" in str(s.get("run", "")) for s in body["steps"])
                 continue
             if (path.stem, name) in PROPOSING:
                 # The two jobs that propose: an entry from a registration, a result from a
