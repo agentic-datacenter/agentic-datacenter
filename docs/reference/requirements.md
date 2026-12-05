@@ -92,9 +92,9 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-EQP-003` | 13 | no | `agentic-datacenter-workspace` | `tests/conformance/test_equipment_registry.py` |
 | `ADC-EQP-004` | 13 | no | `agentic-datacenter-workspace` | `tests/conformance/test_equipment_registry.py` |
 | `ADC-EQP-005` | 14 | no | none | `tests/scenario/test_adoption.py` |
-| `ADC-EVD-001` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/conformance/test_evidence_bundle.py`<br>`tests/scenario/test_measured_weather.py` |
+| `ADC-EVD-001` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/bench/test_telemetry_export.py`<br>`tests/conformance/test_evidence_bundle.py`<br>`tests/scenario/test_measured_weather.py` |
 | `ADC-EVD-002` | 9 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_matrix_generation.py` |
-| `ADC-EVD-003` | 34 | no | none | `tests/conformance/test_evidence_controls.py` |
+| `ADC-EVD-003` | 34 | no | none | `tests/bench/test_telemetry_export.py`<br>`tests/conformance/test_evidence_controls.py` |
 | `ADC-EVD-004` | 45 | no | none | `tests/conformance/test_verifiable_records.py` |
 | `ADC-FAC-001` | 12 | no | `agentic-datacenter-core` | `packages/agentic-datacenter-core/tests/test_facility.py` |
 | `ADC-FAC-002` | 12 | no | `agentic-datacenter-core` | `packages/agentic-datacenter-core/tests/test_facility.py`<br>`tests/conformance/test_facility_generic.py` |
@@ -139,7 +139,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-IEC-004` | 2 | yes | `electrical.mv_switchgear` | `packages/agentic-datacenter-plant/tests/electrical/test_mv_protection_curves.py` |
 | `ADC-IEC-005` | 6 | yes | `agentic-datacenter-iec61850` | `tests/conformance/test_iec61850_isolation.py` |
 | `ADC-INT-001` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
-| `ADC-INT-002` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
+| `ADC-INT-002` | 16 | no | `agentic-datacenter-governance` | `tests/bench/test_telemetry_export.py`<br>`tests/conformance/test_gate_interop.py` |
 | `ADC-INT-003` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-004` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-005` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
