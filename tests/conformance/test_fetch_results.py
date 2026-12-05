@@ -310,3 +310,50 @@ def test_an_entry_with_no_result_to_read_is_told_why(
                         if url.endswith("/artifacts") else get(url))  # fmt: skip
     (said,) = fetch.sync(world["root"])
     assert "1 run on main since 2026-12-03, none with a result artifact" in said
+
+
+def _entry(**ci: Any) -> dict[str, Any]:
+    entry = yaml.safe_load(ENTRY.format(sha=SHA))
+    entry["ci"] = {**entry["ci"], **ci}
+    return entry
+
+
+def test_a_run_under_way_is_named_and_no_new_run_is_asked_for(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A participant whose run is queued or running is not told to start one (dot#25)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    for status in ("queued", "in_progress"):
+        run = {**_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch"), "status": status}
+        said = fetch.why_none(_entry(), [run])
+        assert "under way" in said and f"/actions/runs/{RUN}" in said, said
+        assert "start one" not in said and "Run workflow" not in said
+    # Control: no run at all still says how to start one.
+    assert "Run workflow with result" in fetch.why_none(_entry(), [])
+
+
+def test_listed_already_only_when_the_run_is_listed(world: dict) -> None:
+    """Selection and explanation read the same runs; "listed" rests on the entry (dot#25)."""
+    run = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    said = fetch.why_none(_entry(), [run])
+    assert "listed already" not in said and f"run {RUN}" in said
+    listed = {**_entry(), "results": [{"run": f"https://github.com/acme/gate/actions/runs/{RUN}"}]}
+    assert "listed already" in fetch.why_none(listed, [run])
+
+
+def test_a_verifier_is_told_of_the_verifier_workflow_and_artifact(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An offline verifier is not sent to the gate workflow (dot#25)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    get = fetch.github_api.get
+    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
+                        if url.endswith("/artifacts") else get(url))  # fmt: skip
+    run = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    verifier = {**_entry(workflow="agentic-datacenter-verifier.yml"),
+                "provides": ["verification"], "connection": "offline_verification"}  # fmt: skip
+    said = fetch.why_none(verifier, [run])
+    assert fetch.VERIFY_ARTIFACT in said and "agentic-datacenter-verifier.yml" in said
+    assert "examples/ci/agentic-datacenter.yml" not in said
+    gate = fetch.why_none(_entry(), [run])
+    assert fetch.ARTIFACT in gate and "examples/ci/agentic-datacenter.yml" in gate

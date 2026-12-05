@@ -180,14 +180,17 @@ def _result_artifact(repository: str, run: Mapping[str, Any]) -> dict[str, Any] 
     return None
 
 
-def candidates(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
+def candidates(
+    entry: Mapping[str, Any], every_run: Sequence[Mapping[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     """The run that counts for the newest month with a result, if the entry does not list it.
 
     One item, ``{run, artifact, counted}``, or with ``problems`` when the month's result
     cannot count; none when there is no result, or the month's run is listed already.
     """
     repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
-    every = sorted(_all_runs(repository, workflow), key=lambda r: (_number(r), int(r["id"])))
+    read = list(every_run) if every_run is not None else _all_runs(repository, workflow)
+    every = sorted(read, key=lambda r: (_number(r), int(r["id"])))
     on = str(entry["ci"].get("branch") or "main")
     eligible = [r for r in every if r.get("head_branch") == on
                 and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"
@@ -220,24 +223,60 @@ def candidates(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
-def why_none(entry: Mapping[str, Any]) -> str:
-    """Why an entry has no result to read now, in words a participant can act on."""
+#: A run that has not finished: queued, waiting or running.
+UNDER_WAY = ("queued", "in_progress", "waiting", "requested", "pending")
+
+
+def _is_verifier(entry: Mapping[str, Any]) -> bool:
+    provides = entry.get("provides")
+    return entry.get("connection") == "offline_verification" or (
+        isinstance(provides, (list, tuple)) and "verification" in provides and
+        "decisions" not in provides
+    )  # fmt: skip
+
+
+def why_none(entry: Mapping[str, Any], every: Sequence[Mapping[str, Any]] | None = None) -> str:
+    """Why an entry has no result to read now, in words a participant can act on.
+
+    *every* is the same reading of the workflow's runs the selection used (``sync``), so
+    the two never disagree; without it the runs are read here.
+    """
     repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
     on = str(entry["ci"].get("branch") or "main")
     since = RESULTS_FROM[:10]
-    eligible = [r for r in _all_runs(repository, workflow) if r.get("head_branch") == on
-                and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"
-                and str(r.get("created_at", "")) >= RESULTS_FROM]  # fmt: skip
+    runs = list(every) if every is not None else _all_runs(repository, workflow)
+    counted = [r for r in runs if r.get("head_branch") == on
+               and r.get("event") in RESULT_EVENTS
+               and str(r.get("created_at", "")) >= RESULTS_FROM]  # fmt: skip
+    eligible = [r for r in counted if r.get("status") == "completed"]
+    going = [r for r in counted if r.get("status") in UNDER_WAY]
+    if going and not eligible:
+        run = going[0]
+        link = run.get("html_url") or f"https://github.com/{repository}/actions/runs/{run['id']}"
+        return (f"a run on {on} is under way ({run.get('status')}): {link}. Its result is "
+                "read once it has finished; no other run is needed")  # fmt: skip
     if not eligible:
         return (f"no scheduled or started run on {on} since {since}. A month's result comes "
                 "from the first such run: the workflow's monthly schedule, or Run workflow "
                 "with result")  # fmt: skip
-    if not any(_result_artifact(repository, r) for r in eligible):
+    with_result = [r for r in eligible if _result_artifact(repository, r)]
+    if not with_result:
         n = len(eligible)
+        if _is_verifier(entry):
+            artifact, example = VERIFY_ARTIFACT, "examples/ci/agentic-datacenter-verifier.yml"
+        else:
+            artifact, example = ARTIFACT, "examples/ci/agentic-datacenter.yml"
         return (f"{n} run{'s' if n != 1 else ''} on {on} since {since}, none with a result "
-                f"artifact ({ARTIFACT}<run>): start one with result, and check that the "
-                "workflow has the job result of examples/ci/agentic-datacenter.yml")  # fmt: skip
-    return "the newest month's result is listed already"
+                f"artifact ({artifact}<run>): start one with result, and check that the "
+                f"workflow makes it as {example} does")  # fmt: skip
+    # The run that counts: the first with a result in the newest month that has one.
+    month = max(str(r.get("created_at", ""))[:7] for r in with_result)
+    in_month = [r for r in with_result if str(r.get("created_at", ""))[:7] == month]
+    run_id = int(sorted(in_month, key=lambda r: (_number(r), int(r["id"])))[0]["id"])
+    if _listed(entry, run_id):
+        return f"the newest month's result is listed already (run {run_id})"
+    return (f"run {run_id} has a result that is not listed yet; it is read on the next "
+            "pass")  # fmt: skip
 
 
 def take(path: Path, entry: Mapping[str, Any], found: Mapping[str, Any], repo: Path = REPO,
@@ -311,13 +350,15 @@ def sync(repo: Path = REPO, dry_run: bool = False) -> list[str]:
     done = []
     for path, entry in entries(repo / "docs/bench/participants"):
         try:
-            found = candidates(entry)
+            # One reading of the runs, for the selection and for why there is none.
+            every = _all_runs(entry["ci"]["repository"], entry["ci"]["workflow"])
+            found = candidates(entry, every)
         except Exception as exc:  # noqa: BLE001 - one entry never stops the others
             done.append(f"{entry['id']}: its runs could not be read: {type(exc).__name__}")
             continue
         if not found:
             try:
-                done.append(f"{entry['id']}: no result to read: {why_none(entry)}")
+                done.append(f"{entry['id']}: no result to read: {why_none(entry, every)}")
             except Exception as exc:  # noqa: BLE001 - only the reason could not be read
                 done.append(f"{entry['id']}: no result to read ({type(exc).__name__})")
             continue
