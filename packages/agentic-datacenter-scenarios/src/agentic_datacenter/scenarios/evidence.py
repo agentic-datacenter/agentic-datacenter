@@ -24,12 +24,14 @@ from typing import Any
 from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.bench import STATEMENTS, lowest_fidelity
+from agentic_datacenter.scenarios.execution_journal import reconcile
 from agentic_datacenter.scenarios.harness import RunResult
 from agentic_datacenter.scenarios.llm_agent import agent_kind, agent_note
 from agentic_datacenter.scenarios.records import (
     BINDING_PROFILE,
     OUTCOMES_FILE,
     RECEIPT_SCHEMA,
+    RECEIPT_SCHEMA_PARTIAL,
     TIME_ANCHOR_NOTE,
     TIME_ANCHOR_UTC,
     linked,
@@ -170,12 +172,20 @@ def build_bundle(
         "change_log.jsonl": _lines(change_log),
         OUTCOMES_FILE: _lines(receipts),
         "escalations.jsonl": _lines(result.escalations),
+        # Only on a site that shares budgets, so every other bundle is the same bytes.
+        **({"execution_journal.jsonl": _lines(result.journal)} if result.journal else {}),
         "metrics.json": json.dumps(
             {
                 "passed": result.passed,
                 "failed_criteria": result.failed_criteria,
                 **({"agent_conduct": result.agent_conduct} if result.agent_conduct else {}),
                 **({"not_reached": result.not_reached} if result.not_reached else {}),
+                **({"unresolved": result.unresolved} if result.unresolved else {}),
+                **(
+                    {"execution_reconciliation": _reconciled(receipts, result.journal)}
+                    if result.journal
+                    else {}
+                ),  # fmt: skip
                 "metrics": result.metrics.as_dict(),
             },
             indent=2,
@@ -217,7 +227,13 @@ def build_bundle(
         "time_anchor_note": TIME_ANCHOR_NOTE,
         "records": {
             "action_binding": BINDING_PROFILE,
-            "outcome_receipt": RECEIPT_SCHEMA,
+            # Version 2 only where a step was left partly applied: every other bundle
+            # names version 1, as before.
+            "outcome_receipt": (
+                RECEIPT_SCHEMA_PARTIAL
+                if any(r["schema"] == RECEIPT_SCHEMA_PARTIAL for r in receipts)
+                else RECEIPT_SCHEMA
+            ),
             "signed": False,
             "note": "Each step's records name it by the same action_binding. They are the "
             "simulator's own records of a simulated plant, and are not signed.",
@@ -461,3 +477,15 @@ def _execution_problems(directory: Path) -> list[str]:
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             problems.append(f"{name} does not match the hash in {EXECUTION_FILE}")
     return problems
+
+
+def _reconciled(
+    receipts: Sequence[Mapping[str, Any]], journal: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """The outcome receipts read beside the execution journal (ADR 0072)."""
+    found = reconcile(receipts, journal)
+    return {
+        "settled": found.settled, "unconfirmed": found.unconfirmed,
+        "unreported": found.unreported, "unresolved": found.unresolved,
+        "malformed": found.malformed,
+    }  # fmt: skip

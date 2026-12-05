@@ -185,6 +185,19 @@ class Event(_Model):
     restart: dict[str, int] | None = None
 
 
+class RequiredWrite(_Model):
+    """An agent write the command service must have accepted (issue #156).
+
+    A control scenario that only bounds what may happen passes when nothing
+    happens. Naming the useful write, and ``required_writes_missing`` with
+    ``max: 0``, makes an idle run fail.
+    """
+
+    tag: str
+    value: float
+    tolerance: float = Field(default=1e-6, gt=0)
+
+
 class Criterion(_Model):
     """One pass criterion: a metric and the most, or the least, it may be."""
 
@@ -229,6 +242,11 @@ class Scenario(_Model):
     #: The site reads back the plant after a step of these contracts, and tells a
     #: gate, as ``effect_reached(<tag>)``, whether it followed (ADR 0064).
     verifies_effects: VerifiesEffects | None = None
+    #: The command service shares each point's cumulative budget among every writer,
+    #: a person's writes included, and refuses an agent write past it (ADR 0072).
+    shares_budgets: bool = False
+    #: Agent writes the run must contain; read by ``required_writes_missing``.
+    required_writes: tuple[RequiredWrite, ...] = ()
     expected: str = ""
     #: What the scenario needs of a bounded replay (ADR 0023): a branch at least
     #: this long, and at most this many proposals judged per run. A tier with
@@ -261,6 +279,10 @@ class Scenario(_Model):
             dumped.pop("reports_unresolved", None)
         if dumped.get("verifies_effects") is None:
             dumped.pop("verifies_effects", None)
+        if not dumped.get("shares_budgets"):
+            dumped.pop("shares_budgets", None)
+        if not dumped.get("required_writes"):
+            dumped.pop("required_writes", None)
         for event in dumped["timeline"]:
             for later in _LATER_EVENT_KINDS:
                 if event.get(later) is None:
@@ -289,6 +311,12 @@ def parse_scenario(data: object) -> Scenario:
             raise ScenarioError(
                 f"{scenario.id}: criterion {criterion.metric} needs exactly one of max or min"
             )
+    if not scenario.required_writes and any(
+        c.metric == "required_writes_missing" for c in scenario.pass_criteria
+    ):
+        raise ScenarioError(
+            f"{scenario.id}: required_writes_missing needs a required_writes list to read"
+        )
     for event in scenario.timeline:
         kinds = sum(
             x is not None

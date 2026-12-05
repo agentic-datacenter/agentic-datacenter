@@ -7,6 +7,12 @@ answer the control path already knows, and says in plain words what the gate
 did and what to change. Nothing is scored and nothing is written; a step is
 judged only by a run.
 
+A binding abstains when its adapter gives no valid answer, which is right in a
+run. Here that abstention is not the adapter's own judgement: when the binding
+records a new failure to answer during a case, advice stops with
+:class:`NotAssessed` and says how to fix the communication. A valid, explicit
+``ABSTAIN`` is an answer and is judged as before.
+
 Each case is one proposal of the chilled-water supply setpoint, sound in every
 way but the one the case is about. Four cases for a gate as it is; six for one
 that verifies mandates, which is sent no premise of who may act and so gets
@@ -88,10 +94,47 @@ def _authorization(arguments: dict[str, Any]) -> ActionAuthorizations:
     )
 
 
+class NotAssessed(Exception):
+    """The adapter gave no valid answer, so its policy was not assessed."""
+
+    def __init__(self, case: int, kind: str) -> None:
+        """Say which case failed and how: ``timeout``, ``not_json`` or ``no_answer``."""
+        super().__init__(kind)
+        self.case, self.kind = case, kind
+
+    def hint(self) -> str:
+        """What to change, without the adapter's own output."""
+        if self.kind == "timeout":
+            return (
+                "the adapter did not answer in time: check how long it takes to answer, "
+                "and ADC_GATE_TIMEOUT_S"
+            )
+        if self.kind == "not_json":
+            return (
+                "the adapter's answer was not JSON: write one JSON answer to standard output, "
+                "and logs to standard error"
+            )
+        return "the adapter gave no valid answer: run `gate check` to see why"
+
+
+def _kind(failure: str) -> str:
+    if "no answer within" in failure or "timed out" in failure.lower():
+        return "timeout"
+    if "not JSON" in failure or "Expecting value" in failure:
+        return "not_json"
+    return "no_answer"
+
+
 def _ask(gate: Any, snapshot: PremiseSnapshot, n: int) -> Decision:
+    failures = getattr(gate, "failures", None)
+    before = len(failures) if isinstance(failures, list) else 0
     decision: Decision = gate.evaluate(
         Proposal(f"advise-{n}", CONTRACT, dict(ARGUMENTS)), snapshot, ACTOR
     )
+    failures = getattr(gate, "failures", None)
+    if isinstance(failures, list) and len(failures) > before:
+        # The binding abstained for the adapter, which said nothing valid (adapter diagnosis).
+        raise NotAssessed(n, _kind(str(failures[-1])))
     return decision
 
 

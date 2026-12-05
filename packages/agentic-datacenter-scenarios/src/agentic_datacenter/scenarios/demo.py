@@ -334,7 +334,7 @@ def _chart(side: Mapping[str, Any], low: float, high: float, length: int) -> str
     parts.append(line("hottest_pod_c", "pod"))
     parts.append(line("chws_sp_c", "chw"))
     for decision in side["decisions"]:
-        if decision["outcome"] in ("APPLIED", "ROLLED_BACK"):
+        if decision["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED"):
             continue
         t = float(decision["time_s"])
         parts.append(
@@ -399,7 +399,7 @@ def _decisions(side: Mapping[str, Any]) -> str:
     for d in side["decisions"]:
         anchor = html.escape(str(d["anchor"]))
         arguments = ", ".join(f"{k}={v}" for k, v in d["arguments"].items())
-        executed = d["outcome"] in ("APPLIED", "ROLLED_BACK")
+        executed = d["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED")
         links = f'<a href="#{anchor}">record</a>'
         extra = ""
         if d["counterfactual"] is not None:

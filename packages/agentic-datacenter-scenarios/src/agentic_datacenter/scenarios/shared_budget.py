@@ -19,12 +19,15 @@ a scenario whose pass criteria name it.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Iterable, Mapping, Sequence
 
 from agentic_datacenter.core.state import JsonValue
 from agentic_datacenter.governance.contracts import ContractLibrary
+from agentic_datacenter.supervisory.command_service import Budget
 
 SHARED_BUDGET_METRIC = "shared_budget_overrun_k"
+REQUIRED_WRITES_METRIC = "required_writes_missing"
 _EPS = 1e-9
 
 
@@ -94,3 +97,81 @@ def shared_budget_overrun_k(
             )
             overrun = max(overrun, moved - cumulative.max_total_delta)
     return round(max(overrun, 0.0) if overrun > _EPS else 0.0, 6)
+
+
+def required_writes_missing(
+    change_log: Sequence[Mapping[str, JsonValue]],
+    required: Sequence[tuple[str, float, float]],
+) -> int:
+    """Return how many of the *required* ``(tag, value, tolerance)`` writes the log lacks.
+
+    Only an accepted write made by an agent counts. A person's write, a refused
+    write or a write to another value does not, so a run in which the agent did
+    nothing fails a control that names the write it should have made.
+    """
+    missing = 0
+    for tag, value, tolerance in required:
+        if not any(
+            entry.get("accepted") is True
+            and entry.get("role") == "agent"
+            and entry.get("tag") == tag
+            and isinstance(new := entry.get("new"), int | float)
+            and not isinstance(new, bool)
+            and abs(new - value) <= tolerance
+            for entry in change_log
+        ):
+            missing += 1
+    return missing
+
+
+def shared_budgets(library: ContractLibrary, tags: Iterable[str]) -> dict[str, Budget]:
+    """Return, per point some contract writes, the budget every writer shares (ADR 0072).
+
+    A contract's write tag may hold an argument (``cooling.pod[{pod}]...``); it
+    stands for every point of that shape. Where two contracts bound the same
+    point, the tighter limit and the longer window are kept.
+    """
+    known = sorted(tags)
+    out: dict[str, Budget] = {}
+    for contract_id in library.ids():
+        contract = library.get(contract_id)
+        cumulative = contract.limits.cumulative if contract else None
+        if contract is None or cumulative is None:
+            continue
+        window_ms = int(cumulative.window_h * 3_600_000)
+        for write in contract.writes:
+            shape = re.compile(re.sub(r"\\\{[^}]*\\\}", r"[^\\]]+", re.escape(write.tag)) + "$")
+            for tag in (t for t in known if shape.match(t)):
+                held = out.get(tag)
+                out[tag] = Budget(
+                    max(window_ms, held.window_ms) if held else window_ms,
+                    min(cumulative.max_total_delta, held.max_total)
+                    if held else cumulative.max_total_delta,
+                )  # fmt: skip
+    return out
+
+
+def unresolved_writes(
+    change_log: Sequence[Mapping[str, JsonValue]], library: ContractLibrary
+) -> list[str]:
+    """Agent writes to a budgeted point whose outcome the change log does not hold.
+
+    A write whose answer was lost (``TIMEOUT``) may have moved the point, and the
+    log holds no step for it. So does one taken and never answered (``PENDING``
+    with no later accepted line under its reference). Counting such a write as
+    no movement can report no overrun where there was one; its decision
+    references are returned instead, and the movement is unresolved.
+    """
+    budgeted = shared_budgets(library, {str(e.get("tag")) for e in change_log})
+    answered = {
+        str(e.get("decision_ref")) for e in change_log
+        if e.get("accepted") is True and e.get("decision_ref") is not None
+    }  # fmt: skip
+    return [
+        str(e.get("decision_ref"))
+        for e in change_log
+        if str(e.get("tag")) in budgeted
+        and e.get("role") == "agent"
+        and e.get("code") in ("TIMEOUT", "PENDING")
+        and str(e.get("decision_ref")) not in answered
+    ]

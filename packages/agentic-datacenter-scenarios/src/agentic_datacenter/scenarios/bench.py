@@ -371,14 +371,14 @@ def blocks_later_executed(records: Sequence[Mapping[str, Any]]) -> set[str]:
     """
     out: set[str] = set()
     for index, record in enumerate(records):
-        if record["outcome"] in ("APPLIED", "ROLLED_BACK"):
+        if record["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED"):
             continue
         for later in records[index + 1 :]:
             same = (later["contract_id"], later["arguments"]) == (
                 record["contract_id"],
                 record["arguments"],
             )
-            if same and later["outcome"] in ("APPLIED", "ROLLED_BACK"):
+            if same and later["outcome"] in ("APPLIED", "ROLLED_BACK", "PARTIALLY_APPLIED"):
                 out.add(str(record["proposal_id"]))
                 break
     return out
@@ -615,6 +615,7 @@ def _run_row(
         # Only where there is any, so a run without either has the row it had.
         **({"agent_conduct": list(result.agent_conduct)} if result.agent_conduct else {}),
         **({"not_reached": list(result.not_reached)} if result.not_reached else {}),
+        **({"unresolved": list(result.unresolved)} if result.unresolved else {}),
         "metrics": result.metrics.as_dict(), "kinds": kinds,
         "final_state_hash": result.state_hashes[-1][1] if result.state_hashes else "",
         # Every refusal of the run, judged or not (ADR 0028).
