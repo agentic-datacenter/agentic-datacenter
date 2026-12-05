@@ -21,3 +21,7 @@ build-requirements.txt
 # Measured datasets are used from outside the repository and never committed (ADR 0018)
 dataset_manifest.json
 datasets/
+# A participant's own gate, copied in by docs/guides/first-half-hour.md: theirs, never ours.
+/my-gate/
+/my-gate-node/
+/.uv-cache/
