@@ -379,39 +379,96 @@ def test_no_workflow_pastes_an_input_or_event_text_into_a_shell_script() -> None
 
 @pytest.mark.req("ADC-CI-001")
 def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_check() -> None:
-    """The whole suite runs in parts on machines of their own; nothing may fall between them."""
-    import fnmatch
+    """The whole suite runs in parts on machines of their own; nothing may fall between them.
 
+    Each part is a --shard of the same paths (conftest.py), and the shards together run
+    every file once: tests/conformance in its own job, everything else in the suite.
+    """
     flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text("utf-8"))
     suite, trace = flow["jobs"]["suite"], flow["jobs"]["traceability"]
     parts = suite["strategy"]["matrix"]["part"]
-    script = next(s["run"] for s in suite["steps"] if "case" in str(s.get("run", "")))
-    paths = {
-        line.split(")")[0].strip(): line.split("set --")[1].rsplit(";;")[0].split()
-        for line in script.splitlines() if "set --" in line
-    }  # fmt: skip
-    assert set(paths) == set(parts)
-    files = sorted(p.name for p in (REPO / "tests/scenario").glob("test_*.py"))
-    patterns = [paths[p][0] for p in parts if p.startswith("scenario-")]
-    covered = [
-        [f for f in files if fnmatch.fnmatch(f"tests/scenario/{f}", pattern)]
-        for pattern in patterns
-    ]
-    every = [f for part in covered for f in part]
-    assert sorted(every) == files and len(every) == len(set(every)), "each file in one part"
-    assert paths["bench"] == ["tests/bench"]
-    assert paths["rest"] == ["packages", "tests", "--ignore=tests/scenario", "--ignore=tests/bench",
-                             "--ignore=tests/conformance"]  # fmt: skip
-    # tests/conformance is run once, by the conformance job, with the same install as the
-    # parts, and it records which requirement each test verifies.
-    conformance = flow["jobs"]["conformance"]
-    ran = " ".join(str(s.get("run", "")) for s in conformance["steps"])
+    assert parts == list(range(1, len(parts) + 1))
+    script = " ".join(str(s.get("run", "")) for s in suite["steps"])
+    assert "uv sync --frozen --all-groups" in script
+    assert (f"--shard ${{{{ matrix.part }}}}/{len(parts)} --req-report "
+            '"build/requirements-suite-${{ matrix.part }}.json" --junitxml '
+            '"build/junit-suite-${{ matrix.part }}.xml" packages tests '
+            "--ignore=tests/conformance") in script  # fmt: skip
+    # tests/conformance is run once, in parts that together run every file once
+    # (conftest.py, --shard), with the same install as the suite, and each part records
+    # which requirement its tests verify. The required check "conformance" passes only
+    # when every part passed.
+    part = flow["jobs"]["conformance-part"]
+    shards = part["strategy"]["matrix"]["shard"]
+    ran = " ".join(str(s.get("run", "")) for s in part["steps"])
     assert "uv sync --frozen --all-groups" in ran
-    assert "--req-report build/requirements-conformance.json tests/conformance" in ran
+    assert (
+        f"--shard ${{{{ matrix.shard }}}}/{len(shards)} --req-report "
+        "build/requirements-conformance-${{ matrix.shard }}.json --junitxml "
+        "build/junit-conformance-${{ matrix.shard }}.xml tests/conformance"
+    ) in ran
+    assert shards == list(range(1, len(shards) + 1))
+    gate = flow["jobs"]["conformance"]
+    assert gate["needs"] == ["conformance-part"] and gate["if"] == "always()"
+    assert any('test "${PARTS:-missing}" = "success"' in str(s.get("run", ""))
+               for s in gate["steps"])  # fmt: skip
     # A skipped job counts as a passed check, so the last job always runs and asks.
     assert trace["needs"] == ["suite", "conformance"] and trace["if"] == "always()"
     runs = [str(s.get("run", "")) for s in trace["steps"]]
     assert any('test "${SUITE:-success}" = "success"' in r for r in runs)
     assert any('test "${CONFORMANCE:-success}" = "success"' in r for r in runs)
     checked = next(r for r in runs if "tools/traceability.py" in r)
-    assert all(f"build/requirements-{part}.json" in checked for part in [*parts, "conformance"])
+    assert all(f"build/requirements-{part}.json" in checked
+               for part in [*(f"suite-{n}" for n in parts),
+                            *(f"conformance-{n}" for n in shards)])  # fmt: skip
+
+
+def _conftest() -> Any:
+    spec = importlib.util.spec_from_file_location("root_conftest", REPO / "conftest.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.req("ADC-CI-005")
+@pytest.mark.parametrize("parts", [1, 2, 3, 5])
+def test_the_parts_of_a_sharded_run_run_every_file_once(parts: int) -> None:
+    """Every file is in exactly one part, whatever the times say, and the parts are even."""
+    root = _conftest()
+    seconds = json.loads((REPO / "tests/durations.json").read_text(encoding="utf-8"))
+    files = [str(p.relative_to(REPO)) for p in sorted(REPO.glob("tests/conformance/test_*.py"))]
+    files.append("tests/conformance/test_not_yet_timed.py")  # a new file gets the median
+    shard = root.shards(files, parts, seconds)
+    assert sorted(shard) == sorted(set(files)) and set(shard.values()) == set(range(1, parts + 1))
+    assert shard == root.shards(list(reversed(files)), parts, seconds), "order does not matter"
+    load = [sum(seconds.get(f, 0) for f, p in shard.items() if p == n) for n in range(1, parts + 1)]
+    assert max(load) - min(load) <= max(seconds.values()), "no part more than a file behind"
+
+
+@pytest.mark.req("ADC-CI-005")
+def test_a_shard_is_given_as_i_of_n_and_the_times_are_whole_seconds() -> None:
+    root = _conftest()
+    assert root.parse_shard("2/3") == (2, 3)
+    for wrong in ("0/3", "4/3", "3", "a/b", "1/0", " 1/3"):
+        with pytest.raises(pytest.UsageError):
+            root.parse_shard(wrong)
+    seconds = json.loads((REPO / "tests/durations.json").read_text(encoding="utf-8"))
+    assert all(type(s) is int and s > 0 for s in seconds.values())
+
+
+@pytest.mark.req("ADC-CI-005")
+def test_a_part_starts_its_longest_files_first() -> None:
+    """With xdist a long file started last keeps its part running alone; start it first.
+
+    Files keep their tests in order, files of the same time keep their order, and a file
+    without a time is given the median, as in ``shards``.
+    """
+    root = _conftest()
+    files = ["tests/a.py", "tests/a.py", "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py"]
+    seconds = {"tests/a.py": 5, "tests/b.py": 50, "tests/c.py": 20}
+    order = root.longest_first(files, seconds)
+    assert [files[i] for i in order] == [
+        "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py", "tests/a.py", "tests/a.py",
+    ]  # fmt: skip
+    assert order.index(3) < order.index(4) and order.index(0) < order.index(1)

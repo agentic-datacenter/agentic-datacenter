@@ -1,5 +1,5 @@
 # Runs on every pull request, on every change of the main branch, and on request.
-# Budget: 10 minutes a job, 45 for conformance and for a part of the suite. Pull requests from forks get no secrets.
+# Budget: 10 minutes a job, 30 for a part of conformance, 45 for a part of the suite. Pull requests from forks get no secrets.
 # Every job runs in one digest-pinned image with the frozen lock, and every
 # third-party action is pinned by commit SHA (ADC-CI-003, SDD 12.4).
 name: pr
@@ -80,57 +80,80 @@ jobs:
         run: uv run pytest tests/property
         env:
           ADC_HYPOTHESIS_PROFILE: pr
-  conformance:
+  # tests/conformance in three parts at once, shared out by tests/durations.json
+  # (conftest.py, --shard): one job took 25 minutes, each part about a third of it.
+  conformance-part:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 45  # in parallel; with REMORA it takes 18 to 35 minutes, as long as a part of the suite
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --all-groups
-      # In parallel: run one after another, the weekly tests alone took it past its limit.
       # It is also the suite's part for tests/conformance, with REMORA, and records which
       # requirement each test verifies; the part "rest" leaves these tests to it.
-      - run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --req-report build/requirements-conformance.json tests/conformance
+      - run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.shard }}/3 --req-report build/requirements-conformance-${{ matrix.shard }}.json --junitxml build/junit-conformance-${{ matrix.shard }}.xml tests/conformance
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: requirements-conformance
-          path: build/requirements-conformance.json
-  # The whole suite, in four parts on four machines at once, each recording which
-  # requirement its tests verify. With REMORA and the IEC 61850 package: a test that is
-  # skipped verifies nothing, and the requirements of the governed path have no test that
-  # runs without REMORA. A test that runs for a quarter of an hour prints where every
-  # thread stands, so that a run that hangs can be read afterwards.
+          name: requirements-conformance-${{ matrix.shard }}
+          path: build/requirements-conformance-${{ matrix.shard }}.json
+      # How long each file took on this runner, for tools/test_durations.py to balance the parts.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: junit-conformance-${{ matrix.shard }}
+          path: build/junit-conformance-${{ matrix.shard }}.xml
+  # The check the main branch requires is named conformance: it passes only when every
+  # part ran and passed. A skipped or cancelled part fails it.
+  conformance:
+    needs: [conformance-part]
+    if: always()
+    runs-on: ubuntu-24.04
+    container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
+    timeout-minutes: 5
+    steps:
+      - name: Every part of tests/conformance passed
+        env:
+          PARTS: ${{ needs.conformance-part.result }}
+        run: test "${PARTS:-missing}" = "success"
+  # The rest of the suite in six parts on six machines at once, shared out by the times
+  # in tests/durations.json (conftest.py, --shard), each recording which requirement its
+  # tests verify. With REMORA and the IEC 61850 package: a test that is skipped verifies
+  # nothing, and the requirements of the governed path have no test that runs without
+  # REMORA. A test that runs for a quarter of an hour prints where every thread stands,
+  # so that a run that hangs can be read afterwards.
   suite:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 45  # each part; the scenario parts outgrew 30 minutes
+    timeout-minutes: 45  # each part
     strategy:
       fail-fast: false
       matrix:
-        part: [scenario-1, scenario-2, scenario-3, bench, rest]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
+      # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs $(test "${{ matrix.part }}" = rest && echo golang-go rustc) && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies
-        run: |
-          case "${{ matrix.part }}" in
-            # Three parts of about the same length; each must finish well within the timeout.
-            scenario-1) set -- tests/scenario/test_[a-d]*.py ;;
-            scenario-2) set -- tests/scenario/test_[e-l]*.py ;;
-            scenario-3) set -- tests/scenario/test_[m-z]*.py ;;
-            bench) set -- tests/bench ;;
-            rest) set -- packages tests --ignore=tests/scenario --ignore=tests/bench --ignore=tests/conformance ;;
-          esac
-          uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --req-report "build/requirements-${{ matrix.part }}.json" "$@"
+        run: uv run pytest -n auto --dist loadfile -o faulthandler_timeout=900 --shard ${{ matrix.part }}/6 --req-report "build/requirements-suite-${{ matrix.part }}.json" --junitxml "build/junit-suite-${{ matrix.part }}.xml" packages tests --ignore=tests/conformance
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: requirements-${{ matrix.part }}
-          path: build/requirements-${{ matrix.part }}.json
+          name: requirements-suite-${{ matrix.part }}
+          path: build/requirements-suite-${{ matrix.part }}.json
+      # How long each file took on this runner, for tools/test_durations.py to balance the parts.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: junit-suite-${{ matrix.part }}
+          path: build/junit-suite-${{ matrix.part }}.xml
   traceability:
     needs: [suite, conformance]
     # Also when a part failed: a job that is skipped would count as a check that passed.
@@ -156,7 +179,7 @@ jobs:
       - name: Every requirement due at this stage has a passing test and an owner
         # The keyed scan for forbidden terms needs a key that no pull request is given, so
         # its test is skipped here. The nightly workflow runs it on every commit with the key.
-        run: uv run python tools/traceability.py --report build/requirements-scenario-1.json --report build/requirements-scenario-2.json --report build/requirements-scenario-3.json --report build/requirements-bench.json --report build/requirements-rest.json --report build/requirements-conformance.json --verified-elsewhere ADC-PRV-002
+        run: uv run python tools/traceability.py --report build/requirements-suite-1.json --report build/requirements-suite-2.json --report build/requirements-suite-3.json --report build/requirements-suite-4.json --report build/requirements-suite-5.json --report build/requirements-suite-6.json --report build/requirements-conformance-1.json --report build/requirements-conformance-2.json --report build/requirements-conformance-3.json --verified-elsewhere ADC-PRV-002
   docs:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
