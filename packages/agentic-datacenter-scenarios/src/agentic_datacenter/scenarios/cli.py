@@ -610,22 +610,32 @@ def not_comparable(earlier: Mapping[str, Any], card: Mapping[str, Any]) -> list[
 def _compare_coverage(
     earlier: Mapping[str, Any], card: Mapping[str, Any], gates: Sequence[str] | None
 ) -> list[str]:
-    """Say what baseline evidence is missing before judging any regression."""
-
-    def rows(c: Mapping[str, Any]) -> dict[tuple[str, str], Mapping[str, Any]]:
-        allowed = set(gates) if gates else None
-        return {
-            (str(row["gate"]), str(row["agent"])): row
-            for row in c.get("results", [])
-            if (
-                row["gate"] in allowed
-                if allowed is not None
-                else row["gate"] not in REFERENCE_CONTROLS
-            )
-        }
-
-    before, after = rows(earlier), rows(card)
+    """Check unique and complete baseline evidence before judging regressions."""
     reasons: list[str] = []
+    allowed = set(gates) if gates else None
+
+    def rows(c: Mapping[str, Any], side: str) -> dict[tuple[str, str], Mapping[str, Any]]:
+        selected: dict[tuple[str, str], Mapping[str, Any]] = {}
+        duplicates: set[tuple[str, str]] = set()
+        for row in c.get("results", []):
+            gate, agent = str(row["gate"]), str(row["agent"])
+            wanted = gate in allowed if allowed is not None else gate not in REFERENCE_CONTROLS
+            if not wanted:
+                continue
+            key = (gate, agent)
+            if key in selected:
+                duplicates.add(key)
+            else:
+                selected[key] = row
+        reasons.extend(
+            f"{gate}, {agent}: duplicate result row on the {side} card"
+            for gate, agent in sorted(duplicates)
+        )
+        return selected
+
+    before, after = rows(earlier, "earlier"), rows(card, "current")
+    if reasons:
+        return reasons
     if gates:
         present = {gate for gate, _ in before}
         reasons.extend(f"{gate}: not on the earlier card" for gate in sorted(set(gates) - present))
