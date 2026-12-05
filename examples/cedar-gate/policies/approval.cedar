@@ -6,17 +6,19 @@
 @approvers("1")
 @reason("this contract requires human approval")
 forbid (principal, action, resource)
-when { context.approval == "one_operator" };
+when { context has approval && context.approval == "one_operator" };
 
 @verdict("VERIFY")
 @code("approval")
 @approvers("2")
 @reason("this contract requires the approval of two people")
 forbid (principal, action, resource)
-when { context.approval == "two_person" };
+when { context has approval && context.approval == "two_person" };
 
 @verdict("ABSTAIN")
 @code("approval")
 @reason("approval requirement is unavailable")
 forbid (principal, action, resource)
-unless { ["none", "one_operator", "two_person"].contains(context.approval) };
+when {
+  context has approval && !["none", "one_operator", "two_person"].contains(context.approval)
+};

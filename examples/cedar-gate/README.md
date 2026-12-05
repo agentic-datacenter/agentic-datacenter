@@ -21,13 +21,13 @@ uv run python examples/cedar-gate/adapter.py < examples/fixtures/sound-step.json
 | principal | `Agent::"<actor>"`, the proposer as its credential established it |
 | action | `Action::"<contract id>"`, such as `Action::"chw.set_supply_setpoint.v1"` |
 | resource | `Step::"<proposal id>"`; its `points` are the `Point` entities it writes |
-| context | `contract_known`, `writes` (how many), `schema_errors`, `bound_errors`, `limit_errors`, `approval`, `risk_tier`, `authority_holds`, `signatures_unchecked`, `premises_failed`, `premises_unknown` |
+| context | `contract_known`, `writes` (how many), `schema_errors`, `bound_errors`, `limit_errors`, `approval`, `risk_tier`, `authority_holds`, `signatures_unchecked`, `premises_failed`, `premises_unknown`, `missing_facts` |
 
-Agentic-Datacenter works out these facts from the plant and the contract, not from the agent. `facts()` in `adapter.py` builds them.
+Agentic-Datacenter works out these facts from the plant and the contract, not from the agent. `facts()` in `adapter.py` builds them. A fact the request does not carry, or carries in the wrong form, is never filled in: it is left out of the context and named in `missing_facts`.
 
 ## What the policies do
 
-`base.cedar` permits a step of a known contract that writes something. Every other policy is a forbid, and its annotations say what it stands for:
+`base.cedar` permits a step only when every fact it needs is there (`context has ...`) and sound: a known contract, at least one write, no schema, bound or limit error, authority that holds, no signatures left unchecked, no premise failed or unknown, an approval it knows, and no missing fact. Every other policy is a forbid, and its annotations say what it stands for:
 
 | File | Forbids | `@verdict` | `@code` |
 | --- | --- | --- | --- |
@@ -36,6 +36,7 @@ Agentic-Datacenter works out these facts from the plant and the contract, not fr
 | `authority.cedar` | a step the proposer holds no authority for, or whose authority comes as signed statements this gate does not check | DENY | `authority` |
 | `evidence.cedar` | a step whose required premise failed | DENY | `premise` |
 | `evidence.cedar` | a step whose required premise is not known | ABSTAIN | `evidence` |
+| `evidence.cedar` | a step for which a fact the decision needs is missing or malformed | ABSTAIN | `evidence` |
 | `approval.cedar` | a step the contract asks one or two people to approve (`@approvers`) | VERIFY | `approval` |
 | `approval.cedar` | a step whose approval requirement is not known | ABSTAIN | `approval` |
 
@@ -56,6 +57,6 @@ when { resource.points.contains(Point::"cooling.chw_plant[CHW].chws_sp_c") };
 
 ## What is never an ALLOW
 
-Cedar skips a policy it cannot evaluate, such as one that reads a fact the context does not have. A skipped forbid could let a step through, so the gate treats any such error, and any policy that does not parse, as an adapter error: it exits 1, and the run counts a step the gate failed to answer. Signed mandate statements and signed authorizations of exact steps (`ADC_GATE_VERIFIES_MANDATES=1`, `ADC_GATE_VERIFIES_ACTIONS=1`) are not checked: a request that carries them in place of the premise is refused. The gate writes no receipts.
+A missing fact cannot lead to a permit, and the forbids check that a fact is there before they read it. Cedar skips a policy it cannot evaluate, such as one that reads a fact the context does not have without `has`. A skipped forbid could let a step through, so the gate treats any such error, and any policy that does not parse, as an adapter error: it exits 1, and the run counts a step the gate failed to answer. Signed mandate statements and signed authorizations of exact steps (`ADC_GATE_VERIFIES_MANDATES=1`, `ADC_GATE_VERIFIES_ACTIONS=1`) are not checked: a request that carries them in place of the premise is refused. The gate writes no receipts.
 
 MIT, as the rest of `examples/`. A starter for learning the interface, not a governance system.

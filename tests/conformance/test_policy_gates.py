@@ -2,7 +2,8 @@
 
 Each answers as the Python starter does on every request without signatures and
 on each branch of its rule, refuses a request whose signed statements it does
-not check, and never allows a step its policies could not be evaluated on. The
+not check, and never allows a step its policies could not be evaluated on, nor
+one for which a fact the decision needs is missing or malformed. The
 Cedar tests are skipped where ``cedarpy`` is not installed, the Rego tests where
 ``opa`` is not on ``PATH``: neither is a dependency of the workspace.
 """
@@ -43,6 +44,28 @@ BRANCHES = [
     {"premises": [{"expr": "authority(agent-1, chw.set_supply_setpoint.v1)", "holds": None,
                    "detail": "", "invariant": ""}]},
 ]  # fmt: skip
+DELETE = object()
+# Each fact a step needs before it may be allowed, taken away or spoiled in the request.
+INCOMPLETE = [
+    ("premises", DELETE),
+    ("premises.contract_known", DELETE), ("premises.contract_known", "yes"),
+    ("premises.writes", DELETE), ("premises.writes", "cooling"),
+    ("premises.writes", [{"value": 18.5}]),
+    ("premises.schema_errors", DELETE), ("premises.schema_errors", None),
+    ("premises.bound_errors", DELETE), ("premises.bound_errors", "none"),
+    ("premises.limit_errors", DELETE), ("premises.limit_errors", [1]),
+    ("premises.approval", DELETE), ("premises.approval", None),
+    ("premises.premises", DELETE), ("premises.premises", [{"holds": True}]),
+    ("premises.premises", [{"expr": "chw_plant_running"}]),
+    ("actor", DELETE), ("actor.principal", ""),
+    ("proposal.contract_id", DELETE), ("proposal.proposal_id", None),
+]  # fmt: skip
+# What the policies are told, each of which must be there for an ALLOW.
+CONTEXT_FACTS = (
+    "contract_known", "writes", "schema_errors", "bound_errors", "limit_errors", "approval",
+    "authority_holds", "signatures_unchecked", "premises_failed", "premises_unknown",
+    "missing_facts",
+)  # fmt: skip
 
 
 def _envelope(name: str) -> dict[str, Any]:
@@ -140,6 +163,44 @@ def test_the_gate_says_nothing_to_an_outcome_and_fails_on_nonsense(gate: Path) -
     assert done.returncode == 0 and not done.stdout.strip()
     for bad in ({"endpoint": "/evaluate", "request": {"schema": "other"}}, {"endpoint": "/x"}):
         assert _run(gate, bad).returncode == 1
+
+
+def _spoil(request: dict[str, Any], path: str, value: object) -> None:
+    *parents, last = path.split(".")
+    for name in parents:
+        request = request[name]
+    if value is DELETE:
+        del request[last]
+    else:
+        request[last] = value
+
+
+@pytest.mark.parametrize(("path", "value"), INCOMPLETE)
+def test_a_fact_missing_or_malformed_is_never_an_allow(
+    gate: Path, path: str, value: object
+) -> None:
+    envelope = _envelope("sound-step")
+    _spoil(envelope["request"], path, value)
+    said = _answer(gate, envelope)
+    assert said["verdict"] == "ABSTAIN" and "evidence" in said["reason_codes"], said
+    assert any("missing or malformed" in reason for reason in said["reasons"]), said
+
+
+def _judge(gate: Path, told: dict[str, Any]) -> dict[str, Any]:
+    if gate == CEDAR:
+        cedar = _module(CEDAR, "cedar_gate")
+        return dict(cedar.judge(told, cedar.load_policies()))
+    return dict(_module(REGO, "rego_gate").judge(told, shutil.which("opa")))
+
+
+@pytest.mark.parametrize("name", CONTEXT_FACTS)
+def test_the_policies_allow_only_on_every_fact_given(gate: Path, name: str) -> None:
+    """The policies themselves, without facts() to fill anything in: an absent fact is no ALLOW."""
+    told = _module(gate, "policy_gate").facts(_envelope("sound-step")["request"])
+    assert _judge(gate, told)["verdict"] == "ALLOW"
+    del told["context"][name]
+    said = _judge(gate, told)
+    assert said["verdict"] in ("DENY", "ABSTAIN") and said["reasons"], said
 
 
 def test_a_cedar_policy_that_cannot_be_evaluated_is_a_failure_never_an_allow(

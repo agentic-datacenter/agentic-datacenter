@@ -9,7 +9,7 @@ malformed := {"verdict": "DENY", "code": "malformed", "reason": "the step does n
 
 findings contains malformed if count(input.context.schema_errors) > 0
 
-findings contains malformed if not input.context.contract_known == true
+findings contains malformed if input.context.contract_known == false
 
 findings contains malformed if input.context.writes == 0
 

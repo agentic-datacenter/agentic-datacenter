@@ -6,10 +6,10 @@
 @code("authority")
 @reason("the proposer holds no authority for this step")
 forbid (principal, action, resource)
-when { !context.authority_holds };
+when { context has authority_holds && context.authority_holds == false };
 
 @verdict("DENY")
 @code("authority")
 @reason("the authority is given as signed statements, which this gate does not check")
 forbid (principal, action, resource)
-when { context.signatures_unchecked };
+when { context has signatures_unchecked && context.signatures_unchecked == true };
