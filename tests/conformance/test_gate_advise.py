@@ -125,3 +125,24 @@ def test_an_explicit_abstain_is_an_answer_and_is_assessed(
     out = capsys.readouterr().out
     assert "policy was not assessed" not in out
     assert "a premise that cannot be established: ABSTAIN" in out
+
+
+@pytest.mark.req("ADC-INT-015")
+def test_a_gate_that_answers_by_exit_code_is_assessed_when_that_is_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sys
+
+    path = tmp_path / "hook.py"
+    path.write_text("import sys\nsys.stdin.read()\nsys.exit(0)\n", encoding="utf-8")
+    monkeypatch.chdir(REPO)
+    monkeypatch.setenv("ADC_GATE_COMMAND", f"{sys.executable} {path}")
+    monkeypatch.delenv("ADC_GATE_EXIT_CODES", raising=False)
+    assert main(["gate", "advise", "command_gate"]) == 1
+    out = capsys.readouterr().out
+    assert "policy was not assessed" in out and "ADC_GATE_EXIT_CODES=1" in out
+    monkeypatch.setenv("ADC_GATE_EXIT_CODES", "1")
+    assert main(["gate", "advise", "command_gate"]) == 0
+    out = capsys.readouterr().out
+    assert "policy was not assessed" not in out
+    assert "a sound step: ALLOW" in out
