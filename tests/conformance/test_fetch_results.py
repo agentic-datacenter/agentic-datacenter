@@ -292,3 +292,105 @@ def test_a_run_kept_for_information_is_never_read_as_a_result(world: dict) -> No
     read = yaml.safe_load(entry.read_text())
     assert fetch.candidates(read), "the month's run is read as if the report were not there"
     assert check_results.results(entry.parent) == []
+
+
+def test_an_entry_with_no_result_to_read_is_told_why(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ "no new result to read" said nothing about why; each entry now says its reason."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    world["runs"] = [_run(RUN - 1, 7)]  # 1 December only: before results could count
+    (said,) = fetch.sync(world["root"])
+    assert said.startswith("acme: no result to read: no scheduled or started run on main")
+    assert "since 2026-12-03" in said and "result" in said
+    # Runs that count, none with a result artifact.
+    world["runs"] = [_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")]
+    get = fetch.github_api.get
+    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
+                        if url.endswith("/artifacts") else get(url))  # fmt: skip
+    (said,) = fetch.sync(world["root"])
+    assert "1 run on main since 2026-12-03, none with a result artifact" in said
+
+
+def _entry(**ci: Any) -> dict[str, Any]:
+    entry = yaml.safe_load(ENTRY.format(sha=SHA))
+    entry["ci"] = {**entry["ci"], **ci}
+    return entry
+
+
+def test_a_run_under_way_is_named_and_no_new_run_is_asked_for(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A participant whose run is queued or running is not told to start one (dot#25)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    for status in ("queued", "in_progress"):
+        run = {**_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch"), "status": status}
+        said = fetch.why_none(_entry(), [run])
+        assert "under way" in said and f"/actions/runs/{RUN}" in said, said
+        assert "start one" not in said and "Run workflow" not in said
+    # Control: no run at all still says how to start one.
+    assert "Run workflow with result" in fetch.why_none(_entry(), [])
+
+
+def test_listed_already_only_when_the_run_is_listed(world: dict) -> None:
+    """Selection and explanation read the same runs; "listed" rests on the entry (dot#25)."""
+    run = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    said = fetch.why_none(_entry(), [run])
+    assert "listed already" not in said and f"run {RUN}" in said
+    listed = {**_entry(), "results": [{"run": f"https://github.com/acme/gate/actions/runs/{RUN}"}]}
+    assert "listed already" in fetch.why_none(listed, [run])
+
+
+def test_a_verifier_is_told_of_the_verifier_workflow_and_artifact(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An offline verifier is not sent to the gate workflow (dot#25)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    get = fetch.github_api.get
+    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
+                        if url.endswith("/artifacts") else get(url))  # fmt: skip
+    run = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    verifier = {**_entry(workflow="agentic-datacenter-verifier.yml"),
+                "provides": ["verification"], "connection": "offline_verification"}  # fmt: skip
+    said = fetch.why_none(verifier, [run])
+    assert fetch.VERIFY_ARTIFACT in said and "agentic-datacenter-verifier.yml" in said
+    assert "examples/ci/agentic-datacenter.yml" not in said
+    gate = fetch.why_none(_entry(), [run])
+    assert fetch.ARTIFACT in gate and "examples/ci/agentic-datacenter.yml" in gate
+
+
+def test_a_run_under_way_is_named_beside_an_older_run_without_a_result(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mixed: a finished run made no result and a newer one is running (dot#26)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    get = fetch.github_api.get
+    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
+                        if url.endswith("/artifacts") else get(url))  # fmt: skip
+    older = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    newer = {**_run(RUN + 1, 9, "2026-12-10T14:00:00Z", "workflow_dispatch"),
+             "status": "in_progress"}  # fmt: skip
+    said = fetch.why_none(_entry(), [newer, older])
+    assert "under way" in said and f"/actions/runs/{RUN + 1}" in said, said
+    assert "start one" not in said
+
+
+def test_selection_and_explanation_read_each_artifact_list_once(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One snapshot: an artifact that appears between two readings cannot split them (dot#26)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    world["runs"] = [_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")]
+    asked: list[str] = []
+    get = fetch.github_api.get
+
+    def counting(url: str) -> Any:
+        if url.endswith("/artifacts"):
+            asked.append(url)
+            return {"artifacts": []} if len(asked) == 1 else get(url)
+        return get(url)
+
+    monkeypatch.setattr(fetch.github_api, "get", counting)
+    (said,) = fetch.sync(world["root"])
+    assert len(asked) == 1, asked
+    assert "none with a result artifact" in said
