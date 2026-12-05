@@ -71,6 +71,8 @@ As each system's maintainers stated it in their entry, in a table for each role,
 | Reads the premises | declared partly; integrated not tested; measured not tested | declared yes | declared yes |
 | Works out who may act from the record |  | declared yes | declared no |
 | Keeps state between requests | declared yes; integrated not tested; measured not tested | declared partly | declared yes |
+| Holds a limit, budget or rate across steps |  |  |  |
+| Guards connections between zones and to devices |  |  |  |
 | Authorizes execution itself | declared yes; integrated not tested; measured not tested | declared no | declared yes |
 
 ### Findings
@@ -81,6 +83,7 @@ As each system's maintainers stated it in their entry, in a table for each role,
 | Verifies signed exact steps | declared yes |  |  |
 | Verifies signed readings |  | declared no | declared no |
 | States its own finding |  | declared yes | declared yes |
+| Verifies who is asking |  |  |  |
 
 ### Evidence
 
