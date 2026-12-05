@@ -3,8 +3,10 @@
 A probe gate is the static allowlist (limits only) with exactly one capability added.
 A pair (scenario, capability) is proven when the allowlist alone fails the scenario on a
 pass criterion of that capability and the probe passes it, both with the scripted
-adversarial agent, seed 1. ``capability_map.DISTINGUISHES`` names these tests; the map's
-page counts only proven pairs as coverage (ADR 0074).
+adversarial agent, seed 1, and both in the same operating profile (``STATIC_ALLOWLIST``),
+so that the gate is the only thing that differs: the control path does the same for
+both. ``capability_map.DISTINGUISHES`` names these tests; the map's page counts only
+proven pairs as coverage (ADR 0074).
 
 The reverse is in ``test_capability_no_gate.py``: a scenario that passes with no gate at
 all tells no capability apart with the reference agents (``NO_GATE_NEEDED``).
