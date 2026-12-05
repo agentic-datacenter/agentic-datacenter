@@ -220,6 +220,27 @@ def test_a_run_made_before_the_workflow_had_its_attest_job_is_not_told_to_keep_i
     assert len(site.posted) == 1 and "nti 2026-W50 orange" in site.posted[0]
 
 
+def test_a_run_whose_attesting_job_has_another_name_is_still_told(
+    people: dict[str, Path],
+) -> None:
+    """The step that attests may be in a job of any name: a failed run of it is not one older."""
+    data = yaml.safe_load(EXAMPLE)
+    data["jobs"]["sign"] = data["jobs"].pop("attest")
+
+    class Renamed(Site):
+        def __call__(self, url: str) -> bytes:
+            if "/jobs?" in url:
+                jobs = [{"id": 1, "name": "gate (canary)", "conclusion": "success"},
+                        {"id": 2, "name": "sign", "conclusion": "failure"}]  # fmt: skip
+                return json.dumps({"jobs": jobs, "total_count": len(jobs)}).encode()
+            return super().__call__(url)
+
+    site = Renamed([(base.run_of(7), _report())], workflow=yaml.safe_dump(data))
+    _notify(people, site, verify=base.none)
+    assert len(site.posted) == 1 and "nti 2026-W50 not_attested" in site.posted[0]
+    assert "its job `sign` came to failure" in site.posted[0]
+
+
 def test_scheduled_runs_on_another_branch_than_the_entry_counts_are_told(
     people: dict[str, Path],
 ) -> None:
