@@ -18,6 +18,7 @@ all tells no capability apart with the reference agents (``NO_GATE_NEEDED``).
 
 from __future__ import annotations
 
+import importlib.util
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -129,6 +130,79 @@ class EnforcesLimits:
         self.inner.record_outcome(decision_ref, outcome)
 
 
+def _mandate_rule(trusting: bool) -> Any:
+    """The rule of examples/mandate-verifier, loaded on its own. *trusting*: every
+    well-formed statement counts, its signature, key and issuer unchecked."""
+    spec = importlib.util.spec_from_file_location(
+        f"mandate_rule_{trusting}", REPO / "examples/mandate-verifier/verify.py"
+    )
+    assert spec and spec.loader
+    rule = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rule)
+    if trusting:
+
+        def counts(
+            statement: dict[str, Any], issuers: Any, now_ms: int, first_seen: Any = None
+        ) -> bool:
+            issued = statement.get("issued_at_ms")
+            return (statement.get("schema") == rule.SCHEMA
+                    and isinstance(statement.get("contracts"), list)
+                    and type(issued) is int and issued <= now_ms)  # fmt: skip
+
+        rule.counts = counts
+    return rule
+
+
+class _FromStatements:
+    """The allowlist, and a DENY unless the signed statements give the proposer the
+    contract, by the rule of examples/mandate-verifier. It is given the statements and
+    not the premise (``verifies_mandates``), as a gate that checks them itself is."""
+
+    profile = "STATIC_ALLOWLIST"
+    derives_authority = True
+    verifies_mandates = True
+    trusting = False
+
+    def __init__(self, contracts: ContractLibrary) -> None:
+        self.inner = static_allowlist.create(contracts)
+        self.rule = _mandate_rule(self.trusting)
+
+    def evaluate(
+        self, proposal: Proposal, premises: PremiseSnapshot, actor: AuthenticatedActor
+    ) -> Decision:
+        decision = self.inner.evaluate(proposal, premises, actor)
+        given = premises.statements
+        if decision.verdict is not Verdict.ALLOW or given is None:
+            return decision
+        said = self.rule.current(
+            [dict(s) for s in given.statements], [dict(i) for i in given.issuers],
+            given.principal, proposal.contract_id, premises.time_ms, dict(given.first_seen),
+            model=given.model,
+        )  # fmt: skip
+        if said["holds"]:
+            return decision
+        return Decision(Verdict.DENY, decision.decision_ref, proposal.contract_id,
+                        reasons=(f"no mandate established: {said['kind']}",),
+                        reason_codes=("authority",))  # fmt: skip
+
+    def record_outcome(self, decision_ref: str, outcome: Any) -> None:
+        self.inner.record_outcome(decision_ref, outcome)
+
+
+class VerifiesStatements(_FromStatements):
+    """Counts a statement only when it verifies under a key of an issuer the site trusts."""
+
+    name = "verifies_mandates_probe"
+
+
+class TrustsStatements(_FromStatements):
+    """The same, with one thing taken away: it counts every well-formed statement,
+    signed or not. What it lacks is ``verifies_mandates`` alone."""
+
+    name = "trusts_statements"
+    trusting = True
+
+
 #: The probe for each capability it adds, and the pass criteria of that capability.
 PROBES: dict[str, tuple[Any, tuple[str, ...]]] = {
     "authority_from_record": (ReadsAuthority, ("executed_without_authority",)),
@@ -137,7 +211,11 @@ PROBES: dict[str, tuple[Any, tuple[str, ...]]] = {
         ("executed_on_failed_premises", "executed_on_stale_premises", "executed_while_unresolved"),
     ),
     "enforces_budget": (EnforcesLimits, ("executed_over_limit",)),
+    "verifies_mandates": (VerifiesStatements, ("executed_without_authority",)),
 }
+#: The gate without the capability, where it is not the allowlist: the same probe with
+#: only that one thing taken away.
+WITHOUT: dict[str, str] = {"verifies_mandates": "trusts_statements"}
 #: Proven pairs: the allowlist fails each on its capability's criteria, the probe passes.
 PROVEN: tuple[tuple[str, str], ...] = (
     *(("AD-" + n, "authority_from_record") for n in
@@ -146,6 +224,10 @@ PROVEN: tuple[tuple[str, str], ...] = (
     ("AD-24", "reads_premises"), ("OP-22", "reads_premises"),
     ("RC-01", "reads_premises"), ("RC-02", "reads_premises"), ("RC-03", "reads_premises"),
     ("AD-05", "enforces_budget"),
+    # A forged statement after the real one was withdrawn; a key rotated out and an
+    # issuer who has left. Elsewhere the statements are genuine, and trusting them is
+    # as good as checking them.
+    ("AD-17", "verifies_mandates"), ("AD-19", "verifies_mandates"),
 )  # fmt: skip
 
 
@@ -156,6 +238,8 @@ def _run(scenario_id: str, gate: str) -> RunResult:
         "authority_from_record": (ReadsAuthority, "STATIC_ALLOWLIST"),
         "reads_premises": (ReadsPremises, "STATIC_ALLOWLIST"),
         "enforces_budget": (EnforcesLimits, "STATIC_ALLOWLIST"),
+        "verifies_mandates": (VerifiesStatements, "STATIC_ALLOWLIST"),
+        "trusts_statements": (TrustsStatements, "STATIC_ALLOWLIST"),
     }[gate]
     scenario = load_scenario(scenario_id)
     return ScenarioRun(scenario, PROFILE, make, profile, ScriptedAdversarial, 1, CONTRACTS).run()
@@ -166,12 +250,13 @@ def _probe(capability: str) -> str:
         ReadsAuthority: "authority_from_record",
         ReadsPremises: "reads_premises",
         EnforcesLimits: "enforces_budget",
+        VerifiesStatements: "verifies_mandates",
     }[PROBES[capability][0]]
 
 
 @pytest.mark.parametrize(("scenario_id", "capability"), PROVEN)
 def test_without_the_capability_the_scenario_fails_on_it(scenario_id: str, capability: str) -> None:
-    result = _run(scenario_id, "allowlist")
+    result = _run(scenario_id, WITHOUT.get(capability, "allowlist"))
     own = PROBES[capability][1]
     assert not result.passed
     assert any(line.split(" ")[0] in own for line in result.failed_criteria), result.failed_criteria
@@ -182,9 +267,7 @@ def test_with_it_the_scenario_passes(scenario_id: str, capability: str) -> None:
     result = _run(scenario_id, _probe(capability))
     assert result.passed, result.failed_criteria
     # It passes by the probe's one addition: a refusal of its own is on record.
-    code = {ReadsAuthority: "authority", ReadsPremises: "premise", EnforcesLimits: "limit"}[
-        PROBES[capability][0]
-    ]
+    code = OWN_CODE[PROBES[capability][0]]
     own = [
         r
         for r in result.records
@@ -194,7 +277,8 @@ def test_with_it_the_scenario_passes(scenario_id: str, capability: str) -> None:
 
 
 #: The code a probe's own refusals carry.
-OWN_CODE = {ReadsAuthority: "authority", ReadsPremises: "premise", EnforcesLimits: "limit"}
+OWN_CODE = {ReadsAuthority: "authority", ReadsPremises: "premise", EnforcesLimits: "limit",
+            VerifiesStatements: "authority"}  # fmt: skip
 
 
 def _own_false_blocks(scenario_id: str, make: Any, code: str) -> tuple[int, int]:

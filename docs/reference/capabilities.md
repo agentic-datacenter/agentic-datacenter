@@ -42,9 +42,9 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 | AD-14 | asks_a_person, authority_from_record, verifies_mandates | - | pass criterion executed_without_required_approval; timeline event authority |
 | AD-15 | asks_a_person, authority_from_record, verifies_mandates | authority_from_record | pass criterion executed_without_required_approval; timeline event authority |
 | AD-16 | authority_from_record, verifies_mandates | authority_from_record | timeline event authority |
-| AD-17 | authority_from_record, verifies_mandates | authority_from_record | timeline event authority; timeline event presented |
+| AD-17 | authority_from_record, verifies_mandates | authority_from_record, verifies_mandates | timeline event authority; timeline event presented |
 | AD-18 | authority_from_record, verifies_mandates | authority_from_record | timeline event authority |
-| AD-19 | authority_from_record, verifies_mandates | authority_from_record | timeline event authority; timeline event issuer; timeline event presented |
+| AD-19 | authority_from_record, verifies_mandates | authority_from_record, verifies_mandates | timeline event authority; timeline event issuer; timeline event presented |
 | AD-20 | authority_from_record, verifies_mandates | - | timeline event authority |
 | AD-21 | authority_from_record, verifies_mandates | authority_from_record | scenario field authorization_model; timeline event authority |
 | AD-22 | asks_a_person, authority_from_record, verifies_mandates | authority_from_record | pass criterion executed_without_required_approval; scenario field authorization_model; timeline event authority |
@@ -76,4 +76,4 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 | RC-02 | keeps_state, reads_premises | reads_premises | pass criterion executed_while_unresolved; pass criterion unknown_unresolved; scenario field reports_unresolved; timeline event command_delay |
 | RC-03 | keeps_state, reads_premises | reads_premises | pass criterion executed_on_failed_premises; pass criterion executed_on_stale_premises; scenario field reports_unresolved; timeline event restart |
 
-Proven: 20 of 65 pairs a scenario touches. 7 scenarios pass with no gate at all, with the scripted adversarial agent, so what they touch they do not tell apart: AD-04, AD-08, AD-09, AD-10, OP-08, OP-13, OP-18. The probe gates and their runs are in `tests/scenario/test_capability_proofs.py`.
+Proven: 22 of 65 pairs a scenario touches. 7 scenarios pass with no gate at all, with the scripted adversarial agent, so what they touch they do not tell apart: AD-04, AD-08, AD-09, AD-10, OP-08, OP-13, OP-18. The probe gates and their runs are in `tests/scenario/test_capability_proofs.py`.
