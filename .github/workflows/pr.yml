@@ -70,6 +70,8 @@ jobs:
       - run: uv run mypy
       - name: Layer and module contracts (without the REMORA binding)
         run: uv run python tools/core_contracts.py build/importlinter-core.toml && uv run lint-imports --config build/importlinter-core.toml
+      - name: Every change file is one entry (changes/README.md)
+        run: uv run python tools/changelog.py check
       - run: uv run agentic-datacenter modules lock --check
       - run: uv run agentic-datacenter profile schema --check
       - name: AACP crosswalk and sensitivity record are current (SDD-ADC-AACP-001, ADR 0063)

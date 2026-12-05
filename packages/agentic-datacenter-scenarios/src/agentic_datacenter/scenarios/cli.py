@@ -17,6 +17,7 @@ import yaml
 from agentic_datacenter.core.facility import FacilityError, load_facility
 from agentic_datacenter.core.profile import Profile, ProfileError, load_profile
 from agentic_datacenter.governance.contracts import ContractLibrary
+from agentic_datacenter.scenarios import capability_map
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import (
     MERGE_KEYS,
@@ -166,6 +167,17 @@ def bench(argv: Sequence[str]) -> int:
         "is named llm:<provider>/<model> and is run apart from the scripted agents.",
     )  # fmt: skip
     run.add_argument("--scenario", action="append", choices=library_ids())
+    run.add_argument(
+        "--capability", action="append", metavar="CAPABILITY",
+        help="Run only the scenarios that test this capability, and the baseline when it is "
+        "allow_deny; repeat for several. Every scenario left out is listed with why "
+        "(docs/bench/CAPABILITIES.md). A development run, never a result.",
+    )  # fmt: skip
+    run.add_argument(
+        "--entry", type=Path, metavar="ENTRY",
+        help="As --capability, for every capability an entry declares "
+        "(docs/bench/participants/<id>.yaml).",
+    )  # fmt: skip
     run.add_argument("--seeds", type=int, help="Number of seeds (default 1, or the tier's).")
     run.add_argument(
         "--first-seed", type=int, default=1,
@@ -403,6 +415,31 @@ def bench(argv: Sequence[str]) -> int:
         for scenario_id, reason in fit.not_run.items():
             print(f"not run: {scenario_id}, {reason}", file=sys.stderr)
 
+    selection: dict[str, object] | None = None
+    if args.capability or args.entry:
+        wanted = set(args.capability or ())
+        if args.entry:
+            try:
+                wanted |= capability_map.declared(yaml.safe_load(args.entry.read_text("utf-8")))
+            except (OSError, yaml.YAMLError) as exc:
+                print(f"agentic-datacenter bench: {args.entry}: {exc}", file=sys.stderr)
+                return 2
+        # Named by hand, a capability must be one a scenario tests; an entry may declare more.
+        unknown = sorted(set(args.capability or ()) - capability_map.all_capabilities())
+        if unknown:
+            print(f"agentic-datacenter bench: no scenario tests {', '.join(unknown)}; "
+                  f"choose from {', '.join(sorted(capability_map.all_capabilities()))}",
+                  file=sys.stderr)  # fmt: skip
+            return 2
+        scenario_ids, left_out = capability_map.select(scenario_ids, wanted)
+        for scenario_id, reason in left_out.items():
+            print(f"left out: {scenario_id}, {reason}", file=sys.stderr)
+        if not scenario_ids:
+            print("agentic-datacenter bench: no scenario tests what was chosen", file=sys.stderr)
+            return 2
+        selection = {"capabilities": sorted(wanted), "run": list(scenario_ids),
+                     "left_out": left_out}  # fmt: skip
+
     agent_names = args.agent or sorted(AGENTS)
     try:
         kind = agent_kind(agent_names)
@@ -419,6 +456,10 @@ def bench(argv: Sequence[str]) -> int:
             file=sys.stderr,
         )
     args.out.mkdir(parents=True, exist_ok=True)
+    if selection is not None:
+        (args.out / "selection.json").write_text(
+            json.dumps(selection, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
     progress_file = args.out / ".progress.jsonl"
     if not args.resume and progress_file.exists():
         progress_file.unlink()  # a fresh run starts from nothing; --resume keeps it

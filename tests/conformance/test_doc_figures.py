@@ -46,7 +46,9 @@ def _seconds(text: str) -> int:
 @pytest.mark.req("ADC-DOC-004")
 def test_every_count_of_all_scenarios_is_a_count_there_is() -> None:
     known = {len(library_ids()), len(FROZEN), len(SEASON_1)}
-    for page in ("docs/bench/TIERS.md", "docs/bench/PUBLIC_TEST.md", "README.md", "CHANGELOG.md"):
+    pages = ["docs/bench/TIERS.md", "docs/bench/PUBLIC_TEST.md", "README.md", "CHANGELOG.md",
+             *(str(p.relative_to(REPO)) for p in sorted(REPO.glob("changes/*.md")))]  # fmt: skip
+    for page in pages:
         text = (REPO / page).read_text(encoding="utf-8")
         for found in re.findall(r"\ball (\d+)(?: scenarios| at full length)", text):
             assert int(found) in known, f"{page}: all {found}, but the counts are {sorted(known)}"
