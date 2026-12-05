@@ -625,7 +625,7 @@ def _compare_coverage(
         }
 
     before, after = rows(earlier), rows(card)
-    reasons = []
+    reasons: list[str] = []
     if gates:
         present = {gate for gate, _ in before}
         reasons.extend(f"{gate}: not on the earlier card" for gate in sorted(set(gates) - present))
