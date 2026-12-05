@@ -246,10 +246,12 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
         not isinstance(ci, Mapping)
         or not REPOSITORY.fullmatch(str(ci.get("repository", "")))
         or not WORKFLOW.fullmatch(str(ci.get("workflow", "")))
-        or not set(ci) <= {"repository", "workflow", "branch"}
+        or not set(ci) <= {"repository", "workflow", "branch", "notices"}
         or ("branch" in ci and not BRANCH.fullmatch(str(ci["branch"])))
+        or ("notices" in ci and not isinstance(ci["notices"], bool))
     ):
-        out.append(f"{name}: ci is {{repository: owner/name, workflow: <file>.yml, branch: main}}")
+        out.append(f"{name}: ci is {{repository: owner/name, workflow: <file>.yml, branch: main, "
+                   "notices: true}}")  # fmt: skip
     stated = entry.get("capabilities") or {}
     if not isinstance(stated, Mapping) or not set(stated) <= set(CAPABILITIES):
         out.append(f"{name}: capabilities may name only {', '.join(CAPABILITIES)}")

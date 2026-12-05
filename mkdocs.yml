@@ -142,6 +142,7 @@ nav:
       - 0067 A dot for each day under the seal: design/adr/0067-a-dot-for-each-day-under-the-seal.md
       - 0068 Candidates for benchmark-v1.11: design/adr/0068-candidates-for-benchmark-v1-11.md
       - 0069 Track D in the participant workflow: design/adr/0069-track-d-in-the-participant-workflow.md
+      - 0070 Seals scoped by what each entry declares: design/adr/0070-scoped-seals-from-entries.md
       - 0072 One budget per point for every writer: design/adr/0072-one-budget-per-point-for-every-writer.md
       - 0073 An undo counts only when it is read back: design/adr/0073-an-undo-counts-only-when-read-back.md
 validation:
