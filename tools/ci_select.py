@@ -37,7 +37,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: Paths that cannot change what the packages do. tests/conformance runs whole anyway.
 LIGHT_PREFIXES = (
     "docs/", "tools/", "tests/conformance/", "examples/", ".github/", "results/",
-    "outreach/", "findings/", "interop/", ".devcontainer/", ".githooks/",
+    "outreach/", "findings/", "interop/", ".devcontainer/", ".githooks/", "changes/",
 )  # fmt: skip
 LIGHT_FILES = {"mkdocs.yml", ".gitignore", "tests/durations.json"}
 #: The machinery of this choice: a change to it is checked by a whole run.
