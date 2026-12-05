@@ -197,9 +197,9 @@ def schema_page() -> str:
 
 
 def pages() -> dict[str, str]:
+    """Return every generated page by file name."""
     from agentic_datacenter.scenarios import capability_map  # noqa: PLC0415
 
-    """Return every generated page by file name."""
     registry = ModuleRegistry.from_entry_points()
     return {
         "modules.md": modules_page(registry),
