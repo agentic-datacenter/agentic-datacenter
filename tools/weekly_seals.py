@@ -1119,9 +1119,10 @@ def _told(state: Mapping[str, Any], week: str, code: str) -> bool:
 
 
 def _last_told(state: Mapping[str, Any], code: str | None = None) -> datetime | None:
-    """When a notice (for *code*, or any) was last told, if ever."""
+    """When a notice (for *code*'s cause, or any) was last told, if ever."""
     times = [datetime.fromisoformat(str(t["told"])) for t in state.get("told", [])
-             if t.get("told") and (code is None or t.get("code") == code)]  # fmt: skip
+             if t.get("told") and (code is None or _cause(str(t.get("code"))) == _cause(code))
+             ]  # fmt: skip
     return max(times, default=None)
 
 
@@ -1130,13 +1131,14 @@ def _due(state: Mapping[str, Any], week: str, notice: Notice, now: datetime) -> 
 
     A reason stands while every preview since shows it (``state["standing"]``). One that
     went away and came back is told again, but not within ``AGAIN_AFTER`` of the last time.
+    Reasons of one cause (``CAUSES``) are one reason here.
     """
     if _told(state, week, notice.code):
         return False
     last = _last_told(state, notice.code)
     if last is None:
         return True
-    if notice.code in state.get("standing", []):
+    if _cause(notice.code) in {_cause(str(c)) for c in state.get("standing", [])}:
         return False
     return now - last >= AGAIN_AFTER
 
