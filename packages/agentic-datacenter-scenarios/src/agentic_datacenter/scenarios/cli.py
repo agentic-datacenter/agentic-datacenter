@@ -63,7 +63,7 @@ from agentic_datacenter.scenarios.provenance import (
 from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
 from agentic_datacenter.scenarios.telemetry import FORMATS as TELEMETRY_FORMATS
-from agentic_datacenter.scenarios.telemetry import TelemetryError, export_events
+from agentic_datacenter.scenarios.telemetry import TelemetryError, checked_folder, export_events
 from agentic_datacenter.scenarios.telemetry import write as write_telemetry
 
 
@@ -301,12 +301,21 @@ def bench(argv: Sequence[str]) -> int:
     )  # fmt: skip
     export.add_argument(
         "--out", type=Path, required=True,
-        help="The file to write. Outside a recorded folder, or bench verify finds a file the "
-        "record does not list.",
+        help="The file to write. Refused inside a folder that holds a provenance.json or a "
+        "manifest.json, where bench verify or scenario verify would find a file not listed.",
     )  # fmt: skip
     args = parser.parse_args(argv)
 
     if args.action == "export-telemetry":
+        held = checked_folder(args.out)
+        if held is not None:
+            print(
+                f"agentic-datacenter bench export-telemetry: {args.out} is inside {held}, "
+                f"which holds a {RECORD_NAME} or manifest.json; a file written there would "
+                "make bench verify or scenario verify fail. Write it outside that folder.",
+                file=sys.stderr,
+            )
+            return 2
         try:
             events = export_events(args.folder)
         except TelemetryError as exc:

@@ -9,7 +9,7 @@ agentic-datacenter bench export-telemetry build/bench --format jsonl --out build
 agentic-datacenter bench export-telemetry build/bench --format otlp-json --out build/spans.json
 ```
 
-The folder is either one that `bench run` wrote (`result_card.json` and `decisions.jsonl`) or a scenario's evidence bundle that `scenario run` wrote (`manifest.json` and `decisions.jsonl`). Write the output outside a folder that has a `provenance.json`. Otherwise `bench verify` finds a file that the record does not list.
+The folder is either one that `bench run` wrote (`result_card.json` and `decisions.jsonl`) or a scenario's evidence bundle that `scenario run` wrote (`manifest.json` and `decisions.jsonl`). The command refuses, with exit status 2, to write inside a folder that holds a `provenance.json` or a `manifest.json`, or inside any folder below one. There `bench verify` or `scenario verify` would find a file that the record or the manifest does not list.
 
 ## The events
 
@@ -27,7 +27,7 @@ Each event is one JSON object. The schema is [`telemetry-v1.schema.json`](teleme
 
 ### `policy_decision`
 
-One event per decision of a gate. Identifiers: `run_id`, `scenario`, `seed`, `gate`, `agent`, `proposal_id`, `contract_id`, and `action_digest` with its `action_digest_kind`. Also `decision_ref`, `correlation_id` and `decision_id` where the record has them. Attributes: `outcome`, `adc_verdict`, `reason_codes`, `reason_codes_dropped`, `grounds`, and `action_ref_holds` for a served gate whose record holds the arguments.
+One event per decision of a gate. Identifiers: `run_id`, `scenario`, `seed`, `gate`, `agent`, `proposal_id`, `contract_id`, and `action_digest` with its `action_digest_kind`. Also `decision_ref`, and a served gate's `action_ref`, `correlation_id` and `decision_id`, where the record has them. Attributes: `outcome`, `adc_verdict`, `reason_codes`, `reason_codes_dropped`, `grounds`, and `action_ref_holds` for a served gate whose record holds the arguments.
 
 The latency of a gate's answer is not recorded by ADC, so `latency_ms` is not written.
 
@@ -79,8 +79,10 @@ A step the gate failed to answer is blocked, and its record has a verdict. Its `
 Every event of one step has the same `action_digest`. Its kind says what it is:
 
 - `action_binding`: the digest of the exact step (contract, arguments and writes) that an evidence bundle gives each of its records (ADR 0061).
-- `action_ref`: a served gate's content address of the action (ADR 0036). Where the record holds the arguments, the address is made again from it, and `action_ref_holds` says whether it matched.
+- `action_ref`: a served gate's content address of the action (ADR 0036).
 - `decision_record`: neither is in the record, as in a benchmark's `decisions.jsonl` for a built-in gate. The digest is the SHA-256 of the record's identifiers: run, proposal, contract, time and verdict. It names this decision, not the exact step.
+
+A served gate's `action_ref` is also an identifier of its own, whichever digest names the step. Where the record holds the arguments, the address is made again from it, and `action_ref_holds` says whether it matched.
 
 ## What is never exported
 

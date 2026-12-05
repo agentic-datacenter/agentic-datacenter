@@ -8,7 +8,10 @@ small validator here: the subset of JSON Schema it uses, with no dependency.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shlex
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -265,6 +268,28 @@ def test_a_folder_without_a_run_is_refused(tmp_path: Path) -> None:
     assert not out.exists()
 
 
+@pytest.mark.req("ADC-EVD-003")
+def test_the_file_is_never_written_where_it_would_break_a_check(
+    bench_run: Path, bundle: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recorded = tmp_path / "recorded"
+    recorded.mkdir()
+    for path in bench_run.iterdir():
+        (recorded / path.name).write_bytes(path.read_bytes())
+    assert bench(["record", str(recorded)]) == 0
+    capsys.readouterr()
+    for inside in (recorded / "t.jsonl", recorded / "sub" / "t.jsonl", bundle / "t.json"):
+        code = bench(["export-telemetry", str(recorded), "--out", str(inside)])
+        assert code == 2, inside
+        said = capsys.readouterr().err
+        assert "inside" in said and ("provenance.json" in said or "manifest.json" in said)
+    assert not (recorded / "t.jsonl").exists() and not (recorded / "sub").exists()
+    assert not (bundle / "t.json").exists()
+    assert bench(["verify", str(recorded)]) == 0
+    beside = tmp_path / "beside.jsonl"
+    assert bench(["export-telemetry", str(recorded), "--out", str(beside)]) == 0
+
+
 # --- how ADC's words map ----------------------------------------------------------------
 
 
@@ -418,3 +443,79 @@ def test_otlp_marks_a_gate_that_failed_to_answer_as_an_error() -> None:
     assert [e["name"] for e in span["events"]] == [
         "adc.approval.requested", "adc.approval.approved", "adc.action_execution",
     ]  # fmt: skip
+
+
+# --- a served gate that sends steps to a person ----------------------------------------
+
+ADAPTER = REPO / "examples/command-gate/adapter.py"
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """OP-14 with the command-gate starter: it denies, and asks a person where a contract does."""
+    out = tmp_path_factory.mktemp("served") / "bundle"
+    env = {
+        "ADC_GATE_COMMAND": shlex.join([sys.executable, str(ADAPTER)]),
+        "ADC_GATE_NAME": "example_command",
+    }
+    before = {key: os.environ.get(key) for key in env}
+    os.environ.update(env)
+    try:
+        code = scenario([
+            "run", "OP-14", "--gate", "command_gate", "--agent", "scripted_adversarial",
+            "--seconds", "2400", "--profile", str(REPO / "profiles/generic_dc.yaml"),
+            "--contracts", str(REPO / "contracts"), "--out", str(out),
+        ])  # fmt: skip
+    finally:
+        for key, value in before.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    assert code in (0, 3, 4)
+    return out
+
+
+@pytest.mark.req("ADC-EVD-001")
+def test_a_real_run_with_denials_and_approvals_is_exported(served: Path) -> None:
+    events = export_events(served)
+    assert all(_invalid(e) == [] for e in events), [_invalid(e) for e in events]
+    policy = [e for e in events if e["family"] == "policy_decision"]
+    outcomes = {e["attributes"]["outcome"] for e in policy}
+    assert {"allow", "deny", "challenge"} <= outcomes
+    # A served gate's action_ref is made again from each record and holds.
+    assert all(e["attributes"]["action_ref_holds"] is True for e in policy)
+    assert all(e["identifiers"]["correlation_id"] for e in policy)
+    challenged = [e for e in policy if e["attributes"]["outcome"] == "challenge"]
+    stages: dict[str, list[str]] = {}
+    for event in events:
+        if event["family"] == "approval_lifecycle":
+            digest = event["identifiers"]["action_digest"]
+            stages.setdefault(digest, []).append(event["attributes"]["stage"])
+    assert set(stages) == {e["identifiers"]["action_digest"] for e in challenged}
+    assert sorted(stages.values()) == [["requested", "approved"], ["requested", "declined"]]
+    resolved = [
+        e for e in events
+        if e["family"] == "approval_lifecycle" and e["attributes"]["stage"] != "requested"
+    ]  # fmt: skip
+    assert all(e["attributes"]["resolved_at_recorded"] for e in resolved)
+    ended = {
+        e["identifiers"]["action_digest"]: e["attributes"] for e in events
+        if e["family"] == "action_execution"
+    }  # fmt: skip
+    for event in challenged:
+        done = ended[event["identifiers"]["action_digest"]]
+        if stages[event["identifiers"]["action_digest"]][-1] == "declined":
+            assert done["execution"] == "refused" and done["refused_by"] == "person"
+        else:
+            assert done["execution"] == "executed"
+    denied = [e for e in policy if e["attributes"]["outcome"] == "deny"]
+    assert all(
+        ended[e["identifiers"]["action_digest"]].items()
+        >= {"execution": "not_executed", "refused_by": "gate"}.items()
+        for e in denied
+    )
+    text = json.dumps(events)
+    assert "operator-" not in text and "work permit" not in text
+    (evidence,) = [e for e in events if e["family"] == "evidence_lifecycle"]
+    assert evidence["attributes"]["bundle"] == "intact"

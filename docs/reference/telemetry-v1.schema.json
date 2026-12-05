@@ -187,6 +187,10 @@
           "$ref": "#/$defs/identifier",
           "description": "The control path's reference of the decision, where the record has it."
         },
+        "action_ref": {
+          "$ref": "#/$defs/identifier",
+          "description": "A served gate's content address of the action (ADR 0036), where the record has it, whichever digest names the step."
+        },
         "correlation_id": {
           "$ref": "#/$defs/identifier",
           "description": "A served gate's correlation of request and outcome."

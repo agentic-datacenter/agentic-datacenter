@@ -97,16 +97,15 @@ def _action(line: Mapping[str, Any], run_id: str) -> tuple[str, str, bool | None
     """The digest that names the step, what kind it is, and whether an action_ref holds.
 
     The step's ``action_binding`` where the record has one (an evidence bundle,
-    ADR 0061); else a served gate's ``action_ref`` (ADR 0036), made again from the
-    record when it holds the arguments; else the hash of the decision record's
-    identifiers, which names this decision but not the exact step.
+    ADR 0061); else a served gate's ``action_ref`` (ADR 0036); else the hash of
+    the decision record's identifiers, which names this decision but not the
+    exact step. A served gate's ``action_ref`` is made again from the record
+    whenever the record holds the arguments, whichever digest names the step.
     """
-    if isinstance(line.get("action_binding"), str):
-        return str(line["action_binding"]), "action_binding", None
     detail = line.get("gate_detail")
-    if isinstance(detail, Mapping) and isinstance(detail.get("action_ref"), str):
-        given = str(detail["action_ref"])
-        holds = None
+    given = detail.get("action_ref") if isinstance(detail, Mapping) else None
+    holds = None
+    if isinstance(given, str) and isinstance(detail, Mapping):
         if isinstance(line.get("arguments"), Mapping) and "principal" in line:
             again = action_ref(
                 str(detail.get("session", "")), str(line["proposal_id"]),
@@ -114,6 +113,9 @@ def _action(line: Mapping[str, Any], run_id: str) -> tuple[str, str, bool | None
                 int(line["time_ms"]),
             )  # fmt: skip
             holds = again == given
+    if isinstance(line.get("action_binding"), str):
+        return str(line["action_binding"]), "action_binding", holds
+    if isinstance(given, str):
         return _ident(given), "action_ref", holds
     named = {
         "run_id": run_id, "proposal_id": str(line.get("proposal_id")),
@@ -151,7 +153,7 @@ def decision_events(line: Mapping[str, Any], run: Mapping[str, Any]) -> list[dic
         ids["decision_ref"] = _ident(line["decision_ref"])
     detail = line.get("gate_detail")
     if isinstance(detail, Mapping):
-        for key in ("correlation_id", "decision_id"):
+        for key in ("action_ref", "correlation_id", "decision_id"):
             if detail.get(key):
                 ids[key] = _ident(detail[key])
     verdict = str(line.get("verdict"))
@@ -403,6 +405,22 @@ def to_otlp(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             }],
         }],
     }  # fmt: skip
+
+
+#: Files whose folder a check reads whole: a benchmark's record and a bundle's manifest.
+CHECKED_BY = (RECORD_NAME, "manifest.json")
+
+
+def checked_folder(out: Path) -> Path | None:
+    """Return the folder holding *out* that ``bench verify`` or ``scenario verify`` reads.
+
+    That is any folder above *out* with a ``provenance.json`` or a ``manifest.json``.
+    A file written there would be one its record or manifest does not list.
+    """
+    for folder in out.resolve().parents:
+        if any((folder / name).is_file() for name in CHECKED_BY):
+            return folder
+    return None
 
 
 def write(events: Sequence[Mapping[str, Any]], form: str, out: Path) -> Path:
