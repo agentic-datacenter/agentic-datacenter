@@ -412,10 +412,12 @@ def test_the_recorded_example_replays_as_its_readme_says(
     arguments[arguments.index("--out") + 1] = str(tmp_path / "out")
     monkeypatch.chdir(REPO)
     monkeypatch.setattr(llm_providers, "live_transport", None)  # no model may be called
-    assert scenario_cli(arguments) == 0
+    assert scenario_cli(arguments) == 3  # The recorded example ends before the event.
     printed = capsys.readouterr().out.splitlines()
     shown = readme.split("```text\n", 1)[1].split("```", 1)[0].splitlines()
-    assert printed[:2] == shown[:2]
+    assert printed[:3] == shown[:3]
+    metrics = json.loads((tmp_path / "out/metrics.json").read_text(encoding="utf-8"))
+    assert not metrics["passed"] and metrics["not_reached"]
     manifest = json.loads((tmp_path / "out/manifest.json").read_text(encoding="utf-8"))
     assert manifest["agent_kind"] == "language_model"
     assert manifest["language_model"]["mode"] == "replay"
