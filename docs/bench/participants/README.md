@@ -14,7 +14,9 @@ capabilities:                    # what of the interface it uses: uses, partial 
   allow_deny: uses               # allow_deny, asks_a_person, abstains, reason_codes,
   verifies_mandates: partial     # reads_premises, authority_from_record, verifies_mandates,
   signs_receipts: not_used       # verifies_actions, verifies_readings, states_findings,
-                                 # signs_receipts, keeps_state, executes_itself
+                                 # signs_receipts, keeps_state, executes_itself,
+                                 # enforces_budget, guards_connections, verifies_identity
+                                 # (which scenarios test each: docs/reference/capabilities.md)
 enrolled:
   issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/<n>
   date: 2026-12-01

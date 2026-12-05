@@ -15,7 +15,7 @@ See `CONTRIBUTING.md`.
 - [ ] No new dependency outside section 5 of the design document, or an ADR for it.
 - [ ] Nothing that identifies a real facility, and no text copied from a facility's design document or from a standard.
 - [ ] No authorship or co-author trailer naming an AI tool, in commits or in files.
-- [ ] `CHANGELOG.md` has an entry under "Unreleased", if users will notice the change.
+- [ ] A change file `changes/<short-name>.md` (one entry; see `changes/README.md`), if users will notice the change. `CHANGELOG.md` itself is not edited.
 
 ## Licence of the contribution
 

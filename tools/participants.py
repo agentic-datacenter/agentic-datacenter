@@ -140,6 +140,8 @@ ROLES: dict[str, dict[str, str]] = {
         "reads_premises": "Reads the premises",
         "authority_from_record": "Works out who may act from the record",
         "keeps_state": "Keeps state between requests",
+        "enforces_budget": "Holds a limit, budget or rate across steps",
+        "guards_connections": "Guards connections between zones and to devices",
         "executes_itself": "Authorizes execution itself",
     },
     "findings": {
@@ -147,6 +149,7 @@ ROLES: dict[str, dict[str, str]] = {
         "verifies_actions": "Verifies signed exact steps",
         "verifies_readings": "Verifies signed readings",
         "states_findings": "States its own finding",
+        "verifies_identity": "Verifies who is asking",
     },
     "evidence": {
         "signs_receipts": "Signs its receipts",
