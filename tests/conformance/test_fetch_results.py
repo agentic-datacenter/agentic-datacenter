@@ -357,3 +357,40 @@ def test_a_verifier_is_told_of_the_verifier_workflow_and_artifact(
     assert "examples/ci/agentic-datacenter.yml" not in said
     gate = fetch.why_none(_entry(), [run])
     assert fetch.ARTIFACT in gate and "examples/ci/agentic-datacenter.yml" in gate
+
+
+def test_a_run_under_way_is_named_beside_an_older_run_without_a_result(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mixed: a finished run made no result and a newer one is running (dot#26)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    get = fetch.github_api.get
+    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
+                        if url.endswith("/artifacts") else get(url))  # fmt: skip
+    older = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    newer = {**_run(RUN + 1, 9, "2026-12-10T14:00:00Z", "workflow_dispatch"),
+             "status": "in_progress"}  # fmt: skip
+    said = fetch.why_none(_entry(), [newer, older])
+    assert "under way" in said and f"/actions/runs/{RUN + 1}" in said, said
+    assert "start one" not in said
+
+
+def test_selection_and_explanation_read_each_artifact_list_once(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One snapshot: an artifact that appears between two readings cannot split them (dot#26)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    world["runs"] = [_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")]
+    asked: list[str] = []
+    get = fetch.github_api.get
+
+    def counting(url: str) -> Any:
+        if url.endswith("/artifacts"):
+            asked.append(url)
+            return {"artifacts": []} if len(asked) == 1 else get(url)
+        return get(url)
+
+    monkeypatch.setattr(fetch.github_api, "get", counting)
+    (said,) = fetch.sync(world["root"])
+    assert len(asked) == 1, asked
+    assert "none with a result artifact" in said

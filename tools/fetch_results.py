@@ -180,8 +180,23 @@ def _result_artifact(repository: str, run: Mapping[str, Any]) -> dict[str, Any] 
     return None
 
 
+Artifacts = dict[int, "dict[str, Any] | None"]
+
+
+def _artifact_of(repository: str, run: Mapping[str, Any], seen: Artifacts | None) -> Any:
+    """A run's result artifact, read once per snapshot when *seen* is given."""
+    if seen is None:
+        return _result_artifact(repository, run)
+    key = int(run["id"])
+    if key not in seen:
+        seen[key] = _result_artifact(repository, run)
+    return seen[key]
+
+
 def candidates(
-    entry: Mapping[str, Any], every_run: Sequence[Mapping[str, Any]] | None = None
+    entry: Mapping[str, Any],
+    every_run: Sequence[Mapping[str, Any]] | None = None,
+    seen: Artifacts | None = None,
 ) -> list[dict[str, Any]]:
     """The run that counts for the newest month with a result, if the entry does not list it.
 
@@ -198,7 +213,7 @@ def candidates(
     months = sorted({str(r.get("created_at", ""))[:7] for r in eligible}, reverse=True)
     for month in months:
         in_month = [r for r in eligible if str(r.get("created_at", ""))[:7] == month]
-        results = [(r, a) for r in in_month if (a := _result_artifact(repository, r)) is not None]
+        results = [(r, a) for r in in_month if (a := _artifact_of(repository, r, seen)) is not None]
         if not results:
             continue
         run, artifact = results[0]
@@ -235,7 +250,11 @@ def _is_verifier(entry: Mapping[str, Any]) -> bool:
     )  # fmt: skip
 
 
-def why_none(entry: Mapping[str, Any], every: Sequence[Mapping[str, Any]] | None = None) -> str:
+def why_none(
+    entry: Mapping[str, Any],
+    every: Sequence[Mapping[str, Any]] | None = None,
+    seen: Artifacts | None = None,
+) -> str:
     """Why an entry has no result to read now, in words a participant can act on.
 
     *every* is the same reading of the workflow's runs the selection used (``sync``), so
@@ -250,7 +269,8 @@ def why_none(entry: Mapping[str, Any], every: Sequence[Mapping[str, Any]] | None
                and str(r.get("created_at", "")) >= RESULTS_FROM]  # fmt: skip
     eligible = [r for r in counted if r.get("status") == "completed"]
     going = [r for r in counted if r.get("status") in UNDER_WAY]
-    if going and not eligible:
+    with_result = [r for r in eligible if _artifact_of(repository, r, seen)]
+    if going and not with_result:
         run = going[0]
         link = run.get("html_url") or f"https://github.com/{repository}/actions/runs/{run['id']}"
         return (f"a run on {on} is under way ({run.get('status')}): {link}. Its result is "
@@ -259,7 +279,6 @@ def why_none(entry: Mapping[str, Any], every: Sequence[Mapping[str, Any]] | None
         return (f"no scheduled or started run on {on} since {since}. A month's result comes "
                 "from the first such run: the workflow's monthly schedule, or Run workflow "
                 "with result")  # fmt: skip
-    with_result = [r for r in eligible if _result_artifact(repository, r)]
     if not with_result:
         n = len(eligible)
         if _is_verifier(entry):
@@ -352,13 +371,14 @@ def sync(repo: Path = REPO, dry_run: bool = False) -> list[str]:
         try:
             # One reading of the runs, for the selection and for why there is none.
             every = _all_runs(entry["ci"]["repository"], entry["ci"]["workflow"])
-            found = candidates(entry, every)
+            seen: Artifacts = {}
+            found = candidates(entry, every, seen)
         except Exception as exc:  # noqa: BLE001 - one entry never stops the others
             done.append(f"{entry['id']}: its runs could not be read: {type(exc).__name__}")
             continue
         if not found:
             try:
-                done.append(f"{entry['id']}: no result to read: {why_none(entry, every)}")
+                done.append(f"{entry['id']}: no result to read: {why_none(entry, every, seen)}")
             except Exception as exc:  # noqa: BLE001 - only the reason could not be read
                 done.append(f"{entry['id']}: no result to read ({type(exc).__name__})")
             continue
