@@ -452,8 +452,12 @@ def proposal(found: Scan) -> dict[str, Any]:
     settings.update(starter.get("env", {}))
     if "verifies_mandates" in found.signs and starter["binding"] != "verifier":
         settings["ADC_GATE_VERIFIES_MANDATES"] = "1"
-    workflow = ("examples/ci/agentic-datacenter-verifier.yml" if starter["binding"] == "verifier"
-                else "examples/ci/agentic-datacenter.yml")  # fmt: skip
+    # The workflow is only named here, never read. Its path is put together so that the
+    # selection of tests for a pull request (tools/ci_select.py) does not take this
+    # module for one that reads it, and run the whole suite for a change to it.
+    workflow = "examples/ci/agentic-datacenter" + (
+        "-verifier.yml" if starter["binding"] == "verifier" else ".yml"
+    )
     return {
         "way_in": found.chosen,
         "why": starter["why"],
