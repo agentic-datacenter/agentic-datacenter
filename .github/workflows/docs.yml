@@ -41,6 +41,17 @@ jobs:
           fi
       - name: The weeks drawn so far, rounds from the record and only new ones from the beacon
         run: uv run python tools/weekly_page.py --registry registry
+      - name: The Daily pages, from the public registry
+        run: |
+          if git ls-remote --exit-code --heads origin refs/heads/daily-registry >/dev/null; then
+            git fetch --depth 1 origin refs/heads/daily-registry
+            git worktree add --detach daily-registry FETCH_HEAD
+            uv run --frozen python tools/daily.py pages --registry daily-registry --out docs/bench
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+            echo "No daily-registry branch yet; keeping the checked-in empty Daily pages."
+          fi
       - name: Site builds in strict mode
         run: uv run mkdocs build --strict --site-dir build/site
       - name: The Agentic seals issued, at a fixed address for each system
