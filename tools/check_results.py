@@ -44,6 +44,7 @@ import json
 import re
 import subprocess
 import sys
+import time  # noqa: TID251 - a pause between tries of a network call, not simulated time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -528,6 +529,49 @@ def gh_verify_strict(path: Path, repository: str) -> list[dict[str, Any]]:
     raise VerifyUnavailable(f"gh attestation verify gave no answer: {last[:300]}")
 
 
+def _pause(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+#: Waits before each new try when GitHub gave no answer: a passing hiccup of its API is
+#: not a finding about a result, and a required check must not fail on one.
+TRIES = (5.0, 15.0)
+
+
+def retrying(verify: Verify = gh_verify_strict) -> Verify:
+    """*verify*, tried again when GitHub gives no answer (``VerifyUnavailable``).
+
+    A clean answer, attested or not, is returned at once. Still no answer after the last
+    try raises ``VerifyUnavailable`` for the caller to report as such.
+    """
+
+    def tried(path: Path, repository: str) -> list[dict[str, Any]]:
+        for wait in TRIES:
+            try:
+                return verify(path, repository)
+            except VerifyUnavailable:
+                _pause(wait)
+        return verify(path, repository)
+
+    return tried
+
+
+def attestation_checked(
+    result: Mapping[str, Any], repo: Path = REPO, verify: Verify | None = None
+) -> list[str]:
+    """:func:`attestation` for this check: tried again, and no answer said as no answer.
+
+    Track D lets ``VerifyUnavailable`` through to try again for days (ADR 0069); a pull
+    request's check cannot wait, so it says GitHub gave no answer instead of claiming that
+    there is no attestation.
+    """
+    try:
+        return attestation(result, repo, verify or retrying())
+    except VerifyUnavailable as exc:
+        return [f"{RECORD_NAME} could not be verified: GitHub gave no answer ({exc}); "
+                "not a finding about the files, run the check again"]  # fmt: skip
+
+
 def attestation(
     result: Mapping[str, Any], repo: Path = REPO, verify: Verify = _gh_verify
 ) -> list[str]:
@@ -614,7 +658,7 @@ def main(argv: Sequence[str] | None = None, repo: Path = REPO, entries: Path = E
         if not problems and result.get("track") == "D":
             problems = _track_d(entry_id, gate, result, repo, entries)
         if args.attestations and not problems:
-            problems = attestation(result, repo)
+            problems = attestation_checked(result, repo)
         name = f"{entry_id}: {result.get('card')}"
         if problems:
             failed += 1

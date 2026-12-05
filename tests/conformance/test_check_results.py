@@ -93,6 +93,34 @@ def test_an_attestation_counts_only_from_the_run_and_commit_named(copy: Path) ->
     assert tool.attestation(_result() | {"kind": "self_reported"}, copy, lambda p, r: []) == []
 
 
+def test_github_giving_no_answer_is_tried_again_and_never_read_as_no_attestation(
+    copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A network or API failure of gh is not a finding about the files (supply-chain, 5 Dec)."""
+    monkeypatch.setattr(tool, "_pause", lambda seconds: None)
+    calls: list[int] = []
+
+    def flaky(path: Path, repository: str) -> list[dict[str, Any]]:
+        calls.append(1)
+        if len(calls) < 3:
+            raise tool.VerifyUnavailable("gh attestation verify gave no answer: HTTP 502")
+        return _attested(RUN, COMMIT)(path, repository)
+
+    assert tool.attestation(_result(), copy, tool.retrying(flaky)) == []
+    assert len(calls) == 3
+
+    def down(path: Path, repository: str) -> list[dict[str, Any]]:
+        raise tool.VerifyUnavailable("gh attestation verify gave no answer: HTTP 503")
+
+    (said,) = tool.attestation_checked(_result(), copy, tool.retrying(down))
+    assert "could not be verified" in said and "no attestation" not in said
+    # Track D's own caller still sees that there was no answer, to try again for days.
+    with pytest.raises(tool.VerifyUnavailable):
+        tool.attestation(_result(), copy, tool.retrying(down))
+    # A clean answer that there is none is still a finding, at once.
+    assert tool.attestation(_result(), copy, tool.retrying(lambda path, repo: []))
+
+
 def test_a_gate_reached_through_a_binding_is_found_by_its_own_name() -> None:
     runs = [{"gate": "command_gate", "gate_reported_name": "my_system"},
             {"gate": "null_gate", "gate_reported_name": "null_gate"}]  # fmt: skip
