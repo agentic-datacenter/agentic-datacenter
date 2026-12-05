@@ -45,10 +45,13 @@ class Site(base.Runs):
     """One participant's repository and this project's registration issue, as GitHub answers."""
 
     def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]], workflow: str = EXAMPLE,
-                 default: str = "main", attest: str | None = "success") -> None:  # fmt: skip
+                 default: str = "main", attest: str | None = "success",
+                 files: dict[str, str] | None = None) -> None:  # fmt: skip
         """*attest* is what the runs' job ``attest`` came to; None: the runs had no such job."""
         super().__init__(runs)
         self.workflow, self.default, self.attest = workflow, default, attest
+        #: The workflow file on a branch other than the entry's, by branch.
+        self.files = files or {}
         self.comments: list[dict[str, Any]] = []
         self.posted: list[str] = []
 
@@ -58,7 +61,8 @@ class Site(base.Runs):
                 return json.dumps(self.comments).encode()
             return json.dumps({"user": {"login": "maintainer"}}).encode()
         if "/contents/" in url:
-            content = base64.b64encode(self.workflow.encode()).decode()
+            ref = url.rsplit("?ref=", 1)[-1]
+            content = base64.b64encode(self.files.get(ref, self.workflow).encode()).decode()
             return json.dumps({"content": content}).encode()
         if "/jobs?" in url:
             jobs = [{"id": 1, "name": "gate (canary)", "conclusion": "success"},
@@ -248,6 +252,58 @@ def test_scheduled_runs_on_another_branch_than_the_entry_counts_are_told(
     _notify(people, site)
     assert len(site.posted) == 1 and "seal-notice nti 2026-W50 branch" in site.posted[0]
     assert "`master`" in site.posted[0] and "ci.branch" in site.posted[0]
+
+
+def _relay(
+    to: str = "main", workflow: str = "agentic-datacenter.yml", cron: str = "3 6 * * 1"
+) -> str:
+    """A default branch's workflow whose Monday schedule starts the workflow on *to*."""
+    return yaml.safe_dump({
+        "name": "agentic-datacenter",
+        "on": {"schedule": [{"cron": cron}], "workflow_dispatch": {}},
+        "jobs": {"relay": {
+            "if": "github.event_name == 'schedule'", "runs-on": "ubuntu-latest",
+            "permissions": {"actions": "write"},
+            "steps": [{"run": f'gh workflow run {workflow} --repo "$GITHUB_REPOSITORY" '
+                              f'--ref {to} -f result="$RESULT"'}],
+        }},
+    }, sort_keys=False)  # fmt: skip
+
+
+def test_a_default_branch_whose_schedule_starts_the_run_on_the_entrys_branch_is_not_told(
+    people: dict[str, Path],
+) -> None:
+    """GitHub schedules only on the default branch; a relay from there to ``ci.branch`` counts."""
+    site = Site([(base.run_of(7), _report())], default="master", files={"master": _relay()})
+    assert _notify(people, site) == []
+
+
+def test_a_relay_to_another_branch_or_workflow_is_still_told(people: dict[str, Path]) -> None:
+    for relay in (_relay(to="dev"), _relay(to="main-old"), _relay(workflow="other.yml"),
+                  _relay(cron="17 4 1 * *")):  # fmt: skip
+        site = Site([(base.run_of(7), _report())], default="master", files={"master": relay})
+        (people["registry"] / "seals/nti/notices.json").unlink(missing_ok=True)
+        _notify(people, site)
+        assert len(site.posted) == 1 and "2026-W50 branch" in site.posted[0], relay
+        assert "gh workflow run agentic-datacenter.yml --ref main" in site.posted[0]
+
+
+def test_a_relayed_week_is_due_at_the_default_branchs_monday_time(people: dict[str, Path]) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))], default="master",
+                files={"master": _relay(cron="3 6 * * 1")})  # fmt: skip
+    _notify(people, site)
+    assert len(site.posted) == 1 and "orange" in site.posted[0]
+    assert "Monday 14 December 2026 at 07:03 Europe/Oslo time (06:03 UTC)" in site.posted[0]
+
+
+def test_relays_to_reads_only_the_dispatch_of_that_workflow_on_that_branch() -> None:
+    tool = base._tool()
+    relay = yaml.safe_load(_relay(to="dev"))
+    assert tool.relays_to(relay, "agentic-datacenter.yml", "dev")
+    assert not tool.relays_to(relay, "agentic-datacenter.yml", "de")
+    assert not tool.relays_to(relay, "datacenter.yml", "dev")
+    assert not tool.relays_to(yaml.safe_load(EXAMPLE), "agentic-datacenter.yml", "main")
+    assert not tool.relays_to(None, "agentic-datacenter.yml", "dev")
 
 
 def test_an_entry_without_ci_or_consent_is_told_nothing(people: dict[str, Path]) -> None:

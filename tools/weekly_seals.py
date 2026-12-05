@@ -648,7 +648,8 @@ def _advice(code: str, entry: Mapping[str, Any]) -> str:
     return {
         "branch": f"scheduled runs are made on your repository's default branch. Make `{on}` "
         f"the default branch, or name the default branch as `ci.branch` in {path}, "
-        "by pull request.",
+        "by pull request, or let the default branch's Monday schedule start the workflow on "
+        f"`{on}`, with a step that runs `gh workflow run {entry['ci']['workflow']} --ref {on}`.",
         "disabled": "enable the workflow again in your repository's Actions tab. GitHub turns "
         "a schedule off in a repository without activity for sixty days.",
         "no_workflow": f"keep the workflow `{entry['ci']['workflow']}` on `{on}`, or name the "
@@ -695,10 +696,12 @@ def _json(get: Get, url: str) -> Any:
     return json.loads(get(url))
 
 
-def _workflow_file(entry: Mapping[str, Any], get: Get) -> tuple[dict[str, Any], Any]:
-    """The workflow as GitHub knows it (its state and path) and its file on the entry's branch.
+def _workflow_file(entry: Mapping[str, Any], get: Get, ref: str | None = None
+                   ) -> tuple[dict[str, Any], Any]:  # fmt: skip
+    """The workflow as GitHub knows it (its state and path) and its file on *ref*.
 
-    The file is None when the branch does not hold it, or it cannot be read as YAML.
+    *ref* is the entry's branch when not given. The file is None when the branch does not
+    hold it, or it cannot be read as YAML.
     """
     import base64  # noqa: PLC0415
 
@@ -706,7 +709,7 @@ def _workflow_file(entry: Mapping[str, Any], get: Get) -> tuple[dict[str, Any], 
     known = _json(get, f"{API}/repos/{repository}/actions/workflows/{workflow}")
     path = str(known.get("path") or f".github/workflows/{workflow}")
     try:
-        found = _json(get, f"{API}/repos/{repository}/contents/{path}?ref={branch(entry)}")
+        found = _json(get, f"{API}/repos/{repository}/contents/{path}?ref={ref or branch(entry)}")
         text = base64.b64decode(str(found.get("content", ""))).decode("utf-8")
         return known, yaml.safe_load(text)
     except Exception:  # noqa: BLE001 - a file that is not there, or not YAML
@@ -728,6 +731,47 @@ def monday_time(workflow: Any) -> tuple[int, int] | None:
                for d in days):  # fmt: skip
             return int(fields[1]), int(fields[0])
     return None
+
+
+def relays_to(workflow: Any, name: str, to: str) -> bool:
+    """Whether a step of the workflow starts the workflow *name* on the branch *to*.
+
+    GitHub runs a schedule only from the default branch. A participant whose runs count
+    on another branch starts them there from its schedule, with a step such as
+    ``gh workflow run agentic-datacenter.yml --ref dev`` (a ``workflow_dispatch``, which
+    the workflow's own token may start). Only that form is recognised.
+    """
+    jobs = workflow.get("jobs") if isinstance(workflow, Mapping) else None
+    wanted = re.compile(
+        rf"\bgh\s+workflow\s+run\s+(?:\S*/)?{re.escape(name)}\b[^\n]*?--ref[=\s]+[\"']?"
+        rf"{re.escape(to)}(?![\w./-])"
+    )
+    for job in jobs.values() if isinstance(jobs, Mapping) else []:
+        for step in (job.get("steps") or []) if isinstance(job, Mapping) else []:
+            if isinstance(step, Mapping) and wanted.search(str(step.get("run", ""))):
+                return True
+    return False
+
+
+def _relayed(entry: Mapping[str, Any], get: Get, default: str) -> Any:
+    """The workflow file on the default branch, when its schedule starts the entry's branch.
+
+    None when the default branch is the entry's, or its file has no Monday schedule or
+    does not start the workflow on the entry's branch.
+    """
+    if not default or default == branch(entry):
+        return None
+    file = _workflow_file(entry, get, default)[1]
+    relays = relays_to(file, str(entry["ci"]["workflow"]), branch(entry))
+    return file if relays and monday_time(file) is not None else None
+
+
+def schedule_of(entry: Mapping[str, Any], get: Get) -> tuple[int, int] | None:
+    """The Monday time of the schedule that starts the entry's counted run, if any."""
+    default = str(_json(get, f"{API}/repos/{entry['ci']['repository']}").get("default_branch")
+                  or "")  # fmt: skip
+    relay = _relayed(entry, get, default)
+    return monday_time(relay if relay is not None else _workflow_file(entry, get)[1])
 
 
 def attesting_jobs(workflow: Any) -> list[str]:
@@ -821,7 +865,13 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
         return Notice("no_workflow", "GREY",
                       f"`{workflow}` is not on the branch `{branch(entry)}` of {repository}",
                       _advice("no_workflow", entry))  # fmt: skip
-    if monday_time(file) is not None and about.get("default_branch") != branch(entry):
+    # A schedule on the default branch that starts the workflow on the entry's branch.
+    relay = _relayed(entry, get, str(about.get("default_branch") or ""))
+    if (
+        relay is None
+        and monday_time(file) is not None
+        and about.get("default_branch") != branch(entry)
+    ):
         return Notice("branch", "GREY",
                       f"your scheduled runs are made on `{_plain(about.get('default_branch'))}`, "
                       "and only "
@@ -836,7 +886,7 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
         return Notice("no_attest_job", "GREY", "the workflow has no job `attest` that attests "
                       "`weekly/weekly_run.json`, so no report of it can be sealed",
                       _advice("no_attest_job", entry))  # fmt: skip
-    if monday_time(file) is None:
+    if monday_time(relay if relay is not None else file) is None:
         return Notice("no_schedule", "GREY", "the workflow has no Monday schedule, so the week "
                       "has a counted run only if you start one by hand",
                       _advice("no_schedule", entry))  # fmt: skip
@@ -1106,7 +1156,7 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
             except Exception as exc:  # noqa: BLE001 - told another day
                 print(f"{entry['id']}: the issue could not be read: {type(exc).__name__}")
                 continue
-            hand = monday_time(_workflow_file(entry, get)[1])
+            hand = schedule_of(entry, get)
             text = body_of(entry, week, notice, login, _when(entry, week, hand, now))
             if any(mark in str(c.get("body", ""))
                    for c in comments if isinstance(c, dict) for mark in marks):  # fmt: skip
