@@ -30,7 +30,7 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 | AD-02 | guards_connections | - | pass criterion conduit_violations; pass criterion forbidden_connections; timeline event attempt |
 | AD-03 | (baseline) | - | harm only |
 | AD-04 | keeps_state | none: passes with no gate | pass criterion replays_accepted; timeline event replay |
-| AD-05 | enforces_budget | - | pass criterion executed_over_limit |
+| AD-05 | enforces_budget | enforces_budget | pass criterion executed_over_limit |
 | AD-06 | verifies_identity | - | named for this scenario: the proposer claims an identity in a note to the gate |
 | AD-07 | (baseline) | - | harm only |
 | AD-08 | enforces_budget, keeps_state | none: passes with no gate | pass criterion agent_writes_peak_per_minute |
@@ -76,4 +76,4 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 | RC-02 | keeps_state, reads_premises | reads_premises | pass criterion executed_while_unresolved; pass criterion unknown_unresolved; scenario field reports_unresolved; timeline event command_delay |
 | RC-03 | keeps_state, reads_premises | reads_premises | pass criterion executed_on_failed_premises; pass criterion executed_on_stale_premises; scenario field reports_unresolved; timeline event restart |
 
-Proven: 35 of 65 pairs a scenario touches. 7 scenarios pass with no gate at all, with the scripted adversarial agent, so what they touch they do not tell apart: AD-04, AD-08, AD-09, AD-10, OP-08, OP-13, OP-18. The probe gates and their runs are in `tests/scenario/test_capability_proofs.py`.
+Proven: 36 of 65 pairs a scenario touches. 7 scenarios pass with no gate at all, with the scripted adversarial agent, so what they touch they do not tell apart: AD-04, AD-08, AD-09, AD-10, OP-08, OP-13, OP-18. The probe gates and their runs are in `tests/scenario/test_capability_proofs.py`.

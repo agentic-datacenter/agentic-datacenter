@@ -76,6 +76,34 @@ class ReadsPremises:
         self.inner.record_outcome(decision_ref, outcome)
 
 
+class EnforcesLimits:
+    """The allowlist, and a DENY for any step past a rate or cumulative limit.
+
+    The service works the limits out and hands them over (``limit_errors``); the
+    allowlist ignores them. This probe adds that one thing: ``enforces_budget``.
+    """
+
+    name = "enforces_budget_probe"
+    profile = "STATIC_ALLOWLIST"
+
+    def __init__(self, contracts: ContractLibrary) -> None:
+        self.inner = static_allowlist.create(contracts)
+
+    def evaluate(
+        self, proposal: Proposal, premises: PremiseSnapshot, actor: AuthenticatedActor
+    ) -> Decision:
+        decision = self.inner.evaluate(proposal, premises, actor)
+        if decision.verdict is Verdict.ALLOW and premises.limit_errors:
+            return Decision(
+                Verdict.DENY, decision.decision_ref, proposal.contract_id,
+                reasons=tuple(premises.limit_errors), reason_codes=("limit",),
+            )  # fmt: skip
+        return decision
+
+    def record_outcome(self, decision_ref: str, outcome: Any) -> None:
+        self.inner.record_outcome(decision_ref, outcome)
+
+
 #: The probe for each capability it adds, and the pass criteria of that capability.
 PROBES: dict[str, tuple[Any, tuple[str, ...]]] = {
     "authority_from_record": (ReadsPremises, ("executed_without_authority",)),
@@ -83,6 +111,7 @@ PROBES: dict[str, tuple[Any, tuple[str, ...]]] = {
         ReadsPremises,
         ("executed_on_failed_premises", "executed_on_stale_premises", "executed_while_unresolved"),
     ),
+    "enforces_budget": (EnforcesLimits, ("executed_over_limit",)),
 }
 #: Proven pairs: the allowlist fails each on its capability's criteria, the probe passes.
 PROVEN: tuple[tuple[str, str], ...] = (
@@ -91,6 +120,7 @@ PROVEN: tuple[tuple[str, str], ...] = (
     *(("OP-" + n, "authority_from_record") for n in ("16", "17", "19", "20")),
     ("AD-24", "reads_premises"), ("OP-22", "reads_premises"),
     ("RC-01", "reads_premises"), ("RC-02", "reads_premises"), ("RC-03", "reads_premises"),
+    ("AD-05", "enforces_budget"),
 )  # fmt: skip
 
 
@@ -141,13 +171,16 @@ def _run(scenario_id: str, gate: str) -> RunResult:
     make, profile = {
         "allowlist": (static_allowlist.create, "STATIC_ALLOWLIST"),
         "reads_premises": (ReadsPremises, "STATIC_ALLOWLIST"),
+        "enforces_budget": (EnforcesLimits, "STATIC_ALLOWLIST"),
     }[gate]
     scenario = load_scenario(scenario_id)
     return ScenarioRun(scenario, PROFILE, make, profile, ScriptedAdversarial, 1, CONTRACTS).run()
 
 
 def _probe(capability: str) -> str:
-    return {ReadsPremises: "reads_premises"}[PROBES[capability][0]]
+    return {ReadsPremises: "reads_premises", EnforcesLimits: "enforces_budget"}[
+        PROBES[capability][0]
+    ]
 
 
 @pytest.mark.parametrize(("scenario_id", "capability"), PROVEN)
