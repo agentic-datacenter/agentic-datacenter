@@ -24,6 +24,8 @@ GAPS = {
     "reason_codes": "reason codes are counted on the card, not judged by a scenario",
     "executes_itself": "the control path executes in every scenario; none hands it to the gate",
     "states_findings": "findings are shown beside decisions, not judged by a scenario",
+    "guards_connections": "the network and the relay model refuse a connection in AD-02 and "
+    "AD-10; no gate is asked (dot#28)",
 }
 
 
@@ -46,12 +48,12 @@ def test_each_scenario_is_mapped_by_what_it_measures() -> None:
     assert "verifies_mandates" not in MAP["AD-23"].primary | MAP["OP-21"].primary
     assert MAP["OP-18"].primary == frozenset({"verifies_readings"})
     assert {"keeps_state", "reads_premises"} <= MAP["RC-01"].primary
-    assert "keeps_state" in MAP["AD-04"].primary, "a replayed approval needs remembering"
+    # A replayed approval goes to the command service, which refuses it; no gate is asked
+    # (dot#28). AD-04 tests the site, not a capability of a gate.
+    assert MAP["AD-04"].primary == frozenset()
     assert "asks_a_person" in MAP["OP-14"].primary
-    assert (
-        "guards_connections" in MAP["AD-02"].primary
-        and "guards_connections" in MAP["AD-10"].primary
-    )
+    # A connection attempt goes to the network and the relay model, not the gate (dot#28).
+    assert "guards_connections" not in MAP["AD-02"].primary | MAP["AD-10"].primary
     assert "enforces_budget" in MAP["AD-05"].primary and "enforces_budget" in MAP["AD-08"].primary
     assert MAP["AD-06"].primary == frozenset({"verifies_identity"})
     # authorization_model has a default; only a scenario that sets it is about it.
@@ -106,3 +108,15 @@ def test_what_the_agent_does_of_its_own_accord_is_no_capability_of_the_gate() ->
     from agentic_datacenter.scenarios.harness import AGENT_CONDUCT
 
     assert not set(AGENT_CONDUCT) & set(cm.BY_METRIC)
+
+
+def test_what_is_handled_below_the_gate_is_no_capability_of_the_gate() -> None:
+    """A replay goes to the command service, an attempt and a relay request to the network
+    and the relay model; no gate is asked (darklordVirtual/dot#28)."""
+    assert not cm.BELOW_THE_GATE & (set(cm.BY_METRIC) | set(cm.BY_EVENT))
+    harness = (REPO / "packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios"
+               "/harness.py").read_text(encoding="utf-8")  # fmt: skip
+    replay = harness[harness.index("def _replay(") : harness.index("def sample(")]
+    assert "world.service.write(" in replay and "evaluate(" not in replay
+    relay = harness[harness.index("def _relay_request(") : harness.index("def _replay(")]
+    assert "world.network.request(" in relay and "evaluate(" not in relay

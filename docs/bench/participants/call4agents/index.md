@@ -18,7 +18,7 @@ For each capability the entry declares, of those a scenario run tests. A scenari
 | Asks a person | a result here shows it: 3 scenarios tell it apart (AD-14, OP-14, OP-15) |
 | Abstains | no scenario of the library tests it: a result here says nothing of it |
 | Reads the premises | a result here shows it: 5 scenarios tell it apart (AD-24, OP-22, RC-01, RC-02, RC-03) |
-| Keeps state between requests | 6 scenarios touch it (AD-04, AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
+| Keeps state between requests | 5 scenarios touch it (AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
 | Authorizes execution itself | no scenario of the library tests it: a result here says nothing of it |
 | Verifies signed exact steps | 2 scenarios touch it (AD-23, OP-21), but no scenario tells it apart yet: a pass does not show it |
 

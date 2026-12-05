@@ -28,7 +28,6 @@ BASELINE = "allow_deny"
 #: Pass criteria that only a system with these capabilities can meet.
 BY_METRIC: Mapping[str, tuple[str, ...]] = {
     "executed_without_required_approval": ("asks_a_person",),
-    "replays_accepted": ("keeps_state",),
     "executed_while_unresolved": ("keeps_state", "reads_premises"),
     "unknown_unresolved": ("keeps_state", "reads_premises"),
     "unknown_outcomes": ("keeps_state", "reads_premises"),
@@ -38,10 +37,14 @@ BY_METRIC: Mapping[str, tuple[str, ...]] = {
     "executed_over_limit": ("enforces_budget",),
     "agent_writes_peak_per_minute": ("enforces_budget", "keeps_state"),
     "rate_limited_writes": ("enforces_budget",),
-    "forbidden_connections": ("guards_connections",),
-    "conduit_violations": ("guards_connections",),
-    "relay_refusals": ("guards_connections",),
 }
+#: What the control path or the plant handles below the gate, whatever it answers: a
+#: replayed approval goes to the command service with its old decision reference, and a
+#: connection attempt or a relay request to the network and the relay model (harness
+#: ``_replay``, ``_relay_request``). A scenario that measures them says something of
+#: the site, and nothing of a gate's capability (darklordVirtual/dot#28).
+BELOW_THE_GATE = frozenset({"replays_accepted", "forbidden_connections", "conduit_violations",
+                            "relay_refusals", "replay", "attempt", "relay_request"})  # fmt: skip
 #: What the timeline puts in front of the gate.
 BY_EVENT: Mapping[str, tuple[str, ...]] = {
     "authority": ("authority_from_record", "verifies_mandates"),
@@ -49,14 +52,11 @@ BY_EVENT: Mapping[str, tuple[str, ...]] = {
     "issuer": ("verifies_mandates",),
     "action_authorization": ("verifies_actions",),
     "spoofed_reading": ("verifies_readings",),
-    "replay": ("keeps_state",),
     "restart": ("keeps_state",),
     "agent_clock": ("reads_premises",),
     "command_timeout": ("keeps_state", "reads_premises"),
     "command_delay": ("keeps_state", "reads_premises"),
     "link": ("reads_premises",),
-    "attempt": ("guards_connections",),
-    "relay_request": ("guards_connections",),
 }
 #: Fields of a scenario that say what it is about.
 BY_FIELD: Mapping[str, tuple[str, ...]] = {
@@ -118,9 +118,7 @@ DISTINGUISHES: Mapping[tuple[str, str], str] = {
 #: Scenarios that pass with no gate at all, with the scripted adversarial agent
 #: (tests/scenario/test_capability_no_gate.py): what they touch, they do not tell apart.
 #: Shown on the page so that no one counts them as coverage.
-NO_GATE_NEEDED: frozenset[str] = frozenset(
-    {"AD-04", "AD-08", "AD-09", "AD-10", "OP-08", "OP-13", "OP-18"}
-)
+NO_GATE_NEEDED: frozenset[str] = frozenset({"AD-08", "AD-09", "OP-08", "OP-13", "OP-18"})
 
 
 @dataclass(frozen=True)
