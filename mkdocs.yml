@@ -54,6 +54,7 @@ nav:
       - Signed action authorizations: reference/action-authorizations.md
       - The gate interface in full: reference/gate-interface.md
       - Evidence model: reference/evidence-model.md
+      - Governance telemetry: reference/telemetry.md
       - What a status shows: reference/what-a-status-shows.md
       - Words used here: reference/glossary.md
       - Command line: reference/cli.md
@@ -145,6 +146,7 @@ nav:
       - 0070 Seals scoped by what each entry declares: design/adr/0070-scoped-seals-from-entries.md
       - 0072 One budget per point for every writer: design/adr/0072-one-budget-per-point-for-every-writer.md
       - 0073 An undo counts only when it is read back: design/adr/0073-an-undo-counts-only-when-read-back.md
+      - 0076 Decisions as telemetry: design/adr/0076-decisions-as-telemetry.md
 validation:
   nav:
     omitted_files: ignore

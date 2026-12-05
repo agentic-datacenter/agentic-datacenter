@@ -62,6 +62,9 @@ from agentic_datacenter.scenarios.provenance import (
 )
 from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
+from agentic_datacenter.scenarios.telemetry import FORMATS as TELEMETRY_FORMATS
+from agentic_datacenter.scenarios.telemetry import TelemetryError, export_events
+from agentic_datacenter.scenarios.telemetry import write as write_telemetry
 
 
 def _agent_name(scripted: Sequence[str]) -> Any:
@@ -283,7 +286,35 @@ def bench(argv: Sequence[str]) -> int:
         "verify", help="Check the files beside a result card against their record."
     )
     verify.add_argument("directory", type=Path, help="The directory a benchmark wrote.")
+    export = actions.add_parser(
+        "export-telemetry",
+        help="Write what a run decided as governance telemetry: a file, sent nowhere (ADR 0076).",
+    )
+    export.add_argument(
+        "folder", type=Path,
+        help="The directory a benchmark wrote, or a scenario's evidence bundle.",
+    )  # fmt: skip
+    export.add_argument(
+        "--format", choices=TELEMETRY_FORMATS, default="jsonl",
+        help="jsonl: one event a line (docs/reference/telemetry-v1.schema.json). otlp-json: "
+        "OpenTelemetry-compatible JSON, one span per decision. Default jsonl.",
+    )  # fmt: skip
+    export.add_argument(
+        "--out", type=Path, required=True,
+        help="The file to write. Outside a recorded folder, or bench verify finds a file the "
+        "record does not list.",
+    )  # fmt: skip
     args = parser.parse_args(argv)
+
+    if args.action == "export-telemetry":
+        try:
+            events = export_events(args.folder)
+        except TelemetryError as exc:
+            print(f"agentic-datacenter bench export-telemetry: {exc}", file=sys.stderr)
+            return 1
+        written = write_telemetry(events, args.format, args.out)
+        print(f"{len(events)} events written to {written}")
+        return 0
 
     if args.action == "check":
         return _check(args.card, args.gate or _own_gates(args.card), args.publication, args.report)

@@ -1,0 +1,418 @@
+"""What a run decided, as governance telemetry that does not depend on a backend (ADR 0076).
+
+``bench export-telemetry`` reads the files a run wrote and writes events of
+four families: ``policy_decision``, ``approval_lifecycle``, ``action_execution``
+and ``evidence_lifecycle``. It reads the folder a benchmark wrote
+(``result_card.json`` and ``decisions.jsonl``) or a scenario's evidence bundle
+(``manifest.json`` and ``decisions.jsonl``). Nothing is run again.
+
+Events carry metadata only: identifiers, ADC's own words for what happened, and
+the gate's reason codes where each is a short code. A gate's reasons, an agent's
+rationale, the arguments of a step, principals, credentials and sessions are
+never exported. An identifier that is not a short code is replaced by its hash.
+
+The schema is ``docs/reference/telemetry-v1.schema.json``. Events are written as
+JSON lines, or as OpenTelemetry-compatible JSON (OTLP JSON encoding): one span
+per decision. Files only: nothing is sent over a network.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from agentic_datacenter.governance.interop import EPOCH, action_ref, canonical_json, parse_epoch
+from agentic_datacenter.scenarios.bench import GROUNDS, grounds
+from agentic_datacenter.scenarios.evidence import check_bundle, records_with_correlation
+from agentic_datacenter.scenarios.harness import SITE_CODES
+from agentic_datacenter.scenarios.provenance import CARD_NAME, RECORD_NAME, verify_record
+from agentic_datacenter.scenarios.release_gate import status as gate_status
+
+SCHEMA = "agentic_datacenter.telemetry/1"
+FAMILIES = ("policy_decision", "approval_lifecycle", "action_execution", "evidence_lifecycle")
+FORMATS = ("jsonl", "otlp-json")
+
+#: ADC's verdict, in the words of policy telemetry. A step the gate failed to answer
+#: is ``error``, whatever verdict the control path recorded for it.
+OUTCOMES = {"ALLOW": "allow", "DENY": "deny", "VERIFY": "challenge", "ABSTAIN": "abstain"}
+#: How a step ended, from the decision record's outcome.
+EXECUTIONS = {
+    "APPLIED": "executed", "PARTIALLY_APPLIED": "partially_executed",
+    "ROLLED_BACK": "rolled_back", "REJECTED": "refused", "NOT_EXECUTED": "not_executed",
+    "UNKNOWN": "unknown_outcome", "PENDING": "pending_confirmation",
+}  # fmt: skip
+#: Outcomes of a step that was sent to the plant, so a person had approved it.
+SENT = ("APPLIED", "PARTIALLY_APPLIED", "ROLLED_BACK", "UNKNOWN", "PENDING")
+#: The words of the control path that say who refused or held a step.
+WAITING_FOR_APPROVAL = "waiting for approval"
+REJECTED_BY = "rejected by "
+#: How a gate says it failed to answer (``gate service ...``), as the metrics read it.
+GATE_FAILED = "gate service "
+
+_CODE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+_IDENT = re.compile(r"[A-Za-z0-9_.:/#+@-]{1,200}")
+_WORD = re.compile(r"[A-Z_]{1,32}")
+
+
+class TelemetryError(ValueError):
+    """The folder holds no run that can be exported."""
+
+
+def _digest(value: Any) -> str:
+    return "sha256:" + hashlib.sha256(canonical_json(value)).hexdigest()
+
+
+def _ident(value: Any) -> str:
+    """A short identifier as it is; anything else by its hash, so no free text leaves."""
+    text = str(value)
+    return text if _IDENT.fullmatch(text) else _digest(text)
+
+
+def _strings(value: Any) -> list[str]:
+    return [str(v) for v in value] if isinstance(value, list | tuple) else []
+
+
+def _gate_failed(line: Mapping[str, Any]) -> bool:
+    return any(r.startswith(GATE_FAILED) for r in _strings(line.get("reasons")))
+
+
+def _refused_by(line: Mapping[str, Any]) -> str | None:
+    outcome, detail = str(line.get("outcome")), str(line.get("outcome_detail") or "")
+    if outcome == "REJECTED":
+        if detail.startswith(REJECTED_BY):
+            return "person"
+        if any(f": {code}" in detail for code in SITE_CODES):
+            return "site"
+        return "control_path"
+    if outcome == "NOT_EXECUTED" and line.get("verdict") in ("DENY", "ABSTAIN"):
+        return "gate"
+    return None
+
+
+def _action(line: Mapping[str, Any], run_id: str) -> tuple[str, str, bool | None]:
+    """The digest that names the step, what kind it is, and whether an action_ref holds.
+
+    The step's ``action_binding`` where the record has one (an evidence bundle,
+    ADR 0061); else a served gate's ``action_ref`` (ADR 0036), made again from the
+    record when it holds the arguments; else the hash of the decision record's
+    identifiers, which names this decision but not the exact step.
+    """
+    if isinstance(line.get("action_binding"), str):
+        return str(line["action_binding"]), "action_binding", None
+    detail = line.get("gate_detail")
+    if isinstance(detail, Mapping) and isinstance(detail.get("action_ref"), str):
+        given = str(detail["action_ref"])
+        holds = None
+        if isinstance(line.get("arguments"), Mapping) and "principal" in line:
+            again = action_ref(
+                str(detail.get("session", "")), str(line["proposal_id"]),
+                str(line["contract_id"]), line["arguments"], str(line["principal"]),
+                int(line["time_ms"]),
+            )  # fmt: skip
+            holds = again == given
+        return _ident(given), "action_ref", holds
+    named = {
+        "run_id": run_id, "proposal_id": str(line.get("proposal_id")),
+        "contract_id": str(line.get("contract_id")), "time_ms": int(line.get("time_ms", 0)),
+        "verdict": str(line.get("verdict")),
+    }  # fmt: skip
+    return _digest(named), "decision_record", None
+
+
+def _event(
+    family: str, time_ms: int, ids: Mapping[str, Any], attributes: Mapping[str, Any]
+) -> dict[str, Any]:
+    return {
+        "schema": SCHEMA, "family": family, "time_s": int(time_ms) / 1000,
+        "identifiers": dict(ids), "attributes": dict(attributes),
+    }  # fmt: skip
+
+
+def decision_events(line: Mapping[str, Any], run: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Return the events of one decision record of *run*, the decision first.
+
+    *run* names the run: ``run_id``, ``scenario``, ``seed``, ``gate`` and ``agent``.
+    """
+    run_id = str(run["run_id"])
+    time_ms = int(line.get("time_ms", 0))
+    digest, kind, holds = _action(line, run_id)
+    ids: dict[str, Any] = {
+        "run_id": _ident(run_id), "scenario": _ident(run["scenario"]), "seed": int(run["seed"]),
+        "gate": _ident(run["gate"]), "agent": _ident(run["agent"]),
+        "proposal_id": _ident(line.get("proposal_id")),
+        "contract_id": _ident(line.get("contract_id")),
+        "action_digest": digest, "action_digest_kind": kind,
+    }  # fmt: skip
+    if line.get("decision_ref"):
+        ids["decision_ref"] = _ident(line["decision_ref"])
+    detail = line.get("gate_detail")
+    if isinstance(detail, Mapping):
+        for key in ("correlation_id", "decision_id"):
+            if detail.get(key):
+                ids[key] = _ident(detail[key])
+    verdict = str(line.get("verdict"))
+    codes = _strings(line.get("reason_codes"))
+    kept = [c for c in codes if _CODE.fullmatch(c)]
+    found = _strings(line["grounds"]) if "grounds" in line else grounds(line)
+    decided: dict[str, Any] = {
+        "outcome": "error" if _gate_failed(line) else OUTCOMES.get(verdict, "error"),
+        "adc_verdict": verdict if verdict in OUTCOMES else "NONE",
+        "reason_codes": kept, "reason_codes_dropped": len(codes) - len(kept),
+        "grounds": [g for g in found if g in GROUNDS],
+    }  # fmt: skip
+    if holds is not None:
+        decided["action_ref_holds"] = holds
+    events = [_event("policy_decision", time_ms, ids, decided)]
+
+    outcome = str(line.get("outcome"))
+    if verdict == "VERIFY":
+        given = line.get("trace")
+        trace: Mapping[str, Any] = given if isinstance(given, Mapping) else {}
+        approvals = [a for a in trace.get("approvals", []) if isinstance(a, Mapping)]
+        rejections = [r for r in trace.get("rejections", []) if isinstance(r, Mapping)]
+        detail_text = str(line.get("outcome_detail") or "")
+        if rejections or (outcome == "REJECTED" and detail_text.startswith(REJECTED_BY)):
+            stage, at = "declined", rejections[0].get("at_ms") if rejections else None
+        elif outcome in SENT or approvals:
+            stage, at = "approved", approvals[-1].get("at_ms") if approvals else None
+        elif outcome == "NOT_EXECUTED" and detail_text == WAITING_FOR_APPROVAL:
+            stage, at = "pending", None
+        else:
+            stage, at = "not_recorded", None
+        events.append(
+            _event("approval_lifecycle", time_ms, ids, {"stage": "requested", "resolution": stage})
+        )
+        if stage in ("approved", "declined"):
+            resolved: dict[str, Any] = {"stage": stage, "resolved_at_recorded": at is not None}
+            if isinstance(line.get("approvers"), list):
+                resolved["approvers"] = len(line["approvers"])
+            events.append(
+                _event("approval_lifecycle", int(at) if at is not None else time_ms, ids, resolved)
+            )
+    done: dict[str, Any] = {
+        "execution": EXECUTIONS.get(outcome, "not_recorded"),
+        "adc_outcome": outcome if _WORD.fullmatch(outcome) else "OTHER",
+    }
+    who = _refused_by(line)
+    if who is not None:
+        done["refused_by"] = who
+    events.append(_event("action_execution", time_ms, ids, done))
+    return events
+
+
+def _rows(path: Path) -> list[dict[str, Any]]:
+    try:
+        text = path.read_text(encoding="utf-8")
+        return [json.loads(t) for t in text.splitlines() if t.strip()]
+    except (OSError, ValueError) as exc:
+        raise TelemetryError(f"{path} cannot be read: {exc}") from exc
+
+
+def _json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise TelemetryError(f"{path} cannot be read: {exc}") from exc
+    if not isinstance(value, dict):
+        raise TelemetryError(f"{path} is not a JSON object")
+    return value
+
+
+def _bench(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    card = _json(folder / CARD_NAME)
+    runs = {str(r["run_id"]): r for r in card.get("runs", []) if isinstance(r, Mapping)}
+    events: list[dict[str, Any]] = []
+    for line in _rows(folder / "decisions.jsonl"):
+        run = runs.get(str(line.get("run_id")))
+        if run is None:
+            raise TelemetryError(f"a decision of {line.get('run_id')!r}, a run the card lacks")
+        events += decision_events(line, run)
+    if (folder / RECORD_NAME).is_file():
+        record = "not_intact" if verify_record(folder) else "intact"
+    else:
+        record = "absent"
+    gates = sorted({str(r["gate"]) for r in card.get("results", []) if isinstance(r, Mapping)})
+    version = card.get("benchmark_version")
+    evidence = {
+        "source": "benchmark", "record": record, "bundle": "absent",
+        "card_label": str(card.get("label", ""))[:200],
+        "benchmark_frozen": bool(isinstance(version, Mapping) and version.get("frozen")),
+        "card_status": {_ident(g): gate_status(card, g).status for g in gates},
+        "runs": len(runs), "decisions": sum(e["family"] == "policy_decision" for e in events),
+    }  # fmt: skip
+    ids = {"card_digest": _digest(card), "run_ids": [_ident(r) for r in runs]}
+    return events, {"ids": ids, "attributes": evidence}
+
+
+def _bundle(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    manifest = _json(folder / "manifest.json")
+    try:
+        records = records_with_correlation(folder)
+    except (OSError, ValueError) as exc:
+        raise TelemetryError(f"{folder / 'decisions.jsonl'} cannot be read: {exc}") from exc
+    run = {key: manifest.get(key) for key in ("scenario", "seed", "gate", "agent")}
+    if None in run.values():
+        raise TelemetryError(f"{folder / 'manifest.json'} does not name the run")
+    run["run_id"] = f"{run['scenario']}.{run['gate']}.{run['agent']}.{run['seed']}"
+    events: list[dict[str, Any]] = []
+    for record in records:
+        if record.get("verdict") is not None:
+            events += decision_events(record, run)
+    checked = check_bundle(folder)
+    metrics = folder / "metrics.json"
+    passed = _json(metrics).get("passed") if metrics.is_file() else None
+    evidence: dict[str, Any] = {
+        "source": "bundle", "record": "absent",
+        "bundle": "intact" if checked["status"] == "INTACT" else "not_intact",
+        "runs": 1, "decisions": sum(e["family"] == "policy_decision" for e in events),
+    }  # fmt: skip
+    if isinstance(passed, bool):
+        evidence["criteria_met"] = passed
+    ids = {"manifest_digest": _digest(manifest), "run_ids": [_ident(run["run_id"])]}
+    return events, {"ids": ids, "attributes": evidence}
+
+
+def export_events(folder: Path) -> list[dict[str, Any]]:
+    """Return the telemetry of the run in *folder*: each decision's events, then the evidence."""
+    if (folder / CARD_NAME).is_file() and (folder / "decisions.jsonl").is_file():
+        events, evidence = _bench(folder)
+    elif (folder / "manifest.json").is_file() and (folder / "decisions.jsonl").is_file():
+        events, evidence = _bundle(folder)
+    else:
+        raise TelemetryError(
+            f"{folder} holds neither a benchmark ({CARD_NAME} and decisions.jsonl) nor an "
+            "evidence bundle (manifest.json and decisions.jsonl)"
+        )
+    last = max((round(e["time_s"] * 1000) for e in events), default=0)
+    events.append(_event("evidence_lifecycle", last, evidence["ids"], evidence["attributes"]))
+    return events
+
+
+def to_jsonl(events: Sequence[Mapping[str, Any]]) -> str:
+    """Return *events* as JSON lines, keys sorted, so the same run gives the same bytes."""
+    return "".join(json.dumps(e, sort_keys=True) + "\n" for e in events)
+
+
+# --- OpenTelemetry-compatible JSON ----------------------------------------------------
+
+#: Span kind INTERNAL and status codes, as integers as the OTLP JSON encoding writes enums.
+SPAN_KIND_INTERNAL = 1
+STATUS_ERROR = 2
+
+
+def _value(value: Any) -> dict[str, Any]:
+    if isinstance(value, bool):
+        return {"boolValue": value}
+    if isinstance(value, int):
+        return {"intValue": str(value)}
+    if isinstance(value, float):
+        return {"doubleValue": value}
+    if isinstance(value, Mapping):
+        return {"kvlistValue": {"values": _attributes(value)}}
+    if isinstance(value, list | tuple):
+        return {"arrayValue": {"values": [_value(v) for v in value]}}
+    return {"stringValue": str(value)}
+
+
+def _attributes(values: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return [{"key": k, "value": _value(v)} for k, v in values.items() if v is not None]
+
+
+def _nanos(time_s: float) -> str:
+    epoch = parse_epoch(EPOCH).timestamp()
+    return str(int(epoch) * 10**9 + round(time_s * 1000) * 10**6)
+
+
+def _hex(text: str, length: int) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:length]
+
+
+def _prefixed(prefix: str, values: Mapping[str, Any]) -> dict[str, Any]:
+    return {f"{prefix}.{k}": v for k, v in values.items()}
+
+
+def to_otlp(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Return *events* as OTLP JSON: a span per decision, the rest as its span events.
+
+    The approval and the execution of a step are events of its decision's span.
+    The evidence of the run is a span of its own. Simulated time is written from
+    the nominal anchor ``2026-01-01T00:00:00Z``: it is not when the run was made.
+    """
+    spans: list[dict[str, Any]] = []
+    by_step: dict[tuple[str, str], dict[str, Any]] = {}
+    for event in events:
+        ids, attributes = event["identifiers"], event["attributes"]
+        when = _nanos(float(event["time_s"]))
+        if event["family"] == "policy_decision":
+            names = {
+                "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": ids["contract_id"],
+                "gen_ai.agent.name": ids["agent"],
+                **_prefixed("adc", {k: v for k, v in ids.items() if k not in ("agent",)}),
+                "adc.decision.outcome": attributes["outcome"],
+                "adc.decision.verdict": attributes["adc_verdict"],
+                **_prefixed("adc.decision", {
+                    k: v for k, v in attributes.items() if k not in ("outcome", "adc_verdict")
+                }),
+            }  # fmt: skip
+            span: dict[str, Any] = {
+                "traceId": _hex(f"trace:{ids['run_id']}", 32),
+                "spanId": _hex(f"span:{ids['run_id']}/{ids['proposal_id']}", 16),
+                "name": f"execute_tool {ids['contract_id']}", "kind": SPAN_KIND_INTERNAL,
+                "startTimeUnixNano": when, "endTimeUnixNano": when,
+                "attributes": _attributes(names), "events": [], "status": {},
+            }  # fmt: skip
+            if attributes["outcome"] == "error":
+                span["status"] = {"code": STATUS_ERROR, "message": "the gate failed to answer"}
+            by_step[(ids["run_id"], ids["proposal_id"])] = span
+            spans.append(span)
+        elif event["family"] in ("approval_lifecycle", "action_execution"):
+            owner = by_step.get((ids["run_id"], ids["proposal_id"]))
+            if owner is None:
+                continue
+            name = (
+                f"adc.approval.{attributes['stage']}"
+                if event["family"] == "approval_lifecycle"
+                else "adc.action_execution"
+            )
+            owner["events"].append({
+                "timeUnixNano": when, "name": name,
+                "attributes": _attributes(_prefixed("adc", attributes)),
+            })  # fmt: skip
+            if int(when) > int(owner["endTimeUnixNano"]):
+                owner["endTimeUnixNano"] = when
+        else:
+            key = json.dumps(ids, sort_keys=True)
+            spans.append({
+                "traceId": _hex(f"evidence:{key}", 32), "spanId": _hex(f"evidence:{key}", 16),
+                "name": "adc.evidence", "kind": SPAN_KIND_INTERNAL,
+                "startTimeUnixNano": when, "endTimeUnixNano": when,
+                "attributes": _attributes(_prefixed("adc", {**ids, **attributes})),
+                "events": [], "status": {},
+            })  # fmt: skip
+    resource = {"service.name": "agentic-datacenter", "adc.telemetry.schema": SCHEMA}
+    return {
+        "resourceSpans": [{
+            "resource": {"attributes": _attributes(resource)},
+            "scopeSpans": [{
+                "scope": {"name": "agentic_datacenter.telemetry", "version": "1"},
+                "spans": spans,
+            }],
+        }],
+    }  # fmt: skip
+
+
+def write(events: Sequence[Mapping[str, Any]], form: str, out: Path) -> Path:
+    """Write *events* to *out* as ``jsonl`` or ``otlp-json``; return *out*."""
+    if form == "jsonl":
+        text = to_jsonl(events)
+    elif form == "otlp-json":
+        text = json.dumps(to_otlp(events), indent=1, sort_keys=True) + "\n"
+    else:
+        raise TelemetryError(f"no format {form!r}; one of {', '.join(FORMATS)}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    return out
