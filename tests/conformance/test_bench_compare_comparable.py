@@ -126,3 +126,15 @@ def test_new_and_filtered_gate_rows_do_not_invalidate_existing_comparison(
     before.write_text(json.dumps(old))
     after.write_text(json.dumps(new))
     assert bench(["compare", str(before), str(after), "--gate", "mine"]) == 0
+
+
+def test_a_single_previously_measured_figure_cannot_silently_disappear(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old, new = card(), card(figures={"executed_without_authority": None})
+    assert compare(tmp_path, old, new) == NOT_COMPARABLE
+    assert "missing figure: steps executed without a mandate" in capsys.readouterr().out
+
+
+def test_a_figure_not_measured_on_either_card_is_not_required(tmp_path: Path) -> None:
+    assert compare(tmp_path, card(), card()) == 0
