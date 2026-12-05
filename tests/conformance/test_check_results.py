@@ -93,6 +93,34 @@ def test_an_attestation_counts_only_from_the_run_and_commit_named(copy: Path) ->
     assert tool.attestation(_result() | {"kind": "self_reported"}, copy, lambda p, r: []) == []
 
 
+def test_github_giving_no_answer_is_tried_again_and_never_read_as_no_attestation(
+    copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A network or API failure of gh is not a finding about the files (supply-chain, 5 Dec)."""
+    monkeypatch.setattr(tool, "_pause", lambda seconds: None)
+    calls: list[int] = []
+
+    def flaky(path: Path, repository: str) -> list[dict[str, Any]]:
+        calls.append(1)
+        if len(calls) < 3:
+            raise tool.VerifyUnavailable("gh attestation verify gave no answer: HTTP 502")
+        return _attested(RUN, COMMIT)(path, repository)
+
+    assert tool.attestation(_result(), copy, tool.retrying(flaky)) == []
+    assert len(calls) == 3
+
+    def down(path: Path, repository: str) -> list[dict[str, Any]]:
+        raise tool.VerifyUnavailable("gh attestation verify gave no answer: HTTP 503")
+
+    (said,) = tool.attestation_checked(_result(), copy, tool.retrying(down))
+    assert "could not be verified" in said and "no attestation" not in said
+    # Track D's own caller still sees that there was no answer, to try again for days.
+    with pytest.raises(tool.VerifyUnavailable):
+        tool.attestation(_result(), copy, tool.retrying(down))
+    # A clean answer that there is none is still a finding, at once.
+    assert tool.attestation(_result(), copy, tool.retrying(lambda path, repo: []))
+
+
 def test_a_gate_reached_through_a_binding_is_found_by_its_own_name() -> None:
     runs = [{"gate": "command_gate", "gate_reported_name": "my_system"},
             {"gate": "null_gate", "gate_reported_name": "null_gate"}]  # fmt: skip
@@ -114,3 +142,31 @@ def test_a_published_card_of_a_command_gate_is_checked_under_the_entrys_name(cop
     card_path.write_text(renamed)
     problems = tool.offline("my_system", _result(), copy)
     assert not any("did not run" in p for p in problems), problems
+
+
+def test_a_404_is_no_attestation_only_where_the_repository_is_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """gh says HTTP 404 both for a file without attestation and for a repository not there."""
+    from types import SimpleNamespace
+
+    def gh(repo_there: bool, out: str = "[]", code: int = 1, err: str = "") -> Any:
+        def run(args: list[str], **kwargs: Any) -> Any:
+            if args[:2] == ["gh", "api"]:
+                missing = "" if repo_there else "HTTP 404: Not Found"
+                return SimpleNamespace(returncode=int(not repo_there), stdout="{}", stderr=missing)
+            said = err or "Error: HTTP 404: Not Found (https://api.github.com/x)"
+            return SimpleNamespace(returncode=code, stdout=out, stderr=said)
+
+        return run
+
+    monkeypatch.setattr(tool.subprocess, "run", gh(repo_there=True))
+    assert tool.gh_verify_strict(Path("p"), "acme/gate") == []
+    monkeypatch.setattr(tool.subprocess, "run", gh(repo_there=False))
+    with pytest.raises(tool.VerifyUnavailable, match="not found"):
+        tool.gh_verify_strict(Path("p"), "acme/gone")
+    # An answer in a form gh does not give is no answer, never an empty one.
+    for odd in ('{"not": "a list"}', '"text"', "null"):
+        monkeypatch.setattr(tool.subprocess, "run", gh(True, out=odd, code=0))
+        with pytest.raises(tool.VerifyUnavailable):
+            tool.gh_verify_strict(Path("p"), "acme/gate")

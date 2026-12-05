@@ -44,6 +44,7 @@ import json
 import re
 import subprocess
 import sys
+import time  # noqa: TID251 - a pause between tries of a network call, not simulated time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -503,7 +504,22 @@ class VerifyUnavailable(RuntimeError):
 #: holds: a clean answer. Anything else that fails (network, API, rate limit, timeout, no
 #: ``gh``) is not an answer about the files.
 NO_ATTESTATION = ("no attestations found", "no attestation found", "verification failed",
-                  "failed to verify", "none of the", "http 404")  # fmt: skip
+                  "failed to verify", "none of the")  # fmt: skip
+#: gh says HTTP 404 both for a file without attestation and for a repository that is not
+#: there; only the first is an answer about the files (review in darklordVirtual/dot#26).
+NOT_FOUND = "http 404"
+
+
+def _repository_there(repository: str) -> bool:
+    """Whether GitHub knows *repository*: a 404 for its attestations is then a clean none."""
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed program, the argument is owner/name
+            ["gh", "api", f"repos/{repository}", "--silent"],  # noqa: S607
+            capture_output=True, text=True, check=False, timeout=60,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise VerifyUnavailable(f"gh could not look up {repository}: {exc}") from exc
+    return done.returncode == 0
 
 
 def gh_verify_strict(path: Path, repository: str) -> list[dict[str, Any]]:
@@ -520,12 +536,64 @@ def gh_verify_strict(path: Path, repository: str) -> list[dict[str, Any]]:
             found = json.loads(done.stdout or "[]")
         except ValueError as exc:
             raise VerifyUnavailable("gh attestation verify answered what is not JSON") from exc
-        return found if isinstance(found, list) else []
+        if not isinstance(found, list):
+            raise VerifyUnavailable("gh attestation verify answered JSON that is not a list")
+        return found
     said = (done.stderr or "").strip()
-    if any(mark in said.lower() for mark in NO_ATTESTATION) and "rate limit" not in said.lower():
+    lower = said.lower()
+    if any(mark in lower for mark in NO_ATTESTATION) and "rate limit" not in lower:
         return []
+    if NOT_FOUND in lower and "rate limit" not in lower:
+        if _repository_there(repository):
+            return []
+        raise VerifyUnavailable(
+            f"repository {repository} not found, so its attestations could not be read"
+        )
     last = said.splitlines()[-1] if said else f"exit status {done.returncode}"
     raise VerifyUnavailable(f"gh attestation verify gave no answer: {last[:300]}")
+
+
+def _pause(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+#: Waits before each new try when GitHub gave no answer: a passing hiccup of its API is
+#: not a finding about a result, and a required check must not fail on one.
+TRIES = (5.0, 15.0)
+
+
+def retrying(verify: Verify = gh_verify_strict) -> Verify:
+    """*verify*, tried again when GitHub gives no answer (``VerifyUnavailable``).
+
+    A clean answer, attested or not, is returned at once. Still no answer after the last
+    try raises ``VerifyUnavailable`` for the caller to report as such.
+    """
+
+    def tried(path: Path, repository: str) -> list[dict[str, Any]]:
+        for wait in TRIES:
+            try:
+                return verify(path, repository)
+            except VerifyUnavailable:
+                _pause(wait)
+        return verify(path, repository)
+
+    return tried
+
+
+def attestation_checked(
+    result: Mapping[str, Any], repo: Path = REPO, verify: Verify | None = None
+) -> list[str]:
+    """:func:`attestation` for this check: tried again, and no answer said as no answer.
+
+    Track D lets ``VerifyUnavailable`` through to try again for days (ADR 0069); a pull
+    request's check cannot wait, so it says GitHub gave no answer instead of claiming that
+    there is no attestation.
+    """
+    try:
+        return attestation(result, repo, verify or retrying())
+    except VerifyUnavailable as exc:
+        return [f"{RECORD_NAME} could not be verified: GitHub gave no answer ({exc}); "
+                "not a finding about the files, run the check again"]  # fmt: skip
 
 
 def attestation(
@@ -614,7 +682,7 @@ def main(argv: Sequence[str] | None = None, repo: Path = REPO, entries: Path = E
         if not problems and result.get("track") == "D":
             problems = _track_d(entry_id, gate, result, repo, entries)
         if args.attestations and not problems:
-            problems = attestation(result, repo)
+            problems = attestation_checked(result, repo)
         name = f"{entry_id}: {result.get('card')}"
         if problems:
             failed += 1

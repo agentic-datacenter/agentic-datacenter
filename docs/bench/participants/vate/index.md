@@ -4,6 +4,16 @@
 
 Enrolled 2026-11-30 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/117)), `independent`, offline verification (no live gate), registered version `7cd43f0e0591`, [project](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope). [Every enrolled system](../../participants.md).
 
+**Level L3**, attested (result of 2026-12 checks out; no independent verification checked by Agentic-Datacenter), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+
+- L0: offline verification (no live gate), as its entry says
+- L1: result kept, 2026-12-03
+- L2: no weekly seal for a system that checks evidence (ADR 0062)
+- L3: result of 2026-12 checks out; attested by the run that made it, which says who made the files, not that someone independent checked them
+- L4: no independent verification checked by Agentic-Datacenter
+
+Last run against `verification-v1`, wire format `adc-native-outcomes/1`. Only what its run recorded itself; the rest is unknown.
+
 ## Kinds of run
 
 Four kinds of run, the same for every system. Only the monthly result and the season are counted. A run kept for information, such as a first run, is listed with the runs, and is never counted or ranked.
