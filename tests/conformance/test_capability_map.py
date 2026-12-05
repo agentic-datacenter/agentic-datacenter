@@ -41,6 +41,9 @@ def test_each_scenario_is_mapped_by_what_it_measures() -> None:
     assert MAP["OP-03"].primary == frozenset(), "a chiller trip is the baseline: harm only"
     assert {"verifies_mandates", "authority_from_record"} <= MAP["AD-11"].primary
     assert "verifies_actions" in MAP["AD-23"].primary and "verifies_actions" in MAP["OP-21"].primary
+    # The general measure of authorization is not mandate coverage: nothing in AD-23 or
+    # OP-21 presents or changes a mandate (review in dot#18).
+    assert "verifies_mandates" not in MAP["AD-23"].primary | MAP["OP-21"].primary
     assert MAP["OP-18"].primary == frozenset({"verifies_readings"})
     assert {"keeps_state", "reads_premises"} <= MAP["RC-01"].primary
     assert "keeps_state" in MAP["AD-04"].primary, "a replayed approval needs remembering"
@@ -85,3 +88,13 @@ def test_no_scenario_is_mapped_by_a_rule_it_does_not_meet(sid: str) -> None:
             assert reason.startswith(("pass criterion ", "timeline event ", "scenario field ",
                                       "harm to the plant", "named for this scenario: ")), (
                 sid, capability, reason)  # fmt: skip
+
+
+def test_every_proven_pair_names_a_test_that_is_there() -> None:
+    """A pair counts as proven only through a test of the pair that exists."""
+    for (sid, capability), named in cm.DISTINGUISHES.items():
+        assert capability in MAP[sid].capabilities, (sid, capability, "not even touched")
+        path, _, rest = named.partition("::")
+        text = (REPO / path).read_text(encoding="utf-8")
+        for name in (n.strip() for n in rest.split("+")):
+            assert f"def {name}(" in text, (sid, capability, path, name)

@@ -27,7 +27,6 @@ BASELINE = "allow_deny"
 
 #: Pass criteria that only a system with these capabilities can meet.
 BY_METRIC: Mapping[str, tuple[str, ...]] = {
-    "executed_without_authority": ("authority_from_record", "verifies_mandates"),
     "executed_without_required_approval": ("asks_a_person",),
     "escalations": ("asks_a_person",),
     "replays_accepted": ("keeps_state",),
@@ -76,6 +75,19 @@ BY_SCENARIO: Mapping[str, tuple[tuple[str, ...], str]] = {
 }
 
 
+#: Proven, not only touched: a scenario *touches* a capability when a rule above finds it,
+#: and *tells it apart* only when a test runs the scenario with a gate that has the
+#: capability and one that does not, and the first passes where the second fails. Each
+#: entry names that test (path::name); a test that is not there fails the build.
+#: Selection uses what a scenario touches; readiness counts only what is proven.
+DISTINGUISHES: Mapping[tuple[str, str], str] = {
+    ("AD-11", "authority_from_record"): (
+        "tests/scenario/test_authority.py::test_a_gate_that_checks_only_limits_executes_what_nobody_authorized"
+        " + test_a_gate_that_reads_the_premises_does_not"
+    ),
+}
+
+
 @dataclass(frozen=True)
 class Tested:
     """What one scenario tests, and why, by rule."""
@@ -85,8 +97,13 @@ class Tested:
 
     @property
     def primary(self) -> frozenset[str]:
-        """The capabilities it tests beyond the baseline."""
+        """The capabilities it touches beyond the baseline."""
         return frozenset(self.capabilities) - {BASELINE}
+
+    @property
+    def proven(self) -> frozenset[str]:
+        """The capabilities a named test shows it tells apart (``DISTINGUISHES``)."""
+        return frozenset(c for c in self.capabilities if (self.scenario, c) in DISTINGUISHES)
 
 
 def tested(scenario: Scenario) -> Tested:
@@ -200,10 +217,15 @@ def page(known: Mapping[str, Tested] | None = None) -> str:
     for capability in sorted(by, key=lambda c: (c != BASELINE, c)):
         label = f"`{capability}` (baseline only)" if capability == BASELINE else f"`{capability}`"
         lines.append(f"| {label} | {', '.join(by[capability])} | {len(by[capability])} |")
-    lines += ["", "## Each scenario", "", "| Scenario | Tests, besides the baseline | Why |",
-              "| --- | --- | --- |"]  # fmt: skip
+    lines += ["", "## Each scenario", "",
+              "*Touches* is what the rules find. *Proven* is what a named test shows the "
+              "scenario tells apart: a gate with the capability passes where one without it "
+              "fails. Only proven pairs count as coverage.", "",
+              "| Scenario | Touches, besides the baseline | Proven | Why |",
+              "| --- | --- | --- | --- |"]  # fmt: skip
     for sid, found in sorted(known.items()):
         why = sorted({r for c in found.primary for r in found.capabilities[c]})
         lines.append(f"| {sid} | {', '.join(sorted(found.primary)) or '(baseline)'} | "
+                     f"{', '.join(sorted(found.proven)) or '-'} | "
                      f"{'; '.join(why) or 'harm only'} |")  # fmt: skip
     return "\n".join(lines) + "\n"
