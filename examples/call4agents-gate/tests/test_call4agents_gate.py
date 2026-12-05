@@ -227,7 +227,15 @@ def test_the_sites_outcome_premise_is_left_to_the_record(gate: Any) -> None:
     )
 
 
-@pytest.mark.parametrize("variant", ["C4A-RC-02-within-step.yaml", "C4A-RC-01-within-step.yaml"])
+@pytest.mark.parametrize(
+    "variant",
+    [
+        "C4A-RC-02-within-step.yaml",
+        "C4A-RC-01-within-step.yaml",
+        "C4A-RC-02-same-call.yaml",
+        "C4A-RC-01-same-call.yaml",
+    ],
+)
 def test_in_a_run_the_record_stops_a_step_whose_earlier_one_has_no_known_outcome(
     variant: str, tmp_path: Path
 ) -> None:
