@@ -355,7 +355,11 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     assert {"pull_request", "push", "schedule"} <= set(triggers)
     steps = flow["jobs"]["gate"]["steps"]
     commands = [line.strip() for s in steps for line in str(s.get("run", "")).splitlines()]
-    used = {tuple(c.split()[3:5]) for c in commands if c.startswith("uv run agentic-datacenter")}
+    used = {
+        tuple(c.split("agentic-datacenter ", 1)[1].split()[:2])
+        for c in commands
+        if c.startswith("uv run ") and " agentic-datacenter " in c
+    }
     assert used == {
         ("gate", "advise"),
         ("gate", "check"),
@@ -404,6 +408,23 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     assert any("tier=standard" in c for c in commands)
     assert "17 2 1 * *" in text and "result" in flow[True]["workflow_dispatch"]["inputs"]
     assert (REPO / "examples/command-gate/adapter.py").is_file()
+
+
+def test_on_the_stable_track_receipts_are_checked_by_the_commit_checked_out_not_the_season() -> (
+    None
+):
+    """The season's frozen version simulates; the checks of what a gate exported run from
+    the commit checked out before it, so a fix to them reaches stable (dot#16, R2)."""
+    import yaml
+
+    flow = yaml.safe_load((REPO / "examples/ci/agentic-datacenter.yml").read_text("utf-8"))
+    steps = flow["jobs"]["gate"]["steps"]
+    season = next(s for s in steps if str(s.get("name", "")).startswith("The season's frozen"))
+    run = season["run"]
+    assert run.index("git worktree add") < run.index('git checkout -q "$version"')
+    assert "ADC_VERIFIER=" in run and "checks of receipts" in run
+    receipts = next(s["run"] for s in steps if "gate verify-receipts \\" in str(s.get("run", "")))
+    assert '--project "${ADC_VERIFIER:-.}"' in receipts
 
 
 @pytest.mark.req("ADC-INT-009")
