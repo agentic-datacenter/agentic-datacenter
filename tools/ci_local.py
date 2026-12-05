@@ -23,6 +23,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -69,24 +70,56 @@ def plan(workflow: Path, docker: bool, base: str = "main") -> list[Job]:
     data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
     jobs: list[Job] = []
     for context, spec in data["jobs"].items():
-        matrix = spec.get("strategy", {}).get("matrix", {})
+        matrix = {k: _values(v) for k, v in spec.get("strategy", {}).get("matrix", {}).items()}
         keys = sorted(matrix)
-        for values in product(*(matrix[k] for k in keys)) if keys else [()]:
+        legs = list(product(*(matrix[k] for k in keys))) if keys else [()]
+        for values in legs:
             leg = dict(zip(keys, values, strict=True))
+            known = {**{f"matrix.{k}": str(v) for k, v in leg.items()}, **LOCAL,
+                     "github.base_ref": base, "strategy.job-total": str(len(legs))}  # fmt: skip
             commands = []
             for step in spec["steps"]:
                 if "run" not in step:
                     continue
-                command = str(step["run"])
-                for key, value in leg.items():
-                    command = re.sub(r"\$\{\{\s*matrix\." + key + r"\s*\}\}", str(value), command)
-                command = re.sub(r"\$\{\{\s*github\.base_ref\s*\}\}", base, command)
+                command = _fill(str(step["run"]), known)
                 if not docker and "apt-get" in command:
                     continue
-                commands.append(command)
+                # A step's environment, where this machine can give it; what only GitHub
+                # knows (another job's result, a token) is left unset, as before.
+                exports = [f"export {k}={shlex.quote(_fill(str(v), known))}"
+                           for k, v in (step.get("env") or {}).items()
+                           if "${{" not in _fill(str(v), known)]  # fmt: skip
+                commands.append("\n".join([*exports, command]))
             name = f"{context} ({', '.join(str(v) for v in values)})" if leg else context
             jobs.append(Job(name, context, str(spec.get("container", "")), tuple(commands)))
     return jobs
+
+
+#: What a run here stands for: the whole suite, as on the main branch (tools/ci_select.py).
+LOCAL = {
+    "needs.plan.outputs.mode": "full",
+    "needs.plan.outputs.parts": "[1, 2, 3, 4, 5, 6]",
+    "needs.plan.outputs.files": "",
+    "needs.plan.outputs.baseline": "",
+    "github.event_name": "workflow_dispatch",
+}
+
+
+def _fill(text: str, known: dict[str, str]) -> str:
+    """*text* with every expression this machine knows put in."""
+    for key, value in known.items():
+        text = re.sub(r"\$\{\{\s*" + re.escape(key) + r"\s*\}\}", value, text)
+    return text
+
+
+def _values(given: object) -> list[object]:
+    """A matrix's values, a ``fromJSON`` of the plan's output included."""
+    if isinstance(given, str):
+        found = re.fullmatch(r"\$\{\{\s*fromJSON\((.+?)\)\s*\}\}", given.strip())
+        if found and found[1].strip() in LOCAL:
+            return list(json.loads(LOCAL[found[1].strip()]))
+        raise ValueError(f"a matrix this machine cannot expand: {given}")
+    return list(given) if isinstance(given, list) else [given]
 
 
 def host_environment(job: Job, repo: Path) -> dict[str, str]:
