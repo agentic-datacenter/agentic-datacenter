@@ -1,0 +1,1 @@
+- "Your first half hour" has a PowerShell block for Windows, beside the one for Bash: the same steps, from copying the starter to `bench verify`, with `$env:` for the settings. Dot ran it word for word in a clean clone on Windows: 60 s from `uv sync` with an empty cache to a verified report (darklordVirtual/dot#11).
