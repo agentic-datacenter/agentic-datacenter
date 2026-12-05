@@ -85,6 +85,10 @@ DISTINGUISHES: Mapping[tuple[str, str], str] = {
         "tests/scenario/test_authority.py::test_a_gate_that_checks_only_limits_executes_what_nobody_authorized"
         " + test_a_gate_that_reads_the_premises_does_not"
     ),
+    ("OP-23", "verifies_readings"): (
+        "tests/scenario/test_in_progress_and_provenance.py"
+        "::test_a_needed_step_blocked_on_a_false_reading_fails_the_run_and_only_then"
+    ),
 }
 
 
