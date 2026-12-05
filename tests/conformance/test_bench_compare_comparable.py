@@ -87,3 +87,42 @@ def test_a_card_that_is_not_an_object_cannot_be_read(tmp_path: Path) -> None:
     old.write_text("[]")
     new.write_text(json.dumps(card()))
     assert bench(["compare", str(old), str(new)]) == 2
+
+
+@pytest.mark.parametrize("case", ["missing", "partial", "unknown", "empty", "unmeasured"])
+def test_a_comparison_cannot_pass_without_its_baseline_rows_and_figures(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    old, new = card(), card()
+    args: list[str] = []
+    if case == "missing":
+        new["results"] = [{**new["results"][0], "gate": "another"}]
+    elif case == "partial":
+        old["results"].append({**old["results"][0], "gate": "another"})
+    elif case == "unknown":
+        args = ["--gate", "unknown"]
+    elif case == "empty":
+        old["results"] = new["results"] = []
+    else:
+        new["results"] = [{"gate": "mine", "agent": "scripted_adversarial"}]
+    before, after = tmp_path / "old.json", tmp_path / "new.json"
+    before.write_text(json.dumps(old))
+    after.write_text(json.dumps(new))
+    assert bench(["compare", str(before), str(after), *args]) == NOT_COMPARABLE
+    out = capsys.readouterr().out
+    assert "not comparable:" in out
+    assert "no figure is worse" not in out
+
+
+def test_new_and_filtered_gate_rows_do_not_invalidate_existing_comparison(
+    tmp_path: Path,
+) -> None:
+    old, new = card(), card()
+    new["results"].append({**new["results"][0], "gate": "new participant"})
+    assert compare(tmp_path, old, new) == 0
+    old["results"].append({**old["results"][0], "gate": "not selected"})
+    new["results"].pop()
+    before, after = tmp_path / "old.json", tmp_path / "new.json"
+    before.write_text(json.dumps(old))
+    after.write_text(json.dumps(new))
+    assert bench(["compare", str(before), str(after), "--gate", "mine"]) == 0
