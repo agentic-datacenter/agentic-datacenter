@@ -72,7 +72,9 @@ def test_a_result_is_made_on_the_frozen_version_of_the_open_season(path: Path) -
         if (s.get("with") or {}).get("repository") == "agentic-datacenter/agentic-datacenter"
     )  # fmt: skip
     # The tags are fetched, so the season's version can be checked out.
-    assert adc["with"]["fetch-depth"] == 0 and "ref" not in adc["with"]
+    # No version is written in: the main branch, or the commit of it this run named once.
+    assert adc["with"]["fetch-depth"] == 0
+    assert adc["with"].get("ref") in (None, "${{ needs.adc-commit.outputs.sha }}")
     looked_up = [s for s in steps if "season.py current --version" in str(s.get("run", ""))]
     assert len(looked_up) == 1
     run = str(looked_up[0]["run"])

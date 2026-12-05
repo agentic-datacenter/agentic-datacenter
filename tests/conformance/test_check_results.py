@@ -170,3 +170,41 @@ def test_a_404_is_no_attestation_only_where_the_repository_is_there(
         monkeypatch.setattr(tool.subprocess, "run", gh(True, out=odd, code=0))
         with pytest.raises(tool.VerifyUnavailable):
             tool.gh_verify_strict(Path("p"), "acme/gate")
+
+
+def test_a_result_says_which_commit_simulated_and_which_checked_receipts(tmp_path: Path) -> None:
+    """checked_with.json (darklordVirtual/dot#16): the simulator is the recorded commit; the
+    receipts may be checked by another, named; anything else is a problem."""
+    import json
+
+    other = "a" * 40
+    (tmp_path / "provenance.json").write_text(json.dumps({"code_commit": COMMIT}))
+    assert tool.checked_with(tmp_path) == [], "a result made before the file has none"
+
+    def said(**given: str) -> list[str]:
+        base = {"schema": "adc-checked-with/1", "simulator": "benchmark-v1.9",
+                "simulator_commit": COMMIT, "receipts_checked_by": other}  # fmt: skip
+        (tmp_path / "checked_with.json").write_text(json.dumps({**base, **given}))
+        return tool.checked_with(tmp_path)
+
+    assert said() == []
+    assert "simulated" in said(simulator_commit=other)[0]
+    assert "40 hex" in said(receipts_checked_by="main")[0]
+    assert "unknown schema" in said(schema="x")[0]
+    (tmp_path / "checked_with.json").write_text(json.dumps({"simulator": "x"}))
+    assert "holds exactly" in tool.checked_with(tmp_path)[0]
+
+
+def test_the_workflow_names_one_commit_for_the_run_and_binds_what_checked_receipts() -> None:
+    import yaml
+
+    flow = yaml.safe_load((REPO / "examples/ci/agentic-datacenter.yml").read_text("utf-8"))
+    jobs = flow["jobs"]
+    assert jobs["gate"]["needs"] == "adc-commit"
+    adc = next(s for s in jobs["gate"]["steps"] if s.get("with", {}).get("path") == "adc")
+    assert adc["with"]["ref"] == "${{ needs.adc-commit.outputs.sha }}"
+    names = [s.get("name", "") for s in jobs["gate"]["steps"]]
+    assert names.index("Which commit simulated and which checked receipts, beside the card") < \
+        names.index("Record the commit and the hash of every file made")  # fmt: skip
+    merge = "\n".join(str(s.get("run", "")) for s in jobs["result"]["steps"])
+    assert "checked_with.json" in merge and "not simulated and checked by the same" in merge

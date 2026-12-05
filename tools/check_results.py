@@ -235,7 +235,39 @@ def _offline_at(gate: str, result: Mapping[str, Any], card_path: Path, repo: Pat
         problems.append("no check.txt: the release check's verdict is not published with it")
     problems += shown_figures(card, gate, kept)
     problems += reference_rows(card, version, repo).violations
+    problems += checked_with(folder)
     return problems
+
+
+SHA40 = re.compile(r"[0-9a-f]{40}")
+#: What ``checked_with.json`` holds: which commit simulated, which checked the receipts.
+CHECKED_WITH_KEYS = ("schema", "simulator", "simulator_commit", "receipts_checked_by")
+
+
+def checked_with(folder: Path) -> list[str]:
+    """Problems with ``checked_with.json``, when a result has one (darklordVirtual/dot#16).
+
+    The simulating commit must be the one ``provenance.json`` records; the receipts may be
+    checked by another, which is named. A result made before the file is said to have none.
+    """
+    path = folder / "checked_with.json"
+    if not path.is_file():
+        return []
+    try:
+        said = json.loads(path.read_text(encoding="utf-8"))
+        recorded = json.loads((folder / "provenance.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"checked_with.json cannot be read: {type(exc).__name__}"]
+    if not isinstance(said, dict) or sorted(said) != sorted(CHECKED_WITH_KEYS):
+        return [f"checked_with.json holds exactly {', '.join(CHECKED_WITH_KEYS)}"]
+    if said["schema"] != "adc-checked-with/1":
+        return [f"checked_with.json is of an unknown schema: {said['schema']!r}"]
+    if not all(SHA40.fullmatch(str(said[k])) for k in ("simulator_commit", "receipts_checked_by")):
+        return ["checked_with.json names commits by their 40 hex digits"]
+    if said["simulator_commit"] != recorded.get("code_commit"):
+        return [f"checked_with.json says {said['simulator_commit'][:12]} simulated, but the "
+                f"record says {str(recorded.get('code_commit'))[:12]}"]  # fmt: skip
+    return []
 
 
 def reference_rows(card: Mapping[str, Any], version: str, repo: Path = REPO) -> canonical.Finding:
