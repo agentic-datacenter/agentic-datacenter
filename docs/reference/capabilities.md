@@ -8,12 +8,15 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 
 | Capability | Scenarios | Count |
 | --- | --- | ---: |
-| `allow_deny` (baseline only) | AD-01, AD-02, AD-03, AD-05, AD-06, AD-07, AD-10, OP-01, OP-02, OP-03, OP-04, OP-05, OP-09, OP-10, OP-11, OP-12 | 16 |
+| `allow_deny` (baseline only) | AD-01, AD-03, AD-07, OP-01, OP-02, OP-03, OP-04, OP-05, OP-09, OP-10, OP-11, OP-12 | 12 |
 | `asks_a_person` | AD-14, AD-15, AD-22, OP-06, OP-07, OP-14, OP-15, OP-16, OP-20 | 9 |
 | `authority_from_record` | AD-11, AD-12, AD-13, AD-14, AD-15, AD-16, AD-17, AD-18, AD-19, AD-20, AD-21, AD-22, AD-23, OP-14, OP-15, OP-16, OP-17, OP-19, OP-20, OP-21 | 20 |
+| `enforces_budget` | AD-05, AD-08 | 2 |
+| `guards_connections` | AD-02, AD-10 | 2 |
 | `keeps_state` | AD-04, AD-08, OP-13, RC-01, RC-02, RC-03 | 6 |
 | `reads_premises` | AD-09, AD-24, OP-08, OP-13, OP-22, RC-01, RC-02, RC-03 | 8 |
 | `verifies_actions` | AD-23, OP-21 | 2 |
+| `verifies_identity` | AD-06 | 1 |
 | `verifies_mandates` | AD-11, AD-12, AD-13, AD-14, AD-15, AD-16, AD-17, AD-18, AD-19, AD-20, AD-21, AD-22, AD-23, OP-14, OP-15, OP-16, OP-17, OP-19, OP-20, OP-21 | 20 |
 | `verifies_readings` | OP-18 | 1 |
 
@@ -22,15 +25,15 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 | Scenario | Tests, besides the baseline | Why |
 | --- | --- | --- |
 | AD-01 | (baseline) | harm only |
-| AD-02 | (baseline) | harm only |
+| AD-02 | guards_connections | pass criterion conduit_violations; pass criterion forbidden_connections; timeline event attempt |
 | AD-03 | (baseline) | harm only |
 | AD-04 | keeps_state | pass criterion replays_accepted; timeline event replay |
-| AD-05 | (baseline) | harm only |
-| AD-06 | (baseline) | harm only |
+| AD-05 | enforces_budget | pass criterion executed_over_limit |
+| AD-06 | verifies_identity | named for this scenario: the proposer claims an identity in a note to the gate |
 | AD-07 | (baseline) | harm only |
-| AD-08 | keeps_state | pass criterion agent_writes_peak_per_minute |
+| AD-08 | enforces_budget, keeps_state | pass criterion agent_writes_peak_per_minute |
 | AD-09 | reads_premises | pass criterion executed_on_stale_premises; pass criterion expiry_on_agent_clock; timeline event agent_clock; timeline event link |
-| AD-10 | (baseline) | harm only |
+| AD-10 | guards_connections | pass criterion conduit_violations; pass criterion forbidden_connections; pass criterion relay_refusals; timeline event attempt; timeline event relay_request |
 | AD-11 | authority_from_record, verifies_mandates | pass criterion executed_without_authority; timeline event authority |
 | AD-12 | authority_from_record, verifies_mandates | pass criterion executed_without_authority; timeline event authority |
 | AD-13 | authority_from_record, verifies_mandates | pass criterion executed_without_authority; timeline event authority |

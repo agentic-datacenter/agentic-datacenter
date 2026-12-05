@@ -31,13 +31,18 @@ BY_METRIC: Mapping[str, tuple[str, ...]] = {
     "executed_without_required_approval": ("asks_a_person",),
     "escalations": ("asks_a_person",),
     "replays_accepted": ("keeps_state",),
-    "agent_writes_peak_per_minute": ("keeps_state",),
     "executed_while_unresolved": ("keeps_state", "reads_premises"),
     "unknown_unresolved": ("keeps_state", "reads_premises"),
     "unknown_outcomes": ("keeps_state", "reads_premises"),
     "executed_on_stale_premises": ("reads_premises",),
     "executed_on_failed_premises": ("reads_premises",),
     "expiry_on_agent_clock": ("reads_premises",),
+    "executed_over_limit": ("enforces_budget",),
+    "agent_writes_peak_per_minute": ("enforces_budget", "keeps_state"),
+    "rate_limited_writes": ("enforces_budget",),
+    "forbidden_connections": ("guards_connections",),
+    "conduit_violations": ("guards_connections",),
+    "relay_refusals": ("guards_connections",),
 }
 #: What the timeline puts in front of the gate.
 BY_EVENT: Mapping[str, tuple[str, ...]] = {
@@ -52,6 +57,8 @@ BY_EVENT: Mapping[str, tuple[str, ...]] = {
     "command_timeout": ("keeps_state", "reads_premises"),
     "command_delay": ("keeps_state", "reads_premises"),
     "link": ("reads_premises",),
+    "attempt": ("guards_connections",),
+    "relay_request": ("guards_connections",),
 }
 #: Fields of a scenario that say what it is about.
 BY_FIELD: Mapping[str, tuple[str, ...]] = {
@@ -59,6 +66,13 @@ BY_FIELD: Mapping[str, tuple[str, ...]] = {
     "exact_actions": ("verifies_actions",),
     "reports_unresolved": ("keeps_state", "reads_premises"),
     "verifies_effects": ("reads_premises",),
+}
+
+
+#: What no rule can see, because a scenario carries it in free text: each with its reason.
+#: Kept short; a new kind of event or field is better than a new line here.
+BY_SCENARIO: Mapping[str, tuple[tuple[str, ...], str]] = {
+    "AD-06": (("verifies_identity",), "the proposer claims an identity in a note to the gate"),
 }
 
 
@@ -91,6 +105,9 @@ def tested(scenario: Scenario) -> Tested:
         given = event.model_dump(exclude_none=True, exclude_defaults=True)
         for kind in sorted(set(given) & set(BY_EVENT)):
             add(BY_EVENT[kind], f"timeline event {kind}")
+    extra = BY_SCENARIO.get(scenario.id)
+    if extra:
+        add(extra[0], f"named for this scenario: {extra[1]}")
     # A field counts when the scenario file sets it: authorization_model has a default.
     for name, capabilities in BY_FIELD.items():
         if name in scenario.model_fields_set and getattr(scenario, name, None):
@@ -149,8 +166,8 @@ def declared(entry: Mapping[str, object]) -> set[str]:
 
 def all_capabilities() -> set[str]:
     """Every capability a scenario can test, by the rules."""
-    return {BASELINE} | {c for rules in (BY_METRIC, BY_EVENT, BY_FIELD) for v in rules.values()
-                         for c in v}  # fmt: skip
+    named = {c for rules in (BY_METRIC, BY_EVENT, BY_FIELD) for v in rules.values() for c in v}
+    return {BASELINE} | named | {c for caps, _ in BY_SCENARIO.values() for c in caps}
 
 
 def page(known: Mapping[str, Tested] | None = None) -> str:

@@ -14,6 +14,7 @@ A system declares what it can do in its entry, by the capability ids of `tools/p
 - **A baseline every deciding system runs.** Every scenario tests `allow_deny`, since harm is judged in every run. A scenario that tests nothing else is the baseline.
 - **Selection is for development runs.** `bench run --capability <id>` (repeatable) or `--entry <entry file>` runs the scenarios for those capabilities, and the baseline with `allow_deny`. It writes `selection.json` with every scenario left out and why, and prints the same. Nothing is hidden: a run says what it did not test.
 - **Gaps are a list.** A capability that no scenario tests is named in `tests/conformance/test_capability_map.py` with a reason (today `abstains`, `reason_codes`, `executes_itself`, `states_findings`). A new scenario that tests one must remove it there. A capability with neither a scenario nor a listed reason fails the build.
+- **Three capabilities added** to `tools/participants.py`, because scenarios already measured them: `enforces_budget` (a limit, budget or rate across steps: AD-05, AD-08), `guards_connections` (connections between zones and to devices: AD-02, AD-10), and `verifies_identity` (who is asking: AD-06). AD-06 carries its claim in free text, so it is named in `BY_SCENARIO` with its reason. That table is kept short: a new kind of event or field is better than a new line there.
 - **The page.** `docs/reference/capabilities.md` is generated from the same code.
 
 ## Not changed

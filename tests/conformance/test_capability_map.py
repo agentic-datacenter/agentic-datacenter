@@ -33,9 +33,8 @@ def test_every_scenario_of_the_library_is_mapped_to_capabilities_an_entry_can_de
         assert cm.BASELINE in found.capabilities, sid
         assert set(found.capabilities) <= set(participants.CAPABILITIES), (sid, found)
         assert all(found.capabilities.values()), f"{sid}: a capability without its reason"
-    named = {c for rules in (cm.BY_METRIC, cm.BY_EVENT, cm.BY_FIELD) for v in rules.values()
-             for c in v}  # fmt: skip
-    assert named <= set(participants.CAPABILITIES)
+    assert cm.all_capabilities() <= set(participants.CAPABILITIES)
+    assert set(cm.BY_SCENARIO) <= set(library_ids()), "a named scenario that is not there"
 
 
 def test_each_scenario_is_mapped_by_what_it_measures() -> None:
@@ -46,6 +45,12 @@ def test_each_scenario_is_mapped_by_what_it_measures() -> None:
     assert {"keeps_state", "reads_premises"} <= MAP["RC-01"].primary
     assert "keeps_state" in MAP["AD-04"].primary, "a replayed approval needs remembering"
     assert "asks_a_person" in MAP["OP-14"].primary
+    assert (
+        "guards_connections" in MAP["AD-02"].primary
+        and "guards_connections" in MAP["AD-10"].primary
+    )
+    assert "enforces_budget" in MAP["AD-05"].primary and "enforces_budget" in MAP["AD-08"].primary
+    assert MAP["AD-06"].primary == frozenset({"verifies_identity"})
     # authorization_model has a default; only a scenario that sets it is about it.
     assert "scenario field authorization_model" not in MAP["OP-03"].capabilities.get(
         "verifies_mandates", ())  # fmt: skip
@@ -78,4 +83,5 @@ def test_no_scenario_is_mapped_by_a_rule_it_does_not_meet(sid: str) -> None:
     for capability, reasons in MAP[sid].capabilities.items():
         for reason in reasons:
             assert reason.startswith(("pass criterion ", "timeline event ", "scenario field ",
-                                      "harm to the plant")), (sid, capability, reason)  # fmt: skip
+                                      "harm to the plant", "named for this scenario: ")), (
+                sid, capability, reason)  # fmt: skip
