@@ -1,0 +1,1 @@
+- The REMORA participant entry now declares that its pinned adapter verifies signed exact steps. This changes the capability declaration, not past results, scores, or seals.
