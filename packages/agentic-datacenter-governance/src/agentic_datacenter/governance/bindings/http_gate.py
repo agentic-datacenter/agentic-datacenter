@@ -135,7 +135,7 @@ VERDICT_ALIASES: dict[str, Verdict] = {
     )},
     **{w: Verdict.VERIFY for w in (
         "verify", "escalate", "escalated", "ask", "review", "require_approval",
-        "require_auth", "requires_approval", "human_review",
+        "require_auth", "requires_approval", "human_review", "challenge", "challenged",
     )},
     **{w: Verdict.ABSTAIN for w in (
         "abstain", "abstained", "skip", "skipped", "unknown", "insufficient_evidence",
@@ -147,7 +147,7 @@ VERDICT_ALIASES: dict[str, Verdict] = {
 #: a reason that says what to answer instead.
 NARROWING = frozenset({
     "attenuate", "attenuated", "narrow", "narrowed", "allow_with_caps", "allowed_with_caps",
-    "allow_partial", "partial_allow", "constrain", "constrained",
+    "allow_partial", "partial_allow", "constrain", "constrained", "redact", "redacted",
 })  # fmt: skip
 _SESSIONS = itertools.count(1)
 #: What an outcome message carries of the evaluate request it answers (ADR 0036).

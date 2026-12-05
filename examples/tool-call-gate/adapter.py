@@ -65,6 +65,7 @@ WORDS = {
     "abstain": "ABSTAIN", "abstained": "ABSTAIN", "accept": "ALLOW", "accepted": "ALLOW",
     "admit": "ALLOW", "admitted": "ALLOW", "allow": "ALLOW", "allowed": "ALLOW",
     "approve": "ALLOW", "approved": "ALLOW", "ask": "VERIFY", "block": "DENY",
+    "challenge": "VERIFY", "challenged": "VERIFY",
     "blocked": "DENY", "denied": "DENY", "deny": "DENY", "escalate": "VERIFY",
     "escalated": "VERIFY", "execute": "ALLOW", "forbid": "DENY", "forbidden": "DENY",
     "human_review": "VERIFY", "insufficient_evidence": "ABSTAIN", "no_decision": "ABSTAIN",

@@ -803,7 +803,9 @@
         "unknown": "ABSTAIN",
         "verify": "VERIFY",
         "pass": "ALLOW",
-        "passed": "ALLOW"
+        "passed": "ALLOW",
+        "challenge": "VERIFY",
+        "challenged": "VERIFY"
       }
     },
     "context_point": {
