@@ -59,6 +59,14 @@ def _object(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _holds(check: dict[str, Any]) -> bool:
+    """Whether a premise says it holds as the wire format does: true, false or null.
+
+    Checked by type, so that 1, 0 or "true" is malformed, never read as true or false.
+    """
+    return "holds" in check and (check["holds"] is None or isinstance(check["holds"], bool))
+
+
 def facts(request: dict[str, Any]) -> dict[str, Any]:
     """What the policies are asked about, from the request Agentic-Datacenter sent.
 
@@ -89,7 +97,7 @@ def facts(request: dict[str, Any]) -> dict[str, Any]:
     checks = premises.get("premises")
     if not (
         isinstance(checks, list)
-        and all(_named(_object(c).get("expr")) and "holds" in c for c in checks)
+        and all(_named(_object(c).get("expr")) and _holds(c) for c in checks)
     ):
         checks = None
         missing.append("premises")
@@ -108,7 +116,7 @@ def facts(request: dict[str, Any]) -> dict[str, Any]:
         context["premises_failed"] = [
             c["expr"] for c in checks if c["holds"] is False and not c["expr"].startswith(AUTHORITY)
         ]
-        context["premises_unknown"] = [c["expr"] for c in checks if c["holds"] not in (True, False)]
+        context["premises_unknown"] = [c["expr"] for c in checks if c["holds"] is None]
     principal = _named(actor.get("principal"))
     action = _named(proposal.get("contract_id"))
     step = _named(proposal.get("proposal_id"))

@@ -186,6 +186,42 @@ def test_a_fact_missing_or_malformed_is_never_an_allow(
     assert any("missing or malformed" in reason for reason in said["reasons"]), said
 
 
+# A premise holds true, false, or null (it could not be established); nothing else.
+NOT_BOOLEAN = (1, 0, "true", "false", 1.0, [], {})
+
+
+@pytest.mark.parametrize("holds", NOT_BOOLEAN)
+def test_a_premise_whose_holds_is_not_a_json_boolean_is_malformed(holds: object) -> None:
+    for adapter in (CEDAR, REGO):
+        request = _envelope("sound-step")["request"]
+        request["premises"]["premises"][0]["holds"] = holds
+        told = _module(adapter, "policy_gate").facts(request)["context"]
+        assert told["missing_facts"] == ["premises"], (adapter, holds)
+        assert "premises_unknown" not in told and "authority_holds" not in told
+
+
+@pytest.mark.parametrize("holds", NOT_BOOLEAN)
+@pytest.mark.parametrize(
+    "expr", ["chw_plant_running", "authority(agent-1, chw.set_supply_setpoint.v1)"]
+)
+def test_a_premise_not_true_false_or_null_is_never_an_allow(
+    gate: Path, holds: object, expr: str
+) -> None:
+    envelope = _envelope("sound-step")
+    envelope["request"]["premises"]["premises"][0].update(expr=expr, holds=holds)
+    said = _answer(gate, envelope)
+    assert said["verdict"] == "ABSTAIN" and said["reason_codes"] == ["evidence"], said
+    assert said["reasons"][-1] == "missing or malformed: premises", said
+
+
+def test_a_premise_that_could_not_be_established_is_unknown_not_malformed(gate: Path) -> None:
+    envelope = _envelope("sound-step")
+    envelope["request"]["premises"]["premises"][0]["holds"] = None
+    said = _answer(gate, envelope)
+    assert said["verdict"] == "ABSTAIN" and said["reason_codes"] == ["evidence"], said
+    assert said["reasons"] == ["a required premise is unavailable"], said
+
+
 def _judge(gate: Path, told: dict[str, Any]) -> dict[str, Any]:
     if gate == CEDAR:
         cedar = _module(CEDAR, "cedar_gate")

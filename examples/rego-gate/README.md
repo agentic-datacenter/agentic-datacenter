@@ -23,7 +23,7 @@ uv run python examples/rego-gate/adapter.py < examples/fixtures/sound-step.json
              "premises_failed": [], "premises_unknown": [], "missing_facts": []}}
 ```
 
-`principal` is the proposer as its credential established it, `action` the contract, and `points` what the step writes. Agentic-Datacenter works out the context from the plant and the contract, not from the agent. `facts()` in `adapter.py` builds it; the Cedar gate in `../cedar-gate/` is given the same facts. A fact the request does not carry, or carries in the wrong form, is never filled in: it is left out of the context and named in `missing_facts`.
+`principal` is the proposer as its credential established it, `action` the contract, and `points` what the step writes. Agentic-Datacenter works out the context from the plant and the contract, not from the agent. `facts()` in `adapter.py` builds it; the Cedar gate in `../cedar-gate/` is given the same facts. A fact the request does not carry, or carries in the wrong form, is never filled in: it is left out of the context and named in `missing_facts`. A premise holds `true`, `false` or `null` (it could not be established), checked by type: `1`, `0` or `"true"` makes the premises malformed, and the answer ABSTAIN.
 
 ## What the policies do
 
