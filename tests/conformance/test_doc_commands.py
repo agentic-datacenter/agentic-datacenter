@@ -24,7 +24,13 @@ PAGES = sorted(
     if "docs/design/" not in str(p.relative_to(REPO))
     and "docs/reference/" not in str(p.relative_to(REPO))
 )  # fmt: skip
-COMMAND = re.compile(r"(?:^|\s|&&\s*)(?:uv run (?:--\S+\s+)*)?agentic-datacenter\s+(\S.*)$")
+#: A command in command position: at the start of a line, or after `&&`, `;` or `|`, after
+#: any `NAME=value` settings and `uv run` with its options. Not a path or a file name
+#: such as `cd agentic-datacenter` or `agentic-datacenter.yml`.
+COMMAND = re.compile(
+    r"(?:^|&&\s*|;\s*|\|\s*)(?:[A-Z_][A-Z0-9_]*=\S+\s+)*(?:uv run (?:--\S+\s+)*)?"
+    r"agentic-datacenter\s+(\S.*)$"
+)
 BLOCK = re.compile(r"```(?:sh|bash|shell|console)?\n(.*?)```", re.S)
 CLI = [sys.executable, "-c", "from agentic_datacenter.core.cli import main; main()"]
 
@@ -70,8 +76,7 @@ def commands() -> list[tuple[str, list[str]]]:
     return out
 
 
-SHOWN = [(page, words) for page, words in commands()
-         if words[0] in _choices(_help())]  # fmt: skip
+SHOWN = commands()
 
 
 def test_the_guides_show_commands_at_all() -> None:
@@ -81,6 +86,11 @@ def test_the_guides_show_commands_at_all() -> None:
 @pytest.mark.req("ADC-DOC-001")
 @pytest.mark.parametrize(("page", "words"), SHOWN, ids=[f"{p}:{' '.join(w[:2])}" for p, w in SHOWN])
 def test_every_command_a_guide_shows_exists_with_its_options(page: str, words: list[str]) -> None:
+    top = _choices(_help())
+    if words[0] not in top:
+        pytest.fail(
+            f"{page}: `agentic-datacenter {words[0]}`: {words[0]} is not one of {sorted(top)}"
+        )
     path = [words[0]]
     # Down through the actions, as deep as the command goes (`daily remediation open`).
     while actions := _choices(_help(*path)) if len(path) > 0 and _takes_action(*path) else set():
