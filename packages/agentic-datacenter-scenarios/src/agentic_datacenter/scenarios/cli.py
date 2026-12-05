@@ -1175,6 +1175,14 @@ def gate(argv: Sequence[str]) -> int:
         help="Advise the gate as checking WHAT itself, mandates or actions, whatever kind of "
         "gate it is, as weekly run --checks-itself and ADC_GATE_VERIFIES_* for a binding.",
     )  # fmt: skip
+    scan_ = actions.add_parser(
+        "scan",
+        help="Read your system's code, without running it, and say how to connect it, "
+        "with an adapter made to fit (--write).",
+    )
+    scan_.add_argument("path", help="the folder of your system's code")
+    scan_.add_argument("--json", action="store_true", help="print the scan as JSON")
+    scan_.add_argument("--write", metavar="DIR", help="write the fitted adapter into DIR")
     receipts = actions.add_parser(
         "verify-receipts",
         help="Check a system's exported receipts against the decisions of a run (ADR 0036).",
@@ -1217,6 +1225,10 @@ def gate(argv: Sequence[str]) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.action == "scan":
+        from .scan import main as scan_main  # noqa: PLC0415
+
+        return scan_main([args.path], as_json=args.json, out=args.write)
     if args.action == "verify-receipts":
         return _verify_receipts(
             args.decisions, args.receipts, args.require_all, args.allow_unknown,

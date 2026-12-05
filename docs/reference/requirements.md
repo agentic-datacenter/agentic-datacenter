@@ -146,7 +146,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-INT-006` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-007` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
 | `ADC-INT-008` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py` |
-| `ADC-INT-009` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_example_workflows.py`<br>`tests/conformance/test_gate_interop.py` |
+| `ADC-INT-009` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_example_workflows.py`<br>`tests/conformance/test_gate_interop.py`<br>`tests/conformance/test_gate_scan.py` |
 | `ADC-INT-010` | 16 | no | `agentic-datacenter-governance` | `tests/conformance/test_markdown_safe.py`<br>`tests/conformance/test_participants.py`<br>`tests/conformance/test_participants_pages.py` |
 | `ADC-INT-011` | 20 | no | `agentic-datacenter-governance` | `tests/scenario/test_in_progress_and_provenance.py` |
 | `ADC-INT-012` | 20 | no | `agentic-datacenter-governance` | `tests/conformance/test_gate_interop.py`<br>`tests/scenario/test_in_progress_and_provenance.py` |
