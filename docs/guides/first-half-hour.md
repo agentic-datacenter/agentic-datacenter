@@ -61,6 +61,17 @@ uv run agentic-datacenter bench run --tier quick --jobs 4 \
 
 Your system is then sent signed statements and neither the answer nor a trusted record. The summary says how many steps were executed without a mandate. The starter works out who may act from the statements with the reference verifier beside it, so run as it is it executed none of the 47 such steps from the hostile agent and none of the 14 from the careful one; the control that checks only limits executed 29 of 47 and 14 of 14. Put your system in its place, and the same run shows whether it does as well. A system that checks signed exact steps and not mandates sets `ADC_GATE_VERIFIES_ACTIONS=1` instead, and is still told the mandate's premise (ADR 0050). The rule a correct answer follows is one page, with test vectors: [Signed mandate statements](../reference/mandate-statements.md).
 
+## If your system does some of this, not all
+
+Run only the scenarios that test what your system does, and the baseline every deciding system runs. Name the capabilities, or point to your entry once you have enrolled:
+
+```sh
+uv run agentic-datacenter bench run --tier quick --capability allow_deny --capability verifies_actions \
+    --gate command_gate --out build/mine-scoped
+```
+
+Every scenario left out is printed with why, and kept in `build/mine-scoped/selection.json`. Which scenario tests which capability is on [Scenarios by the capability they test](../reference/capabilities.md). This is for your own runs. A result or a seal always runs what its version names.
+
 ## If your system does not decide
 
 It can still take part. See [What does your project bring?](which-way-in.md#what-does-your-project-bring): state findings without deciding, give receipts to be checked, or run your verifier on an evidence bundle.
