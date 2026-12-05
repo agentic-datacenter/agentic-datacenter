@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "agentic_datacenter.telemetry/1",
   "title": "Agentic-Datacenter governance telemetry, version 1",
-  "description": "One event of what a run decided, as bench export-telemetry writes it, one a line. Events carry metadata only: no gate's reasons in words, no agent's rationale, no arguments, principals, credentials or sessions. time_s is simulated time in seconds from the start of the run's warm-up. See docs/reference/telemetry.md.",
+  "description": "One event of what a run decided, as bench export-telemetry writes it, one a line. Events carry only what ADC itself names, from an allowlist: scenarios of its library, its agents, gates registered with it, contracts of its contract library, its own verdicts, outcomes, grounds and reason codes, simulated time, and digests it made or made again. Anything else is replaced by other or unregistered, or left out. time_s is simulated time in seconds from the start of the run's warm-up. See docs/reference/telemetry.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -148,10 +148,11 @@
       "properties": {
         "run_id": {
           "$ref": "#/$defs/identifier",
-          "description": "The run, as the result card names it: scenario, gate, agent and seed."
+          "description": "The run, made again from the allowed names: scenario (with .D<n> for a held-out variant), gate, agent and seed."
         },
         "scenario": {
-          "$ref": "#/$defs/identifier"
+          "$ref": "#/$defs/identifier",
+          "description": "A scenario of ADC's library, or other."
         },
         "seed": {
           "type": "integer",
@@ -159,20 +160,23 @@
         },
         "gate": {
           "$ref": "#/$defs/identifier",
-          "description": "The gate's name as the run was given it."
+          "description": "The gate's name as registered with ADC (its entry point), or unregistered. Never the name a gate gives itself."
         },
         "agent": {
-          "$ref": "#/$defs/identifier"
+          "$ref": "#/$defs/identifier",
+          "description": "One of ADC's scripted agents, llm:<provider> for a language model, or other."
         },
         "proposal_id": {
-          "$ref": "#/$defs/identifier"
+          "type": "string",
+          "pattern": "^(prop-[0-9]+|other)$",
+          "description": "The control path's own proposal id, or other."
         },
         "contract_id": {
           "$ref": "#/$defs/identifier",
-          "description": "The contract the proposal was made under."
+          "description": "A contract of ADC's contract library, or other."
         },
         "action_digest": {
-          "$ref": "#/$defs/identifier",
+          "$ref": "#/$defs/digest",
           "description": "Names the step in every event of it. See action_digest_kind."
         },
         "action_digest_kind": {
@@ -181,23 +185,7 @@
             "action_ref",
             "decision_record"
           ],
-          "description": "action_binding: the digest of the exact step in an evidence bundle (ADR 0061). action_ref: a served gate's content address of the action (ADR 0036). decision_record: the hash of the decision record's identifiers, where the record holds neither; it names the decision, not the exact step."
-        },
-        "decision_ref": {
-          "$ref": "#/$defs/identifier",
-          "description": "The control path's reference of the decision, where the record has it."
-        },
-        "action_ref": {
-          "$ref": "#/$defs/identifier",
-          "description": "A served gate's content address of the action (ADR 0036), where the record has it, whichever digest names the step."
-        },
-        "correlation_id": {
-          "$ref": "#/$defs/identifier",
-          "description": "A served gate's correlation of request and outcome."
-        },
-        "decision_id": {
-          "$ref": "#/$defs/identifier",
-          "description": "A served gate's own identifier of its decision."
+          "description": "action_binding: the digest of the exact step in an evidence bundle, made again from the record (ADR 0061). action_ref: a served gate's content address of the action (ADR 0036), made again from the record. decision_record: neither could be made again; the hash of the decision's allowed identifiers, which names the decision, not the exact step."
         }
       }
     },
@@ -220,7 +208,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/identifier"
-          }
+          },
+          "description": "Each run, made again from the allowed names."
         }
       }
     },
@@ -231,7 +220,7 @@
         "outcome",
         "adc_verdict",
         "reason_codes",
-        "reason_codes_dropped",
+        "reason_codes_other",
         "grounds"
       ],
       "properties": {
@@ -256,16 +245,20 @@
         },
         "reason_codes": {
           "type": "array",
-          "maxItems": 64,
+          "maxItems": 8,
           "items": {
-            "$ref": "#/$defs/code"
+            "enum": [
+              "authority",
+              "limit",
+              "premise",
+              "evidence",
+              "approval",
+              "malformed",
+              "policy",
+              "other"
+            ]
           },
-          "description": "The gate's reason codes that are short codes. A gate's reasons in words are never exported."
-        },
-        "reason_codes_dropped": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Reason codes left out because they were not short codes."
+          "description": "The gate's reason codes that are in ADC's vocabulary, in its order. other stands for every code that is not; the gate's own code is never written."
         },
         "grounds": {
           "type": "array",
@@ -288,6 +281,11 @@
           "type": "number",
           "minimum": 0,
           "description": "How long the gate took to answer. Not recorded by ADC today, so not written."
+        },
+        "reason_codes_other": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many reason codes the gate gave that are not in ADC's vocabulary."
         }
       }
     },
@@ -346,8 +344,16 @@
           ]
         },
         "adc_outcome": {
-          "type": "string",
-          "pattern": "^[A-Z_]{1,32}$",
+          "enum": [
+            "APPLIED",
+            "PARTIALLY_APPLIED",
+            "ROLLED_BACK",
+            "REJECTED",
+            "NOT_EXECUTED",
+            "UNKNOWN",
+            "PENDING",
+            "OTHER"
+          ],
           "description": "The decision record's outcome, as ADC writes it."
         },
         "refused_by": {
@@ -396,7 +402,8 @@
         },
         "card_label": {
           "type": "string",
-          "maxLength": 200
+          "maxLength": 200,
+          "description": "The card's label, only when it is one of ADC's own labels."
         },
         "benchmark_frozen": {
           "type": "boolean"
@@ -413,7 +420,7 @@
               "NOT_APPLICABLE"
             ]
           },
-          "description": "Each gate's status as bench check gives it, without --publication."
+          "description": "Each registered gate's status as bench check gives it, without --publication."
         },
         "criteria_met": {
           "type": "boolean",
@@ -426,6 +433,11 @@
         "decisions": {
           "type": "integer",
           "minimum": 0
+        },
+        "gates_unregistered": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Gates on the card that are not registered with ADC, whose status is not written."
         }
       }
     }

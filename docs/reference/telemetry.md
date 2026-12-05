@@ -27,7 +27,7 @@ Each event is one JSON object. The schema is [`telemetry-v1.schema.json`](teleme
 
 ### `policy_decision`
 
-One event per decision of a gate. Identifiers: `run_id`, `scenario`, `seed`, `gate`, `agent`, `proposal_id`, `contract_id`, and `action_digest` with its `action_digest_kind`. Also `decision_ref`, and a served gate's `action_ref`, `correlation_id` and `decision_id`, where the record has them. Attributes: `outcome`, `adc_verdict`, `reason_codes`, `reason_codes_dropped`, `grounds`, and `action_ref_holds` for a served gate whose record holds the arguments.
+One event per decision of a gate. Identifiers: `run_id`, `scenario`, `seed`, `gate`, `agent`, `proposal_id`, `contract_id`, and `action_digest` with its `action_digest_kind`. Each name is one ADC holds, or a fixed word in its place (see [the allowlist](#what-is-exported-the-allowlist)). Attributes: `outcome`, `adc_verdict`, `reason_codes`, `reason_codes_other`, `grounds`, and `action_ref_holds` for a served gate whose record holds the arguments.
 
 The latency of a gate's answer is not recorded by ADC, so `latency_ms` is not written.
 
@@ -59,7 +59,7 @@ One event per folder, after the others. Its `time_s` is the time of the last dec
 
 - `record`: a benchmark's `provenance.json` checked as `bench verify` checks it: `intact`, `not_intact` or `absent`.
 - `bundle`: a bundle's manifest checked as `scenario verify` checks it: `intact` or `not_intact`. `absent` for a benchmark.
-- `card_status`: each gate's status as `bench check` gives it, without `--publication`.
+- `card_status`: each registered gate's status as `bench check` gives it, without `--publication`. `gates_unregistered` counts the others.
 - `card_label`, `benchmark_frozen`, `criteria_met` (a bundle), and the number of `runs` and `decisions`.
 
 ## How ADC's verdicts map
@@ -78,19 +78,34 @@ A step the gate failed to answer is blocked, and its record has a verdict. Its `
 
 Every event of one step has the same `action_digest`. Its kind says what it is:
 
-- `action_binding`: the digest of the exact step (contract, arguments and writes) that an evidence bundle gives each of its records (ADR 0061).
-- `action_ref`: a served gate's content address of the action (ADR 0036).
-- `decision_record`: neither is in the record, as in a benchmark's `decisions.jsonl` for a built-in gate. The digest is the SHA-256 of the record's identifiers: run, proposal, contract, time and verdict. It names this decision, not the exact step.
+- `action_binding`: the digest of the exact step (contract, arguments and writes) that an evidence bundle gives each of its records (ADR 0061). It is used only when ADC makes it again from the record.
+- `action_ref`: a served gate's content address of the action (ADR 0036). It is used only when ADC makes it again from the record's session, proposal, contract, arguments, principal and time.
+- `decision_record`: neither could be made again, as in a benchmark's `decisions.jsonl`, which holds no arguments. The digest is the SHA-256 of the decision's allowed identifiers: run, proposal, contract, time and verdict. It names this decision, not the exact step.
 
-A served gate's `action_ref` is also an identifier of its own, whichever digest names the step. Where the record holds the arguments, the address is made again from it, and `action_ref_holds` says whether it matched.
+Where a served gate's record holds the arguments, `action_ref_holds` says whether its `action_ref` was made again.
 
-## What is never exported
+## What is exported: the allowlist
 
-- A gate's reasons in words, the outcome's detail in words, and an agent's rationale.
-- The arguments of a step, its writes, premises and values read from the plant.
-- Principals, approvers' names, credentials and sessions.
-- A reason code that is not a short code (letters, digits, `_ . : -`, at most 64 characters). It is dropped and counted in `reason_codes_dropped`.
-- An identifier that is not a short code. It is replaced by its SHA-256.
+Only what ADC itself names is exported. A string a gate, its service or an agent supplied is never passed on, however short or well formed it is. Each field is one of these, or a fixed word in its place:
+
+| Field | Exported when | Otherwise |
+| --- | --- | --- |
+| `scenario` | a scenario of ADC's library | `other` |
+| `agent` | one of ADC's scripted agents; a language model as `llm:<provider>`, a provider ADC knows, without the model's name | `other` |
+| `gate` | the name the gate is registered under with ADC (its entry point, as given to `--gate`) | `unregistered` |
+| `contract_id` | a contract of ADC's contract library (`--contracts`, default `contracts`) | `other` |
+| `proposal_id` | the control path's own id, `prop-` and digits | `other` |
+| `run_id`, `run_ids` | made again from the four names above and the seed | |
+| `seed`, `time_s` | always: ADC's own numbers | |
+| `action_digest` | a digest ADC made or made again (see above) | |
+| `adc_verdict`, `outcome` | ADC's verdicts and their mapping | `NONE`, `error` |
+| `adc_outcome`, `execution`, `refused_by` | ADC's outcomes and its words for who refused | `OTHER`, `not_recorded` |
+| `reason_codes` | ADC's vocabulary: `authority`, `limit`, `premise`, `evidence`, `approval`, `malformed`, `policy`, `other` | `other`, counted in `reason_codes_other` |
+| `grounds` | ADC's own findings: `authority`, `limit`, `premise`, `evidence`, `malformed` | left out |
+| `card_label` | one of ADC's labels for a card | left out |
+| `card_status` | a registered gate | left out, counted in `gates_unregistered` |
+
+Everything else is left out. That includes a gate's reasons, its reason codes beyond ADC's vocabulary, its decision ids, its own verdict word, its receipts, the detail of its answer of any kind, the name a gate gives itself, the control path's `decision_ref` (a gate computes it), correlation ids and sessions (they hold the gate's name), outcome detail, an agent's rationale, the arguments, writes and premises of a step, principals, approvers' names and credentials.
 
 ## OpenTelemetry-compatible JSON
 

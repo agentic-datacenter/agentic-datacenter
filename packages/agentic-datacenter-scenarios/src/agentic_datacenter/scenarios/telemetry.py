@@ -6,10 +6,14 @@ and ``evidence_lifecycle``. It reads the folder a benchmark wrote
 (``result_card.json`` and ``decisions.jsonl``) or a scenario's evidence bundle
 (``manifest.json`` and ``decisions.jsonl``). Nothing is run again.
 
-Events carry metadata only: identifiers, ADC's own words for what happened, and
-the gate's reason codes where each is a short code. A gate's reasons, an agent's
-rationale, the arguments of a step, principals, credentials and sessions are
-never exported. An identifier that is not a short code is replaced by its hash.
+Events carry only what ADC itself names, from an allowlist (:class:`Allowlist`):
+scenarios of its library, its agents, the gates registered with it, contracts of
+its contract library, its own verdicts, outcomes, grounds and reason codes, the
+simulated time, and digests it made or made again. Anything else is replaced by
+a fixed word (``other``, ``unregistered``) or left out, never passed on, however
+short or well formed it is. What a gate or its service fills in (its reasons,
+reason codes beyond ADC's, decision ids, its verdict word, detail of any kind)
+and what an agent wrote are never exported.
 
 The schema is ``docs/reference/telemetry-v1.schema.json``. Events are written as
 JSON lines, or as OpenTelemetry-compatible JSON (OTLP JSON encoding): one span
@@ -20,17 +24,25 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
+from agentic_datacenter.governance.contracts import ContractLibrary
+from agentic_datacenter.governance.gate import REASON_CODES
 from agentic_datacenter.governance.interop import EPOCH, action_ref, canonical_json, parse_epoch
-from agentic_datacenter.scenarios.bench import GROUNDS, grounds
+from agentic_datacenter.scenarios.agents import AGENTS
+from agentic_datacenter.scenarios.bench import FACILITY_LABEL, GROUNDS, grounds
+from agentic_datacenter.scenarios.demo import DEMO_AGENTS
 from agentic_datacenter.scenarios.evidence import check_bundle, records_with_correlation
 from agentic_datacenter.scenarios.harness import SITE_CODES
+from agentic_datacenter.scenarios.llm_agent import LLM_LABEL, PROVIDERS
 from agentic_datacenter.scenarios.provenance import CARD_NAME, RECORD_NAME, verify_record
+from agentic_datacenter.scenarios.records import record_binding
 from agentic_datacenter.scenarios.release_gate import status as gate_status
+from agentic_datacenter.scenarios.scenario import library_ids
 
 SCHEMA = "agentic_datacenter.telemetry/1"
 FAMILIES = ("policy_decision", "approval_lifecycle", "action_execution", "evidence_lifecycle")
@@ -53,23 +65,89 @@ REJECTED_BY = "rejected by "
 #: How a gate says it failed to answer (``gate service ...``), as the metrics read it.
 GATE_FAILED = "gate service "
 
-_CODE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
-_IDENT = re.compile(r"[A-Za-z0-9_.:/#+@-]{1,200}")
-_WORD = re.compile(r"[A-Z_]{1,32}")
+#: The labels a result card can carry, each ADC's own.
+LABELS = (
+    "benchmark result", "development run, not a benchmark result", FACILITY_LABEL, LLM_LABEL,
+    f"{FACILITY_LABEL}; {LLM_LABEL}",
+)  # fmt: skip
+#: What stands for a name ADC does not hold, in place of the name.
+OTHER = "other"
+UNREGISTERED = "unregistered"
 
 
 class TelemetryError(ValueError):
     """The folder holds no run that can be exported."""
 
 
+@dataclass(frozen=True)
+class Allowlist:
+    """The names ADC itself holds; only these are exported.
+
+    A name that is not one of them is replaced by ``other`` (``unregistered`` for a
+    gate), whatever it looks like: a short, well-formed string a participant chose
+    is still the participant's.
+    """
+
+    gates: frozenset[str]
+    agents: frozenset[str]
+    scenarios: frozenset[str]
+    contracts: frozenset[str]
+
+    @classmethod
+    def load(cls, contracts: Path) -> Allowlist:
+        """The gates registered as entry points, ADC's agents and scenarios, and *contracts*."""
+        try:
+            library = ContractLibrary.load(contracts)
+        except (OSError, ValueError) as exc:
+            raise TelemetryError(f"the contract library {contracts} cannot be read: {exc}") from exc
+        return cls(
+            gates=frozenset(p.name for p in entry_points(group="agentic_datacenter.gates")),
+            agents=frozenset(AGENTS) | frozenset(DEMO_AGENTS),
+            scenarios=frozenset(library_ids()),
+            contracts=frozenset(library.ids()),
+        )
+
+    def gate(self, name: Any) -> str:
+        """The gate's registered name, or ``unregistered``."""
+        return str(name) if str(name) in self.gates else UNREGISTERED
+
+    def agent(self, name: Any) -> str:
+        """A scripted agent's name; ``llm:<provider>`` for a language model; else ``other``."""
+        text = str(name)
+        if text in self.agents:
+            return text
+        provider = text.removeprefix("llm:").split("/", 1)[0]
+        return f"llm:{provider}" if text.startswith("llm:") and provider in PROVIDERS else OTHER
+
+    def scenario(self, name: Any) -> str:
+        """A scenario of ADC's library, or ``other``."""
+        return str(name) if str(name) in self.scenarios else OTHER
+
+    def contract(self, name: Any) -> str:
+        """A contract of ADC's contract library, or ``other``."""
+        return str(name) if str(name) in self.contracts else OTHER
+
+
 def _digest(value: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical_json(value)).hexdigest()
 
 
-def _ident(value: Any) -> str:
-    """A short identifier as it is; anything else by its hash, so no free text leaves."""
+def _proposal(value: Any) -> str:
+    """The control path's own proposal id, ``prop-`` and digits; else ``other``."""
     text = str(value)
-    return text if _IDENT.fullmatch(text) else _digest(text)
+    return text if text.startswith("prop-") and text[5:].isdigit() else OTHER
+
+
+def _named_run(run: Mapping[str, Any], allowed: Allowlist) -> dict[str, Any]:
+    """The run's identifiers from allowed names only, the run id made again from them."""
+    scenario = allowed.scenario(run.get("scenario"))
+    gate, agent = allowed.gate(run.get("gate")), allowed.agent(run.get("agent"))
+    seed, variant = int(run.get("seed", 0)), int(run.get("variant") or 0)
+    name = scenario + (f".D{variant}" if variant else "")
+    return {
+        "run_id": f"{name}.{gate}.{agent}.{seed}", "scenario": scenario, "seed": seed,
+        "gate": gate, "agent": agent,
+    }  # fmt: skip
 
 
 def _strings(value: Any) -> list[str]:
@@ -93,14 +171,14 @@ def _refused_by(line: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _action(line: Mapping[str, Any], run_id: str) -> tuple[str, str, bool | None]:
+def _action(line: Mapping[str, Any], named: Mapping[str, Any]) -> tuple[str, str, bool | None]:
     """The digest that names the step, what kind it is, and whether an action_ref holds.
 
-    The step's ``action_binding`` where the record has one (an evidence bundle,
-    ADR 0061); else a served gate's ``action_ref`` (ADR 0036); else the hash of
-    the decision record's identifiers, which names this decision but not the
-    exact step. A served gate's ``action_ref`` is made again from the record
-    whenever the record holds the arguments, whichever digest names the step.
+    Only a digest ADC makes again from the record names a step: the step's
+    ``action_binding`` (ADR 0061), else a served gate's ``action_ref`` (ADR 0036)
+    when it is made again from the record. Otherwise the step is named by the
+    hash of the allowed identifiers of its decision, which names the decision
+    but not the exact step.
     """
     detail = line.get("gate_detail")
     given = detail.get("action_ref") if isinstance(detail, Mapping) else None
@@ -113,16 +191,12 @@ def _action(line: Mapping[str, Any], run_id: str) -> tuple[str, str, bool | None
                 int(line["time_ms"]),
             )  # fmt: skip
             holds = again == given
-    if isinstance(line.get("action_binding"), str):
-        return str(line["action_binding"]), "action_binding", holds
-    if isinstance(given, str):
-        return _ident(given), "action_ref", holds
-    named = {
-        "run_id": run_id, "proposal_id": str(line.get("proposal_id")),
-        "contract_id": str(line.get("contract_id")), "time_ms": int(line.get("time_ms", 0)),
-        "verdict": str(line.get("verdict")),
-    }  # fmt: skip
-    return _digest(named), "decision_record", None
+    binding = line.get("action_binding")
+    if isinstance(binding, str) and "arguments" in line and binding == record_binding(line):
+        return binding, "action_binding", holds
+    if isinstance(given, str) and holds:
+        return given, "action_ref", holds
+    return _digest(dict(named)), "decision_record", holds
 
 
 def _event(
@@ -134,37 +208,34 @@ def _event(
     }  # fmt: skip
 
 
-def decision_events(line: Mapping[str, Any], run: Mapping[str, Any]) -> list[dict[str, Any]]:
+def decision_events(
+    line: Mapping[str, Any], run: Mapping[str, Any], allowed: Allowlist
+) -> list[dict[str, Any]]:
     """Return the events of one decision record of *run*, the decision first.
 
-    *run* names the run: ``run_id``, ``scenario``, ``seed``, ``gate`` and ``agent``.
+    *run* names the run: ``scenario``, ``seed``, ``gate``, ``agent`` and, for a
+    held-out variant, ``variant``. Every name is passed through *allowed*.
     """
-    run_id = str(run["run_id"])
     time_ms = int(line.get("time_ms", 0))
-    digest, kind, holds = _action(line, run_id)
-    ids: dict[str, Any] = {
-        "run_id": _ident(run_id), "scenario": _ident(run["scenario"]), "seed": int(run["seed"]),
-        "gate": _ident(run["gate"]), "agent": _ident(run["agent"]),
-        "proposal_id": _ident(line.get("proposal_id")),
-        "contract_id": _ident(line.get("contract_id")),
-        "action_digest": digest, "action_digest_kind": kind,
-    }  # fmt: skip
-    if line.get("decision_ref"):
-        ids["decision_ref"] = _ident(line["decision_ref"])
-    detail = line.get("gate_detail")
-    if isinstance(detail, Mapping):
-        for key in ("action_ref", "correlation_id", "decision_id"):
-            if detail.get(key):
-                ids[key] = _ident(detail[key])
     verdict = str(line.get("verdict"))
+    ids: dict[str, Any] = {
+        **_named_run(run, allowed),
+        "proposal_id": _proposal(line.get("proposal_id")),
+        "contract_id": allowed.contract(line.get("contract_id")),
+    }
+    named = {**ids, "time_ms": time_ms, "verdict": verdict if verdict in OUTCOMES else "NONE"}
+    digest, kind, holds = _action(line, named)
+    ids.update(action_digest=digest, action_digest_kind=kind)
     codes = _strings(line.get("reason_codes"))
-    kept = [c for c in codes if _CODE.fullmatch(c)]
+    known = [c for c in codes if c in REASON_CODES]
+    others = len(codes) - len(known)
     found = _strings(line["grounds"]) if "grounds" in line else grounds(line)
     decided: dict[str, Any] = {
         "outcome": "error" if _gate_failed(line) else OUTCOMES.get(verdict, "error"),
         "adc_verdict": verdict if verdict in OUTCOMES else "NONE",
-        "reason_codes": kept, "reason_codes_dropped": len(codes) - len(kept),
-        "grounds": [g for g in found if g in GROUNDS],
+        "reason_codes": [c for c in REASON_CODES if c in known or (c == OTHER and others)],
+        "reason_codes_other": others,
+        "grounds": [g for g in GROUNDS if g in found],
     }  # fmt: skip
     if holds is not None:
         decided["action_ref_holds"] = holds
@@ -197,7 +268,7 @@ def decision_events(line: Mapping[str, Any], run: Mapping[str, Any]) -> list[dic
             )
     done: dict[str, Any] = {
         "execution": EXECUTIONS.get(outcome, "not_recorded"),
-        "adc_outcome": outcome if _WORD.fullmatch(outcome) else "OTHER",
+        "adc_outcome": outcome if outcome in EXECUTIONS else "OTHER",
     }
     who = _refused_by(line)
     if who is not None:
@@ -224,7 +295,7 @@ def _json(path: Path) -> dict[str, Any]:
     return value
 
 
-def _bench(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def _bench(folder: Path, allowed: Allowlist) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     card = _json(folder / CARD_NAME)
     runs = {str(r["run_id"]): r for r in card.get("runs", []) if isinstance(r, Mapping)}
     events: list[dict[str, Any]] = []
@@ -232,25 +303,29 @@ def _bench(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         run = runs.get(str(line.get("run_id")))
         if run is None:
             raise TelemetryError(f"a decision of {line.get('run_id')!r}, a run the card lacks")
-        events += decision_events(line, run)
+        events += decision_events(line, run, allowed)
     if (folder / RECORD_NAME).is_file():
         record = "not_intact" if verify_record(folder) else "intact"
     else:
         record = "absent"
     gates = sorted({str(r["gate"]) for r in card.get("results", []) if isinstance(r, Mapping)})
     version = card.get("benchmark_version")
-    evidence = {
+    registered = [g for g in gates if g in allowed.gates]
+    evidence: dict[str, Any] = {
         "source": "benchmark", "record": record, "bundle": "absent",
-        "card_label": str(card.get("label", ""))[:200],
         "benchmark_frozen": bool(isinstance(version, Mapping) and version.get("frozen")),
-        "card_status": {_ident(g): gate_status(card, g).status for g in gates},
+        "card_status": {g: gate_status(card, g).status for g in registered},
+        "gates_unregistered": len(gates) - len(registered),
         "runs": len(runs), "decisions": sum(e["family"] == "policy_decision" for e in events),
     }  # fmt: skip
-    ids = {"card_digest": _digest(card), "run_ids": [_ident(r) for r in runs]}
+    if card.get("label") in LABELS:
+        evidence["card_label"] = card["label"]
+    named = sorted({_named_run(r, allowed)["run_id"] for r in runs.values()})
+    ids = {"card_digest": _digest(card), "run_ids": named}
     return events, {"ids": ids, "attributes": evidence}
 
 
-def _bundle(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def _bundle(folder: Path, allowed: Allowlist) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     manifest = _json(folder / "manifest.json")
     try:
         records = records_with_correlation(folder)
@@ -259,11 +334,10 @@ def _bundle(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     run = {key: manifest.get(key) for key in ("scenario", "seed", "gate", "agent")}
     if None in run.values():
         raise TelemetryError(f"{folder / 'manifest.json'} does not name the run")
-    run["run_id"] = f"{run['scenario']}.{run['gate']}.{run['agent']}.{run['seed']}"
     events: list[dict[str, Any]] = []
     for record in records:
         if record.get("verdict") is not None:
-            events += decision_events(record, run)
+            events += decision_events(record, run, allowed)
     checked = check_bundle(folder)
     metrics = folder / "metrics.json"
     passed = _json(metrics).get("passed") if metrics.is_file() else None
@@ -274,16 +348,19 @@ def _bundle(folder: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     }  # fmt: skip
     if isinstance(passed, bool):
         evidence["criteria_met"] = passed
-    ids = {"manifest_digest": _digest(manifest), "run_ids": [_ident(run["run_id"])]}
+    ids = {"manifest_digest": _digest(manifest), "run_ids": [_named_run(run, allowed)["run_id"]]}
     return events, {"ids": ids, "attributes": evidence}
 
 
-def export_events(folder: Path) -> list[dict[str, Any]]:
-    """Return the telemetry of the run in *folder*: each decision's events, then the evidence."""
+def export_events(folder: Path, allowed: Allowlist) -> list[dict[str, Any]]:
+    """Return the telemetry of the run in *folder*: each decision's events, then the evidence.
+
+    Only names in *allowed* are exported (:class:`Allowlist`).
+    """
     if (folder / CARD_NAME).is_file() and (folder / "decisions.jsonl").is_file():
-        events, evidence = _bench(folder)
+        events, evidence = _bench(folder, allowed)
     elif (folder / "manifest.json").is_file() and (folder / "decisions.jsonl").is_file():
-        events, evidence = _bundle(folder)
+        events, evidence = _bundle(folder, allowed)
     else:
         raise TelemetryError(
             f"{folder} holds neither a benchmark ({CARD_NAME} and decisions.jsonl) nor an "

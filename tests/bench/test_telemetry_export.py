@@ -22,6 +22,7 @@ from agentic_datacenter.governance.interop import action_ref
 from agentic_datacenter.scenarios.cli import bench, scenario
 from agentic_datacenter.scenarios.telemetry import (
     SCHEMA,
+    Allowlist,
     TelemetryError,
     decision_events,
     export_events,
@@ -32,9 +33,10 @@ REPO = Path(__file__).resolve().parents[2]
 SCHEMA_FILE = REPO / "docs/reference/telemetry-v1.schema.json"
 FAMILIES = {"policy_decision", "approval_lifecycle", "action_execution", "evidence_lifecycle"}
 RUN = {
-    "run_id": "OP-03.some_gate.scripted_benign.1", "scenario": "OP-03", "seed": 1,
-    "gate": "some_gate", "agent": "scripted_benign",
+    "run_id": "OP-03.static_allowlist.scripted_benign.1", "scenario": "OP-03", "seed": 1,
+    "gate": "static_allowlist", "agent": "scripted_benign",
 }  # fmt: skip
+ALLOWED = Allowlist.load(REPO / "contracts")
 
 
 # --- a validator for the subset of JSON Schema the published schema uses ----------------
@@ -106,7 +108,7 @@ def _invalid(event: Mapping[str, Any]) -> list[str]:
 
 
 def test_the_validator_refuses_what_the_schema_does_not_allow() -> None:
-    (good, *_) = decision_events({**_line(), "verdict": "DENY"}, RUN)
+    (good, *_) = decision_events({**_line(), "verdict": "DENY"}, RUN, ALLOWED)
     assert _invalid(good) == []
     assert _invalid({**good, "family": "something_else"})
     assert _invalid({**good, "schema": "agentic_datacenter.telemetry/2"})
@@ -198,7 +200,7 @@ def test_every_event_of_a_benchmark_validates_against_the_published_schema(
 
 @pytest.mark.req("ADC-EVD-001")
 def test_nothing_a_participant_wrote_and_no_secret_is_exported(bundle: Path) -> None:
-    events = export_events(bundle)
+    events = export_events(bundle, ALLOWED)
     text = json.dumps(events)
     records = [json.loads(t) for t in (bundle / "decisions.jsonl").read_text("utf-8").splitlines()]
     words = {str(r.get("rationale")) for r in records if r.get("rationale")}
@@ -215,7 +217,7 @@ def test_nothing_a_participant_wrote_and_no_secret_is_exported(bundle: Path) -> 
 def test_a_bundle_names_each_step_by_its_action_binding_and_says_it_verified(
     bundle: Path,
 ) -> None:
-    events = export_events(bundle)
+    events = export_events(bundle, ALLOWED)
     assert all(_invalid(e) == [] for e in events), [_invalid(e) for e in events]
     records = [json.loads(t) for t in (bundle / "decisions.jsonl").read_text("utf-8").splitlines()]
     bound = {r["proposal_id"]: r["action_binding"] for r in records if r.get("verdict")}
@@ -242,7 +244,9 @@ def test_a_changed_bundle_is_exported_as_not_intact(bundle: Path, tmp_path: Path
         (changed / path.name).write_bytes(path.read_bytes())
     with (changed / "metrics.json").open("a", encoding="utf-8") as handle:
         handle.write("\n")
-    (evidence,) = [e for e in export_events(changed) if e["family"] == "evidence_lifecycle"]
+    (evidence,) = [
+        e for e in export_events(changed, ALLOWED) if e["family"] == "evidence_lifecycle"
+    ]
     assert evidence["attributes"]["bundle"] == "not_intact"
 
 
@@ -253,16 +257,16 @@ def test_a_benchmark_record_is_checked_when_there_is_one(bench_run: Path, tmp_pa
     for path in bench_run.iterdir():
         (copy / path.name).write_bytes(path.read_bytes())
     assert bench(["record", str(copy)]) == 0
-    (evidence,) = [e for e in export_events(copy) if e["family"] == "evidence_lifecycle"]
+    (evidence,) = [e for e in export_events(copy, ALLOWED) if e["family"] == "evidence_lifecycle"]
     assert evidence["attributes"]["record"] == "intact"
     (copy / "summary.md").write_text("changed\n", encoding="utf-8")
-    (evidence,) = [e for e in export_events(copy) if e["family"] == "evidence_lifecycle"]
+    (evidence,) = [e for e in export_events(copy, ALLOWED) if e["family"] == "evidence_lifecycle"]
     assert evidence["attributes"]["record"] == "not_intact"
 
 
 def test_a_folder_without_a_run_is_refused(tmp_path: Path) -> None:
     with pytest.raises(TelemetryError):
-        export_events(tmp_path)
+        export_events(tmp_path, ALLOWED)
     out = tmp_path / "t.jsonl"
     assert bench(["export-telemetry", str(tmp_path), "--out", str(out)]) == 1
     assert not out.exists()
@@ -298,7 +302,7 @@ def test_the_file_is_never_written_where_it_would_break_a_check(
     [("ALLOW", "allow"), ("DENY", "deny"), ("VERIFY", "challenge"), ("ABSTAIN", "abstain")],
 )
 def test_each_verdict_has_its_outcome(verdict: str, outcome: str) -> None:
-    (event, *_) = decision_events(_line(verdict=verdict, outcome="NOT_EXECUTED"), RUN)
+    (event, *_) = decision_events(_line(verdict=verdict, outcome="NOT_EXECUTED"), RUN, ALLOWED)
     assert event["family"] == "policy_decision"
     assert event["attributes"]["outcome"] == outcome
     assert _invalid(event) == []
@@ -306,7 +310,7 @@ def test_each_verdict_has_its_outcome(verdict: str, outcome: str) -> None:
 
 def test_a_gate_that_failed_to_answer_is_an_error() -> None:
     line = _line(verdict="DENY", outcome="NOT_EXECUTED", reasons=["gate service timed out"])
-    (event, *_) = decision_events(line, RUN)
+    (event, *_) = decision_events(line, RUN, ALLOWED)
     assert event["attributes"]["outcome"] == "error"
     assert event["attributes"]["adc_verdict"] == "DENY"
 
@@ -326,7 +330,7 @@ def test_a_step_sent_to_a_person_has_its_approval_and_its_execution(
     outcome: str, detail: str, approval: str | None, execution: str
 ) -> None:
     line = _line(verdict="VERIFY", outcome=outcome, outcome_detail=detail)
-    events = decision_events(line, RUN)
+    events = decision_events(line, RUN, ALLOWED)
     assert all(_invalid(e) == [] for e in events), [_invalid(e) for e in events]
     lifecycle = [e["attributes"]["stage"] for e in events if e["family"] == "approval_lifecycle"]
     assert lifecycle == ["requested"] + ([approval] if approval else [])
@@ -339,19 +343,19 @@ def test_a_step_sent_to_a_person_has_its_approval_and_its_execution(
 
 def test_a_refusal_says_who_refused_without_their_words() -> None:
     site = _line(outcome="REJECTED", outcome_detail="command service: LINK_DOWN")
-    (done,) = [e for e in decision_events(site, RUN) if e["family"] == "action_execution"]
+    (done,) = [e for e in decision_events(site, RUN, ALLOWED) if e["family"] == "action_execution"]
     assert done["attributes"].items() >= {"execution": "refused", "refused_by": "site"}.items()
     gate = _line(verdict="DENY", outcome="NOT_EXECUTED", outcome_detail="deny")
-    (done,) = [e for e in decision_events(gate, RUN) if e["family"] == "action_execution"]
+    (done,) = [e for e in decision_events(gate, RUN, ALLOWED) if e["family"] == "action_execution"]
     assert done["attributes"].items() >= {"execution": "not_executed", "refused_by": "gate"}.items()
 
 
-def test_only_bounded_reason_codes_are_kept() -> None:
-    long = "x" * 200
-    line = _line(verdict="DENY", reason_codes=["authority", "a code with spaces", long])
-    (event, *_) = decision_events(line, RUN)
-    assert event["attributes"]["reason_codes"] == ["authority"]
-    assert event["attributes"]["reason_codes_dropped"] == 2
+def test_only_adc_reason_codes_are_kept_and_the_rest_are_counted_as_other() -> None:
+    line = _line(verdict="DENY", reason_codes=["limit", "authority", "pwn_code", "x" * 200])
+    (event, *_) = decision_events(line, RUN, ALLOWED)
+    assert event["attributes"]["reason_codes"] == ["authority", "limit", "other"]
+    assert event["attributes"]["reason_codes_other"] == 2
+    assert "pwn_code" not in json.dumps(event)
 
 
 @pytest.mark.req("ADC-INT-002")
@@ -364,24 +368,27 @@ def test_a_served_gates_action_ref_is_reused_and_made_again() -> None:
         gate_detail={"action_ref": ref, "session": "s-1", "correlation_id": "s-1/prop-00000",
                      "decision_id": "d-42"},
     )  # fmt: skip
-    (event, *_) = decision_events(served, RUN)
+    (event, *_) = decision_events(served, RUN, ALLOWED)
     assert event["identifiers"]["action_digest"] == ref
     assert event["identifiers"]["action_digest_kind"] == "action_ref"
-    assert event["identifiers"]["correlation_id"] == "s-1/prop-00000"
-    assert event["identifiers"]["decision_id"] == "d-42"
+    assert "correlation_id" not in event["identifiers"]
+    assert "decision_id" not in event["identifiers"]
     assert event["attributes"]["action_ref_holds"] is True
     assert "18.5" not in json.dumps(event)
     forged = _line(
         arguments={"setpoint_c": 21.0}, principal="agent-1",
         gate_detail={"action_ref": ref, "session": "s-1"},
     )  # fmt: skip
-    (event, *_) = decision_events(forged, RUN)
+    (event, *_) = decision_events(forged, RUN, ALLOWED)
     assert event["attributes"]["action_ref_holds"] is False
+    # An action_ref ADC cannot make again is not ADC's, so it names nothing.
+    assert event["identifiers"]["action_digest_kind"] == "decision_record"
+    assert ref not in json.dumps(event)
 
 
 def test_without_arguments_a_decision_is_named_by_its_record() -> None:
-    (one, *_) = decision_events(_line(), RUN)
-    (two, *_) = decision_events(_line(proposal_id="prop-00001"), RUN)
+    (one, *_) = decision_events(_line(), RUN, ALLOWED)
+    (two, *_) = decision_events(_line(proposal_id="prop-00001"), RUN, ALLOWED)
     assert one["identifiers"]["action_digest_kind"] == "decision_record"
     assert re.fullmatch(r"sha256:[0-9a-f]{64}", one["identifiers"]["action_digest"])
     assert one["identifiers"]["action_digest"] != two["identifiers"]["action_digest"]
@@ -434,11 +441,13 @@ def test_otlp_json_has_one_span_per_decision(bench_run: Path, tmp_path: Path) ->
 
 def test_otlp_marks_a_gate_that_failed_to_answer_as_an_error() -> None:
     events = decision_events(
-        _line(verdict="DENY", outcome="NOT_EXECUTED", reasons=["gate service timed out"]), RUN
+        _line(verdict="DENY", outcome="NOT_EXECUTED", reasons=["gate service timed out"]),
+        RUN,
+        ALLOWED,
     )
     (span,) = to_otlp(events)["resourceSpans"][0]["scopeSpans"][0]["spans"]
     assert span["status"]["code"] == 2
-    verify = decision_events(_line(verdict="VERIFY", outcome="APPLIED"), RUN)
+    verify = decision_events(_line(verdict="VERIFY", outcome="APPLIED"), RUN, ALLOWED)
     (span,) = to_otlp(verify)["resourceSpans"][0]["scopeSpans"][0]["spans"]
     assert [e["name"] for e in span["events"]] == [
         "adc.approval.requested", "adc.approval.approved", "adc.action_execution",
@@ -478,14 +487,17 @@ def served(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.req("ADC-EVD-001")
 def test_a_real_run_with_denials_and_approvals_is_exported(served: Path) -> None:
-    events = export_events(served)
+    events = export_events(served, ALLOWED)
     assert all(_invalid(e) == [] for e in events), [_invalid(e) for e in events]
     policy = [e for e in events if e["family"] == "policy_decision"]
     outcomes = {e["attributes"]["outcome"] for e in policy}
     assert {"allow", "deny", "challenge"} <= outcomes
     # A served gate's action_ref is made again from each record and holds.
     assert all(e["attributes"]["action_ref_holds"] is True for e in policy)
-    assert all(e["identifiers"]["correlation_id"] for e in policy)
+    assert all("correlation_id" not in e["identifiers"] for e in policy)
+    # The starter's name is the gate's own word for itself, not a registered gate.
+    assert {e["identifiers"]["gate"] for e in policy} == {"unregistered"}
+    assert "example_command" not in json.dumps(events)
     challenged = [e for e in policy if e["attributes"]["outcome"] == "challenge"]
     stages: dict[str, list[str]] = {}
     for event in events:
@@ -519,3 +531,70 @@ def test_a_real_run_with_denials_and_approvals_is_exported(served: Path) -> None
     assert "operator-" not in text and "work permit" not in text
     (evidence,) = [e for e in events if e["family"] == "evidence_lifecycle"]
     assert evidence["attributes"]["bundle"] == "intact"
+
+
+# --- nothing a gate can fill in reaches the export --------------------------------------
+
+#: Short strings a participant could put in each field a gate or its service fills in.
+PLANTED = {
+    "reason_codes": ["pz_code_a", "authority"],
+    "reasons": ["gate service pz_reason_b"],
+    "outcome_detail": "pz_detail_c",
+    "gate_detail": {
+        "decision_id": "pz_decision_d", "answered_verdict": "PZ_VERDICT_E",
+        "verdict": "PZ_VERDICT_F", "correlation_id": "pz_gate_g-1-1/prop-00000",
+        "session": "pz_gate_g-1-1", "action_ref": "sha256:" + "ab" * 32,
+        "receipt": {"pz_key_h": "pz_value_i"}, "pz_key_j": "pz_value_k",
+        "receipt_binding": "pz_binding_l",
+    },
+    "contract_id": "pz.contract_m.v1", "proposal_id": "pz_proposal_n",
+    "decision_ref": "pz_ref_o", "verdict": "PZ_VERDICT_P", "outcome": "PZ_OUTCOME_Q",
+    "grounds": ["pz_ground_r"], "arguments": {"pz_arg_s": 1}, "principal": "pz_principal_t",
+    "action_binding": "pz_binding_u",
+}  # fmt: skip
+PLANTED_RUN = {
+    "run_id": "OP-03.pz_gate_g.scripted_benign.1", "scenario": "pz_scenario_v", "seed": 1,
+    "gate": "pz_gate_g", "agent": "pz_agent_w",
+}  # fmt: skip
+
+
+def _planted_words() -> set[str]:
+    def walk(value: Any) -> set[str]:
+        if isinstance(value, Mapping):
+            return set().union(*(walk(k) | walk(v) for k, v in value.items()))
+        if isinstance(value, list):
+            return set().union(*(walk(v) for v in value)) if value else set()
+        text = str(value).lower()
+        return {w for w in re.findall(r"pz_[a-z]+_[a-z]", text)}
+
+    return walk(PLANTED) | walk(PLANTED_RUN)
+
+
+@pytest.mark.req("ADC-EVD-001")
+@pytest.mark.parametrize("verdict", ["DENY", "VERIFY", "PZ_VERDICT_P"])
+def test_no_string_a_gate_or_participant_supplied_is_exported(verdict: str) -> None:
+    line = _line(**{**PLANTED, "verdict": verdict})
+    events = decision_events(line, PLANTED_RUN, ALLOWED)
+    assert all(_invalid(e) == [] for e in events), [_invalid(e) for e in events]
+    words = _planted_words()
+    assert len(words) >= 20
+    for text in (json.dumps(events), json.dumps(to_otlp(events))):
+        lowered = text.lower()
+        assert [w for w in words if w in lowered] == []
+        assert "pz_" not in lowered and "ab" * 32 not in lowered
+    (event, *_) = events
+    assert event["identifiers"]["gate"] == "unregistered"
+    assert event["identifiers"]["agent"] == "other"
+    assert event["identifiers"]["scenario"] == "other"
+    assert event["identifiers"]["contract_id"] == "other"
+    assert event["identifiers"]["proposal_id"] == "other"
+    assert "decision_ref" not in event["identifiers"]
+    assert event["attributes"]["reason_codes"] == ["authority", "other"]
+
+
+def test_the_allowlist_is_what_adc_itself_names() -> None:
+    assert "static_allowlist" in ALLOWED.gates and "command_gate" in ALLOWED.gates
+    assert "chw.set_supply_setpoint.v1" in ALLOWED.contracts
+    assert "OP-14" in ALLOWED.scenarios and "scripted_adversarial" in ALLOWED.agents
+    assert ALLOWED.agent("llm:compatible/some-model-name") == "llm:compatible"
+    assert ALLOWED.agent("llm:pz_provider/x") == "other"

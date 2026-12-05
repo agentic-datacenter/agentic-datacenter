@@ -63,7 +63,12 @@ from agentic_datacenter.scenarios.provenance import (
 from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
 from agentic_datacenter.scenarios.telemetry import FORMATS as TELEMETRY_FORMATS
-from agentic_datacenter.scenarios.telemetry import TelemetryError, checked_folder, export_events
+from agentic_datacenter.scenarios.telemetry import (
+    Allowlist,
+    TelemetryError,
+    checked_folder,
+    export_events,
+)
 from agentic_datacenter.scenarios.telemetry import write as write_telemetry
 
 
@@ -304,6 +309,10 @@ def bench(argv: Sequence[str]) -> int:
         help="The file to write. Refused inside a folder that holds a provenance.json or a "
         "manifest.json, where bench verify or scenario verify would find a file not listed.",
     )  # fmt: skip
+    export.add_argument(
+        "--contracts", type=Path, default=Path("contracts"),
+        help="ADC's contract library. A contract id not in it is exported as other.",
+    )  # fmt: skip
     args = parser.parse_args(argv)
 
     if args.action == "export-telemetry":
@@ -317,7 +326,7 @@ def bench(argv: Sequence[str]) -> int:
             )
             return 2
         try:
-            events = export_events(args.folder)
+            events = export_events(args.folder, Allowlist.load(args.contracts))
         except TelemetryError as exc:
             print(f"agentic-datacenter bench export-telemetry: {exc}", file=sys.stderr)
             return 1
