@@ -98,3 +98,29 @@ def test_the_exit_code_hook_denies_a_write_above_its_bound(
     assert dict(decision.detail)["answered_by"] == "exit_code"
     if verdict is Verdict.DENY:
         assert "above 20" in decision.reasons[0]
+
+
+def test_an_exit_2_without_a_refusal_counts_as_a_failure_to_answer_not_a_refusal(
+    tmp_path: Path,
+) -> None:
+    from agentic_datacenter.governance.contracts import ContractLibrary
+    from agentic_datacenter.scenarios.harness import fairness_counts
+
+    script = tmp_path / "hook.py"
+    script.write_text("import sys\nsys.stdin.read()\nsys.exit(2)\n", encoding="utf-8")
+    gate = CommandGate(shlex.join([sys.executable, str(script)]), exit_codes=True)
+    decision = gate.evaluate(
+        Proposal("example", "chw.set_supply_setpoint.v1", {"setpoint_c": 18.5}),
+        PremiseSnapshot(
+            time_ms=1000, contract_known=True, approval="none",
+            writes=(BoundedWrite("cooling.chw_plant[CHW].chws_sp_c", 18.5, 18.0),),
+        ),
+        AuthenticatedActor("fixture-agent", "fixture-credential"),
+    )  # fmt: skip
+    record = {
+        "outcome": "NOT_EXECUTED", "verdict": decision.verdict.value,
+        "reasons": list(decision.reasons), "contract_id": decision.contract_id,
+    }  # fmt: skip
+    counts = fairness_counts([record], ContractLibrary.load(REPO / "contracts"))
+    assert counts["gate_service_failures"] == 1
+    assert counts["verdict_deny"] == 0 and counts["verdict_abstain"] == 1

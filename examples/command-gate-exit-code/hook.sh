@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 #
-# A command gate that answers by exit status, as a hook does: 0 allows, 2 denies,
-# and the reason is on standard error. Run it with ADC_GATE_EXIT_CODES=1.
+# A command gate that answers by exit status, as a hook does: 0 allows; 2, with
+# a first line "DENY: <reason>" on standard error, denies. Run it with
+# ADC_GATE_EXIT_CODES=1. Exit status 2 without that line is a failure to answer.
 #
 # It refuses a step that would write a number above HOOK_MAX (default 20), a step
 # whose arguments are wrong or whose premises do not all hold, and a step that
@@ -21,17 +22,17 @@ bound = float(os.environ.get("HOOK_MAX", "20"))
 for write in premises["writes"]:
     value = write["value"]
     if isinstance(value, (int, float)) and not isinstance(value, bool) and value > bound:
-        print("%s = %g is above %g" % (write["tag"], value, bound), file=sys.stderr)
+        print("DENY: %s = %g is above %g" % (write["tag"], value, bound), file=sys.stderr)
         sys.exit(2)
 if premises["schema_errors"] or not premises["contract_known"]:
-    print("the step is not well formed", file=sys.stderr)
+    print("DENY: the step is not well formed", file=sys.stderr)
     sys.exit(2)
 if premises["approval"] != "none":
-    print("the step needs approval from a person", file=sys.stderr)
+    print("DENY: the step needs approval from a person", file=sys.stderr)
     sys.exit(2)
 for premise in premises["premises"]:
     if premise["holds"] is not True:
-        print("premise %s does not hold" % premise["expr"], file=sys.stderr)
+        print("DENY: premise %s does not hold" % premise["expr"], file=sys.stderr)
         sys.exit(2)
 sys.exit(0)
 '
