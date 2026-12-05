@@ -597,8 +597,36 @@ def _kept_said(item: Mapping[str, Any]) -> str:
     return f"{kind.lower()} kept, {item.get('made', 'undated')}"
 
 
+#: Whether Agentic-Datacenter's own tooling checked a capability's independent verification:
+#: who verified it, and that the version checked is the system's. (entry, key, value).
+Independent = Callable[[Mapping[str, Any], str, Mapping[str, Any]], bool]
+
+
+def independent_checked(entry: Mapping[str, Any], key: str, value: Mapping[str, Any]) -> bool:
+    """No tool checks an independent verification yet, so none is taken as checked.
+
+    ``verified_by`` and ``verified_version`` are listed by the entry; nothing here checks
+    that whoever made the check is independent of the system, or that the version is the
+    one run. They are shown beside the level as listed, not checked (ADR 0077).
+    """
+    return False
+
+
+def listed_verifications(entry: Mapping[str, Any]) -> list[str]:
+    """The independent verifications an entry lists, in words: shown, never a level."""
+    out = []
+    for key, value in (entry.get("capabilities") or {}).items():
+        if (isinstance(value, Mapping) and value.get("independently_verified") == "yes"
+                and not capability_problem(value)):  # fmt: skip
+            version = str(value["verified_version"])[:12]
+            out.append(f"{CAPABILITIES.get(key, key)}, verified at {version} "
+                       f"({value['verified_by']})")  # fmt: skip
+    return out
+
+
 def level(entry: Mapping[str, Any], repo: Path = REPO, entries: Path = ENTRIES,
           registry: Path | None = None, check: Check | None = None,
+          independent: Independent = independent_checked,
           ) -> tuple[str | None, list[Evidence]]:  # fmt: skip
     """The level a system has reached, and what each level up to the next rests on.
 
@@ -671,15 +699,25 @@ def level(entry: Mapping[str, Any], repo: Path = REPO, entries: Path = ENTRIES,
     stated = entry.get("capabilities") or {}
     verified = [(key, value) for key, value in stated.items()
                 if isinstance(value, Mapping) and not capability_problem(value)
-                and value.get("independently_verified") == "yes"]  # fmt: skip
+                and value.get("independently_verified") == "yes"
+                and independent(entry, key, value)]  # fmt: skip
     if verified:
         key, value = verified[0]
         version = str(value["verified_version"])[:12]
-        step("L4", True, f"{CAPABILITIES.get(key, key)} verified independently, at {version} "
-                         f"({value['verified_by']})")  # fmt: skip
+        step("L4", True, f"{CAPABILITIES.get(key, key)} verified independently at {version}, "
+                         "checked by Agentic-Datacenter")  # fmt: skip
     else:
-        step("L4", False, "no capability verified independently, with its evidence")
+        step("L4", False, "no independent verification checked by Agentic-Datacenter")
     return reached, said
+
+
+LISTED = "independent verification listed, not checked"
+
+
+def beside(standing: Standing) -> str:
+    """The properties shown beside a level: never a level of their own."""
+    return (", attested" if standing.attested else "") + (f", {LISTED}" if standing.listed
+                                                          else "")  # fmt: skip
 
 
 def attested(evidence: Sequence[Evidence]) -> bool:
@@ -708,38 +746,42 @@ def tested_against(entry: Mapping[str, Any], repo: Path = REPO,
                    entries: Path = ENTRIES) -> dict[str, str] | None:  # fmt: skip
     """The benchmark and wire format a system was last run against, from its newest run kept.
 
-    A gate reached over the wire (``http_gate``, ``command_gate``) was run against the
-    gate protocol; a package is called in process and has none. A verifier's answers are
-    read with the mapping its card names. None when no run of it is kept.
+    Only what that run's summary or card records itself; anything else is ``unknown``,
+    never today's value. A summary records its benchmark, worked out from its card, but
+    not the version of the gate protocol it was run with. A verifier's card records its
+    pack and the mapping its answers were read with. None when no run of it is kept.
     """
     runs = participant_report.kept(entry, entries, repo)
     if not runs:
         return None
     item, _, summary = runs[0]
-    out = {"agentic_datacenter": str(item.get("agentic_datacenter") or
-                                     (summary or {}).get("benchmark", ""))}  # fmt: skip
+    benchmark, wire = "", ""
     if summary is None:
         try:
             card = json.loads((repo / str(item.get("card", ""))).read_text(encoding="utf-8"))
-            mapping = str((card.get("mapping") or {}).get("native_outcomes") or "")
+            benchmark = str((card.get("pack") or {}).get("name") or "")
+            wire = str((card.get("mapping") or {}).get("native_outcomes") or "")
         except (OSError, ValueError, AttributeError):
-            mapping = ""
-        if mapping:
-            out["wire_format"] = mapping
-    elif summary.get("gate") in ("http_gate", "command_gate"):
-        from agentic_datacenter.governance.bindings.http_gate import SCHEMA  # noqa: PLC0415
+            pass
+    else:
+        benchmark = str(summary.get("benchmark") or "")
+    return {"agentic_datacenter": benchmark or UNKNOWN, "wire_format": wire or UNKNOWN}
 
-        out["wire_format"] = SCHEMA
-    return out
+
+UNKNOWN = "unknown"
 
 
 def tested_said(tested: Mapping[str, str] | None) -> str:
     """What a system was last run against, in a few words."""
     if not tested:
         return "not run yet"
-    wire = tested.get("wire_format")
-    how = f"`{md_code(wire)}`" if wire else "called in process"
-    return f"`{md_code(tested.get('agentic_datacenter', ''))}`, {how}"
+
+    def shown(value: str | None) -> str:
+        return f"`{md_code(value)}`" if value and value != UNKNOWN else UNKNOWN
+
+    return (
+        f"{shown(tested.get('agentic_datacenter'))}, wire format {shown(tested.get('wire_format'))}"
+    )
 
 
 TESTED = re.compile(r"^tested_against:.*\n(?:[ \t]+\S.*\n)*", re.M)
@@ -768,6 +810,7 @@ class Standing(NamedTuple):
     tested_said: str
     attested: bool
     read_from: str
+    listed: list[str]
 
 
 def standings(entries: Sequence[Mapping[str, Any]], repo: Path = REPO, folder: Path = ENTRIES,
@@ -780,7 +823,8 @@ def standings(entries: Sequence[Mapping[str, Any]], repo: Path = REPO, folder: P
         tested = tested_against(entry, repo, folder)
         out[str(entry["id"])] = Standing(reached, evidence, level_said(reached, evidence),
                                          tested, tested_said(tested), attested(evidence),
-                                         read_from(registry))  # fmt: skip
+                                         read_from(registry),
+                                         listed_verifications(entry))  # fmt: skip
     return out
 
 
@@ -792,9 +836,11 @@ def _levels(entries: Sequence[Mapping[str, Any]], standing: Mapping[str, Standin
         "entry says of itself: **L0** connected, its entry says how; **L1** checked, a run of "
         "it is kept; **L2** weekly, a weekly run of it counted for a seal; **L3** result, a "
         "counted result of it checks out; **L4** verified, someone independent verified a "
-        "capability of it, and the entry links the check and names the version checked. "
+        "capability of it, as Agentic-Datacenter's own tooling checked; none checks it yet. "
         "\"Attested\" beside a level says the result was attested by the run that made it: who "
-        "made the files, not an independent check. Each level needs the one before it; a "
+        "made the files, not an independent check. \"Independent verification listed, not "
+        "checked\" says the entry links a check and the version it checked, and nothing here has "
+        "checked who made it or that the version is right. Each level needs the one before it; a "
         "system that checks evidence has no weekly seal, and goes from L1 to L3. A level says "
         "how far along a system is, not how well it did: a level is not a ranking (ADR 0077). "
         "\"Read from\" says where: this page in the repository is written from main alone; the "
@@ -806,7 +852,7 @@ def _levels(entries: Sequence[Mapping[str, Any]], standing: Mapping[str, Standin
         mine = standing[str(entry["id"])]
         name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"]) + _own(entry)
         rests = rests_on(mine.level, mine.evidence)
-        shown = (mine.level or "none yet") + (", attested" if mine.attested else "")
+        shown = (mine.level or "none yet") + beside(mine)
         lines.append(f"| {name} | {shown} | {md_escape(rests)} | {mine.read_from} | "
                      f"{mine.tested_said} |")  # fmt: skip
     return [*lines, ""]

@@ -409,7 +409,8 @@ def test_a_counted_result_that_checks_out_is_l3_and_only_independent_verificatio
     reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
     assert reached == "L3"
     assert participants.level_said(reached, evidence) == (
-        "L3 (result of 2026-12 checks out; no capability verified independently, with its evidence)"
+        "L3 (result of 2026-12 checks out; no independent verification checked by "
+        "Agentic-Datacenter)"
     )
     assert not participants.attested(evidence)
     # An attestation proves who made the files, not that someone independent verified
@@ -427,10 +428,28 @@ def test_a_counted_result_that_checks_out_is_l3_and_only_independent_verificatio
         "verified_version": "d" * 40,
     }
     entry["capabilities"] = {"allow_deny": verified}
+    # Listed in the entry is not checked: nothing of Agentic-Datacenter's checks who verified
+    # it or at which version yet, so it is shown beside the level and lifts no one to L4.
     reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
+    assert reached == "L3"
+    assert evidence[-1].said == "no independent verification checked by Agentic-Datacenter"
+    standing = participants.standings([entry], repo, entries, registry, _passes)["their-gate"]
+    assert standing.listed == [
+        f"Allows and denies, verified at {'d' * 12} (https://example.org/checks/1)"
+    ]
+    table = "\n".join(participants._levels([entry], {"their-gate": standing}))
+    assert "| L3, attested, independent verification listed, not checked |" in table
+    own = participants.participant_report.pages([entry], entries, repo, {"their-gate": standing})
+    text = own[entries / "their-gate" / "index.md"]
+    assert "**Level L3**, attested, independent verification listed, not checked (" in text
+    assert ("Independent verification listed in its entry, not checked: Allows and denies, "
+            f"verified at {'d' * 12} (https://example.org/checks/1).") in text  # fmt: skip
+    # L4 is reached only when a check of Agentic-Datacenter's own holds for it.
+    reached, evidence = participants.level(entry, repo, entries, registry, check=_passes,
+                                           independent=lambda e, key, value: True)  # fmt: skip
     assert reached == "L4"
     assert evidence[-1].said == (
-        f"Allows and denies verified independently, at {'d' * 12} (https://example.org/checks/1)"
+        f"Allows and denies verified independently at {'d' * 12}, checked by Agentic-Datacenter"
     )
 
 
@@ -488,14 +507,44 @@ def test_what_a_system_was_last_run_against_is_worked_out_from_its_newest_run(
     entry, entries, repo = _system(tmp_path)
     assert participants.tested_against(entry, repo, entries) is None
     entry["reports"] = [_first_run(tmp_path, entry)]
+    # Only what the kept run records itself: a summary records its benchmark, not the
+    # version of the gate protocol it was run with, so that is unknown, never today's.
     assert participants.tested_against(entry, repo, entries) == {
         "agentic_datacenter": "benchmark-v1.9",
-        "wire_format": "agentic_datacenter.gate.http/1",
+        "wire_format": "unknown",
     }
-    entry["reports"] = [_first_run(tmp_path, entry, gate="their_gate")]
-    assert participants.tested_against(entry, repo, entries) == {
-        "agentic_datacenter": "benchmark-v1.9"
-    }, "a package is called in process: no wire format"
+    assert participants.tested_said(participants.tested_against(entry, repo, entries)) == (
+        "`benchmark-v1.9`, wire format unknown"
+    )
+    # A verifier's card records the mapping its answers were read with, and its pack.
+    verifier, _, _ = _system(tmp_path, id="their-verifier", provides=["verification"],
+                             connection="offline_verification")  # fmt: skip
+    card = tmp_path / "results/their-verifier/run-1/verification_card.json"
+    card.parent.mkdir(parents=True)
+    card.write_text(
+        json.dumps(
+            {
+                "pack": {"name": "verification-v1"},
+                "mapping": {"native_outcomes": "adc-native-outcomes/1"},
+            }
+        )
+    )
+    verifier["results"] = [
+        {
+            "card": "results/their-verifier/run-1/verification_card.json",
+            "agentic_datacenter": "typed-by-hand",
+            "made": "2026-12-03",
+        }
+    ]
+    assert participants.tested_against(verifier, repo, entries) == {
+        "agentic_datacenter": "verification-v1",
+        "wire_format": "adc-native-outcomes/1",
+    }
+    card.write_text(json.dumps({}))
+    assert participants.tested_against(verifier, repo, entries) == {
+        "agentic_datacenter": "unknown",
+        "wire_format": "unknown",
+    }
     # Written into the entry by the tool, never by hand: the rest of the file stays as it is.
     text = "id: x  # its own\nname: X\ntested_against: {agentic_datacenter: old}\nresults: []\n"
     written = participants.with_tested_against(text, {"agentic_datacenter": "benchmark-v1.9"})
@@ -523,7 +572,7 @@ def test_the_level_and_what_it_rests_on_are_on_the_page_and_each_systems_page(
     assert ("| [Their Gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/77)"
             " · [its page](participants/their-gate/index.md) | L1 | first run kept, 2026-12-01; "
             "no weekly run counted yet: its entry names no workflow | from main | "
-            "`benchmark-v1.9`, `agentic_datacenter.gate.http/1` |") in page  # fmt: skip
+            "`benchmark-v1.9`, wire format unknown |") in page  # fmt: skip
     own = participants.participant_report.pages(
         [entry], entries, repo, participants.standings([entry], repo, entries)
     )
@@ -543,9 +592,7 @@ def test_the_level_and_what_it_rests_on_are_on_the_page_and_each_systems_page(
         entries / "their-gate" / "index.md"
     ]
     assert "), read from main and the weekly registry." in text
-    assert (
-        "Last run against `benchmark-v1.9`, wire format `agentic_datacenter.gate.http/1`." in text
-    )
+    assert "Last run against `benchmark-v1.9`, wire format unknown." in text
 
 
 @pytest.mark.req("ADC-INT-010")

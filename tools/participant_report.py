@@ -593,7 +593,7 @@ def standing_lines(standing: Any) -> list[str]:
 
     head = f"**Level {standing.level}**" if standing.level else "**No level yet**"
     rests = participants.rests_on(standing.level, standing.evidence)
-    head += ", attested" if standing.attested else ""
+    head += participants.beside(standing)
     lines = [f"{head} ({md_escape(rests)}), read {standing.read_from}. How far along it is, "
              "from evidence this project keeps; a level is not a ranking ([the levels]"
              "(../../../design/adr/0077-participant-levels.md)).", ""]  # fmt: skip
@@ -602,12 +602,17 @@ def standing_lines(standing: Any) -> list[str]:
                  "someone independent checked them" if e.attested else "")
               for e in standing.evidence]  # fmt: skip
     lines.append("")
-    tested = standing.tested
-    if tested:
-        wire = tested.get("wire_format")
-        how = (f", wire format `{md_code(wire)}`" if wire
-               else ", called in process (no wire format)")  # fmt: skip
-        lines += [f"Last run against `{md_code(tested.get('agentic_datacenter', ''))}`{how}.", ""]
+    if standing.listed:
+        lines += [
+            "Independent verification listed in its entry, not checked: "
+            + "; ".join(md_escape(v) for v in standing.listed)
+            + ". Nothing here has "
+            "checked who made it or that the version is right, so it is no level.",
+            "",
+        ]
+    if standing.tested:
+        lines += [f"Last run against {participants.tested_said(standing.tested)}. Only what "
+                  "its run recorded itself; the rest is unknown.", ""]  # fmt: skip
     return lines
 
 

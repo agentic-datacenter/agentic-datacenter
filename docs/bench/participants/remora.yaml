@@ -62,3 +62,4 @@ findings:
       card: results/remora/benchmark-v1.7-statements-only/result_card.json
 tested_against:  # written by tools/participants.py from its newest run kept
   agentic_datacenter: benchmark-v1.7
+  wire_format: unknown

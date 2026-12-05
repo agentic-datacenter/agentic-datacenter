@@ -10,7 +10,7 @@ Enrolled 2026-11-29 ([registration](https://github.com/agentic-datacenter/agenti
 - L1: first run kept, 2026-12-01
 - L2: weekly seals not read here
 
-Last run against `benchmark-v1.9`, wire format `agentic_datacenter.gate.http/1`.
+Last run against `benchmark-v1.9`, wire format unknown. Only what its run recorded itself; the rest is unknown.
 
 ## Kinds of run
 

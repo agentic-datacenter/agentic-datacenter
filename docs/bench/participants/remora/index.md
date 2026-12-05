@@ -10,7 +10,7 @@ Enrolled 2026-11-27 ([registration](https://github.com/agentic-datacenter/agenti
 - L1: result kept, 2026-11-29
 - L2: weekly seals not read here
 
-Last run against `benchmark-v1.7`, called in process (no wire format).
+Last run against `benchmark-v1.7`, wire format unknown. Only what its run recorded itself; the rest is unknown.
 
 ## Kinds of run
 
