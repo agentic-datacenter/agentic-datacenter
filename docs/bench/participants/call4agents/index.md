@@ -20,7 +20,7 @@ For each capability the entry declares, of those a scenario run tests. A scenari
 | Reads the premises | a result here shows it: 5 scenarios tell it apart (AD-24, OP-22, RC-01, RC-02, RC-03) |
 | Keeps state between requests | 6 scenarios touch it (AD-04, AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
 | Authorizes execution itself | no scenario of the library tests it: a result here says nothing of it |
-| Verifies signed exact steps | a result here shows it: 2 scenarios tell it apart (AD-23, OP-21) |
+| Verifies signed exact steps | 2 scenarios touch it (AD-23, OP-21), but no scenario tells it apart yet: a pass does not show it |
 
 ## Kinds of run
 
