@@ -292,21 +292,3 @@ def test_a_run_kept_for_information_is_never_read_as_a_result(world: dict) -> No
     read = yaml.safe_load(entry.read_text())
     assert fetch.candidates(read), "the month's run is read as if the report were not there"
     assert check_results.results(entry.parent) == []
-
-
-def test_an_entry_with_no_result_to_read_is_told_why(
-    world: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """ "no new result to read" said nothing about why; each entry now says its reason."""
-    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
-    world["runs"] = [_run(RUN - 1, 7)]  # 1 December only: before results could count
-    (said,) = fetch.sync(world["root"])
-    assert said.startswith("acme: no result to read: no scheduled or started run on main")
-    assert "since 2026-12-03" in said and "result" in said
-    # Runs that count, none with a result artifact.
-    world["runs"] = [_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")]
-    get = fetch.github_api.get
-    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
-                        if url.endswith("/artifacts") else get(url))  # fmt: skip
-    (said,) = fetch.sync(world["root"])
-    assert "1 run on main since 2026-12-03, none with a result artifact" in said

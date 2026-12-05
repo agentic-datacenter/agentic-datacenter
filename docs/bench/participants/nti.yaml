@@ -40,3 +40,6 @@ reports:
     run: https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/runs/46726839646
     made: '2026-12-01'
     version: 092f5e6e4b3a16094f0aa52cfe0505929a8d2bac
+tested_against:  # written by tools/participants.py from its newest run kept
+  agentic_datacenter: benchmark-v1.9
+  wire_format: unknown
