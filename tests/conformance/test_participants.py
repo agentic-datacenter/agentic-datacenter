@@ -299,3 +299,213 @@ def test_an_enrolled_gate_on_github_names_where_its_workflow_runs() -> None:
         ci = entry.get("ci") or {}
         assert ci.get("repository") == repository, f"{path.name}: no ci: for {repository}"
         assert ci.get("workflow") == "agentic-datacenter.yml", path.name
+
+
+# --- Levels: how far along the journey each system is, from evidence (ADR 0077) ---------
+
+
+def _system(tmp_path: Path, **changes: Any) -> tuple[dict[str, Any], Path, Path]:
+    """An entry with no result, and the folders its runs are kept in."""
+    entry = _entry(results=[], findings=[], **changes)
+    entries = tmp_path / "docs/bench/participants"
+    entries.mkdir(parents=True, exist_ok=True)
+    return entry, entries, tmp_path
+
+
+def _first_run(tmp_path: Path, entry: dict[str, Any], gate: str = "http_gate") -> dict[str, Any]:
+    """Keep a first run of *entry*, as tools/participant_report.py make keeps it."""
+    summary = f"docs/bench/participants/{entry['id']}/runs/first-run-1.json"
+    (tmp_path / summary).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / summary).write_text(json.dumps({
+        "schema": "adc-participant-run/v1", "benchmark": "benchmark-v1.9", "gate": gate,
+        "status": "PASS", "runs": 2, "runs_passed": 2, "figures": {}, "agents": [],
+    }))  # fmt: skip
+    return {"kind": "first_run", "summary": summary, "agentic_datacenter": "benchmark-v1.9",
+            "run": "https://github.com/a/b/actions/runs/1", "made": "2026-12-01"}  # fmt: skip
+
+
+def _seal(registry: Path, entry_id: str, week: str, counted: bool = True) -> None:
+    """A seal as tools/weekly_seals.py writes it: from a counted run, or grey for none."""
+    seal: dict[str, Any] = {"week": week, "status": "ORANGE" if counted else "GREY",
+                            "issued_by": "Agentic-Datacenter, for an enrolled system"}  # fmt: skip
+    if counted:
+        seal["evidence"] = {"repository": "a/b", "run": "https://github.com/a/b/actions/runs/7",
+                            "attested": True}  # fmt: skip
+    else:
+        seal["why_grey"] = f"did not take part in {week}: no run"
+    (registry / "seals" / entry_id).mkdir(parents=True, exist_ok=True)
+    (registry / "seals" / entry_id / f"{week}.json").write_text(json.dumps(seal))
+
+
+def _monthly(tmp_path: Path, entry: dict[str, Any], kind: str = "self_reported") -> dict[str, Any]:
+    """A month's result, with the summary kept when it was added."""
+    label = "run-9"
+    path = tmp_path / f"docs/bench/participants/{entry['id']}/runs/{label}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"schema": "adc-participant-run/v1", "benchmark": "benchmark-v1.9",
+                                "gate": "command_gate", "status": "PASS", "runs": 2,
+                                "runs_passed": 2, "figures": {}, "agents": []}))  # fmt: skip
+    return {"card": f"results/{entry['id']}/{label}/result_card.json",
+            "agentic_datacenter": "benchmark-v1.9", "kind": kind, "made": "2026-12-02",
+            "run": "https://github.com/a/b/actions/runs/9",
+            "counted": {"month": "2026-12", "run_number": 9,
+                        "result_runs_in_month": 1}}  # fmt: skip
+
+
+def _passes(entry: Any, result: Any) -> list[str]:
+    return []
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_a_system_not_connected_has_no_level_and_one_that_names_how_is_l0(tmp_path: Path) -> None:
+    entry, entries, repo = _system(tmp_path, connection="not_yet")
+    reached, evidence = participants.level(entry, repo, entries)
+    assert reached is None
+    assert [e.said for e in evidence] == ["not connected yet"]
+    entry, entries, repo = _system(tmp_path)
+    reached, evidence = participants.level(entry, repo, entries)
+    assert reached == "L0"
+    assert evidence[0].said == "connected as command gate, as its entry says"
+    assert evidence[-1].holds is False and evidence[-1].said == "no run kept yet"
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_a_kept_run_is_l1_and_a_counted_weekly_run_is_l2(tmp_path: Path) -> None:
+    entry, entries, repo = _system(
+        tmp_path, ci={"repository": "a/b", "workflow": "agentic-datacenter.yml"}
+    )
+    entry["reports"] = [_first_run(tmp_path, entry)]
+    reached, evidence = participants.level(entry, repo, entries)
+    assert reached == "L1"
+    assert participants.level_said(reached, evidence) == (
+        "L1 (first run kept, 2026-12-01; weekly seals not read here)"
+    )
+    registry = tmp_path / "registry"
+    _seal(registry, "their-gate", "2026-W50", counted=False)
+    reached, evidence = participants.level(entry, repo, entries, registry)
+    assert reached == "L1", "a grey seal for a week not taken part in is no run counted"
+    assert evidence[-1].said == "no weekly run counted yet"
+    _seal(registry, "their-gate", "2026-W51")
+    reached, evidence = participants.level(entry, repo, entries, registry)
+    assert reached == "L2"
+    assert participants.level_said(reached, evidence) == (
+        "L2 (weekly run counted 2026-W51; no result yet)"
+    )
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_a_counted_result_that_checks_out_is_l3_and_its_verified_attestation_l4(
+    tmp_path: Path,
+) -> None:
+    entry, entries, repo = _system(
+        tmp_path, ci={"repository": "a/b", "workflow": "agentic-datacenter.yml"}
+    )
+    registry = tmp_path / "registry"
+    _seal(registry, "their-gate", "2026-W50")
+    entry["results"] = [_monthly(tmp_path, entry)]
+    refused = participants.level(entry, repo, entries, registry, check=lambda e, r: ["no card"])
+    assert refused[0] == "L2"
+    assert refused[1][-1].said == "the result of 2026-12 does not check out: no card"
+    reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
+    assert reached == "L3"
+    assert participants.level_said(reached, evidence) == (
+        "L3 (result of 2026-12 checks out; no attestation verified and no capability verified "
+        "independently)"
+    )
+    entry["results"] = [_monthly(tmp_path, entry, kind="attested")]
+    reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
+    assert reached == "L4"
+    assert evidence[-1].said == "the attestation of the result of 2026-12 verified"
+    # Or a capability someone independent verified, said in the entry apart from what it declares.
+    entry["results"] = [_monthly(tmp_path, entry)]
+    entry["capabilities"] = {"allow_deny": {"declared": "native", "independently_verified": "yes"}}
+    reached, evidence = participants.level(entry, repo, entries, registry, check=_passes)
+    assert reached == "L4"
+    assert evidence[-1].said == "Allows and denies verified independently"
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_levels_are_climbed_in_order_and_a_verifier_has_no_weekly_step(tmp_path: Path) -> None:
+    """A result with no weekly run counted is not L3: a level is how far along, not a score."""
+    entry, entries, repo = _system(
+        tmp_path, ci={"repository": "a/b", "workflow": "agentic-datacenter.yml"}
+    )
+    entry["results"] = [_monthly(tmp_path, entry, kind="attested")]
+    assert participants.level(entry, repo, entries, tmp_path / "none", check=_passes)[0] == "L1"
+    verifier, entries, repo = _system(tmp_path, id="their-verifier", provides=["verification"],
+                                      connection="offline_verification")  # fmt: skip
+    verifier["results"] = [_monthly(tmp_path, verifier)]
+    reached, evidence = participants.level(verifier, repo, entries, None, check=_passes)
+    assert reached == "L3"
+    weekly = [e for e in evidence if e.level == "L2"]
+    assert weekly and weekly[0].holds is None, "the weekly step does not apply to a verifier"
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_what_a_system_was_last_run_against_is_worked_out_from_its_newest_run(
+    tmp_path: Path,
+) -> None:
+    entry, entries, repo = _system(tmp_path)
+    assert participants.tested_against(entry, repo, entries) is None
+    entry["reports"] = [_first_run(tmp_path, entry)]
+    assert participants.tested_against(entry, repo, entries) == {
+        "agentic_datacenter": "benchmark-v1.9",
+        "wire_format": "agentic_datacenter.gate.http/1",
+    }
+    entry["reports"] = [_first_run(tmp_path, entry, gate="their_gate")]
+    assert participants.tested_against(entry, repo, entries) == {
+        "agentic_datacenter": "benchmark-v1.9"
+    }, "a package is called in process: no wire format"
+    # Written into the entry by the tool, never by hand: the rest of the file stays as it is.
+    text = "id: x  # its own\nname: X\ntested_against: {agentic_datacenter: old}\nresults: []\n"
+    written = participants.with_tested_against(text, {"agentic_datacenter": "benchmark-v1.9"})
+    assert written == ("id: x  # its own\nname: X\nresults: []\n"
+                       "tested_against:  # written by tools/participants.py from its newest run "
+                       "kept\n  agentic_datacenter: benchmark-v1.9\n")  # fmt: skip
+    assert (
+        participants.with_tested_against(written, {"agentic_datacenter": "benchmark-v1.9"})
+        == written
+    ), "the same text every time"
+    assert (
+        participants.with_tested_against(written, None) == "id: x  # its own\nname: X\n"
+        "results: []\n"
+    )
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_the_level_and_what_it_rests_on_are_on_the_page_and_each_systems_page(
+    tmp_path: Path,
+) -> None:
+    entry, entries, repo = _system(tmp_path)
+    entry["reports"] = [_first_run(tmp_path, entry)]
+    page = participants.render([entry], repo, folder=entries)
+    assert "## Levels" in page and "a level is not a ranking" in page
+    assert ("| [Their Gate](https://github.com/agentic-datacenter/agentic-datacenter/issues/77)"
+            " · [its page](participants/their-gate/index.md) | L1 | first run kept, 2026-12-01; "
+            "no weekly run counted yet: its entry names no workflow | `benchmark-v1.9`, "
+            "`agentic_datacenter.gate.http/1` |") in page  # fmt: skip
+    own = participants.participant_report.pages(
+        [entry], entries, repo, participants.standings([entry], repo, entries)
+    )
+    text = own[entries / "their-gate" / "index.md"]
+    assert (
+        "**Level L1** (first run kept, 2026-12-01; no weekly run counted yet: its entry "
+        "names no workflow)."
+    ) in text
+    assert (
+        "Last run against `benchmark-v1.9`, wire format `agentic_datacenter.gate.http/1`." in text
+    )
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_every_enrolled_system_has_its_level_from_the_repository_alone() -> None:
+    entries, problems = participants.load()
+    assert not problems
+    for entry in entries:
+        reached, evidence = participants.level(entry)
+        assert evidence, entry["id"]
+        page = (REPO / "docs/bench/participants" / entry["id"] / "index.md").read_text()
+        head = f"**Level {reached}**" if reached else "**No level yet**"
+        assert f"{head} ({participants.rests_on(reached, evidence)})." in page, entry["id"]
+        if entry["connection"] == "not_yet":
+            assert reached is None

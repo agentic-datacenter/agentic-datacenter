@@ -60,3 +60,5 @@ findings:
     after:
       figure: 0 of 705 and 0 of 768; the release check passed all 252 runs
       card: results/remora/benchmark-v1.7-statements-only/result_card.json
+tested_against:  # written by tools/participants.py from its newest run kept
+  agentic_datacenter: benchmark-v1.7

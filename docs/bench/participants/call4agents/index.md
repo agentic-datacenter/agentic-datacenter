@@ -4,6 +4,10 @@
 
 Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, not connected yet, registered version `007af9c9f5ae`, [project](https://github.com/salahmakboul/call4agents). [Every enrolled system](../../participants.md).
 
+**No level yet** (not connected yet). How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+
+- L0: not connected yet
+
 ## Kinds of run
 
 Four kinds of run, the same for every system. Only the monthly result and the season are counted. A run kept for information, such as a first run, is listed with the runs, and is never counted or ranked.

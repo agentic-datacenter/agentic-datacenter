@@ -4,6 +4,14 @@
 
 Enrolled 2026-11-27 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/67)), `benchmark_authors`, connected as package, registered version `d66abb1774ee`, [project](https://github.com/darklordVirtual/REMORA-research). [Every enrolled system](../../participants.md).
 
+**Level L1** (result kept, 2026-11-29; weekly seals not read here). How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+
+- L0: connected as package, as its entry says
+- L1: result kept, 2026-11-29
+- L2: weekly seals not read here
+
+Last run against `benchmark-v1.7`, called in process (no wire format).
+
 ## Kinds of run
 
 Four kinds of run, the same for every system. Only the monthly result and the season are counted. A run kept for information, such as a first run, is listed with the runs, and is never counted or ranked.

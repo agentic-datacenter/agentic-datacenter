@@ -585,9 +585,31 @@ def kept(entry: Mapping[str, Any], entries: Path = ENTRIES, repo: Path = REPO
     return sorted(out, key=lambda t: (str(t[0].get("made", "")), t[1]), reverse=True)
 
 
+def standing_lines(standing: Any) -> list[str]:
+    """A system's level, what it rests on, and what it was last run against (ADR 0077)."""
+    if standing is None:
+        return []
+    import participants  # noqa: PLC0415
+
+    head = f"**Level {standing.level}**" if standing.level else "**No level yet**"
+    rests = participants.rests_on(standing.level, standing.evidence)
+    lines = [f"{head} ({md_escape(rests)}). How far along it is, from evidence this "
+             "project keeps; a level is not a ranking ([the levels]"
+             "(../../../design/adr/0077-participant-levels.md)).", ""]  # fmt: skip
+    lines += [f"- {e.level}: {md_escape(e.said)}" for e in standing.evidence]
+    lines.append("")
+    tested = standing.tested
+    if tested:
+        wire = tested.get("wire_format")
+        how = (f", wire format `{md_code(wire)}`" if wire
+               else ", called in process (no wire format)")  # fmt: skip
+        lines += [f"Last run against `{md_code(tested.get('agentic_datacenter', ''))}`{how}.", ""]
+    return lines
+
+
 def system_page(entry: Mapping[str, Any],
                 runs: Sequence[tuple[Mapping[str, Any], str, Mapping[str, Any] | None]],
-                repo: Path = REPO) -> str:  # fmt: skip
+                repo: Path = REPO, standing: Any = None) -> str:  # fmt: skip
     """A system's own page: where it stands in each kind of run, then every run kept."""
     name = md_escape(entry["name"])
     connection = str(entry.get("connection", ""))
@@ -600,6 +622,7 @@ def system_page(entry: Mapping[str, Any],
         f"version `{md_code(str(entry['version'])[:12])}`"
         + (f", {_link('project', entry.get('project_url'))}" if entry.get("project_url") else "")
         + ". [Every enrolled system](../../participants.md).", "",
+        *standing_lines(standing),
         "## Kinds of run", "", *run_kinds(now(entry, runs, repo), str(entry["name"])),
         "## Runs", "",
     ]  # fmt: skip
@@ -628,12 +651,14 @@ def system_page(entry: Mapping[str, Any],
 
 
 def pages(entries: Sequence[Mapping[str, Any]], folder: Path = ENTRIES,
-          repo: Path = REPO) -> dict[Path, str]:  # fmt: skip
-    """Every system's page and run reports, by path."""
+          repo: Path = REPO, standing: Mapping[str, Any] | None = None
+          ) -> dict[Path, str]:  # fmt: skip
+    """Every system's page and run reports, by path; with *standing*, each one's level."""
     out: dict[Path, str] = {}
     for entry in entries:
         runs = kept(entry, folder, repo)
-        out[folder / str(entry["id"]) / "index.md"] = system_page(entry, runs, repo)
+        mine = (standing or {}).get(str(entry["id"]))
+        out[folder / str(entry["id"]) / "index.md"] = system_page(entry, runs, repo, mine)
         for item, label, summary in runs:
             if summary is not None:
                 out[folder / str(entry["id"]) / "runs" / f"{label}.md"] = run_page(

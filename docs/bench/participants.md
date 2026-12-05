@@ -103,6 +103,17 @@ As each system's maintainers stated it in their entry, in a table for each role,
 | Assesses what an outcome record shows |  | declared partly; integrated not tested; measured not tested |
 | Gives a machine-readable report |  | declared yes; integrated not tested; measured not tested |
 
+## Levels
+
+How far along each system is, from evidence this project keeps, never from what an entry says of itself: **L0** connected, its entry says how; **L1** checked, a run of it is kept; **L2** weekly, a weekly run of it counted for a seal; **L3** result, a counted result of it checks out; **L4** verified, that result's attestation verified, or someone independent verified a capability of it. Each level needs the one before it; a system that checks evidence has no weekly seal, and goes from L1 to L3. A level says how far along a system is, not how well it did: a level is not a ranking (ADR 0077).
+
+| System | Level | What it rests on | Last run against |
+| --- | --- | --- | --- |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | none yet | not connected yet | not run yet |
+| [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | L1 | first run kept, 2026-12-01; weekly seals not read here | `benchmark-v1.9`, `agentic_datacenter.gate.http/1` |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | L1 | result kept, 2026-11-29; weekly seals not read here | `benchmark-v1.7`, called in process |
+| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) | L4 | the attestation of the result of 2026-12 verified | `verification-v1`, `adc-native-outcomes/1` |
+
 ## Findings
 
 A finding is a weakness a run showed. It goes to the system's maintainers first, and is described here once they have fixed it or agreed to its publication. Until then it is counted and not described.

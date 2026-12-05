@@ -52,6 +52,8 @@ jobs:
             if [ "$status" -ne 2 ]; then exit "$status"; fi
             echo "No daily-registry branch yet; keeping the checked-in empty Daily pages."
           fi
+      - name: Each enrolled system's level, with the weekly seals issued (ADR 0077)
+        run: if [ -d registry/seals ]; then uv run python tools/participants.py --registry registry; fi
       - name: Site builds in strict mode
         run: uv run mkdocs build --strict --site-dir build/site
       - name: The Agentic seals issued, at a fixed address for each system
