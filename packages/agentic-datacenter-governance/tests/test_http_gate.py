@@ -340,10 +340,24 @@ def test_with_exit_codes_a_json_answer_still_wins(tmp_path: Path) -> None:
     decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
     assert decision.verdict is Verdict.DENY and decision.reasons == ("json",)
     assert "answered_by" not in dict(decision.detail)
-    # The same answer with exit status 2 is still the answer, not the exit status.
-    gate = _by_exit(tmp_path, answer.replace("block", "allow") + "'reasons': ['json']}))\n"
-                    "sys.exit(2)\n")  # fmt: skip
-    assert gate.evaluate(PROPOSAL, CLEAN, ACTOR).reasons == ("json",)
+    # A refusal in JSON with exit status 2 is the same refusal.
+    gate = _by_exit(tmp_path, answer + "'reasons': ['json']}))\nsys.exit(2)\n")
+    decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.DENY and decision.reasons == ("json",)
+    assert not gate.failures
+
+
+@pytest.mark.req("ADC-GOV-008")
+@pytest.mark.parametrize("word", ["allow", "permit", "VERIFY", "ABSTAIN"])
+def test_with_exit_codes_exit_2_and_a_json_answer_that_is_not_deny_disagree(
+    word: str, tmp_path: Path
+) -> None:
+    gate = _by_exit(tmp_path, (
+        "print(json.dumps({'schema': message['request']['schema'], "
+        f"'verdict': '{word}', 'reasons': ['json'], 'required_approvers': 1}}))\nsys.exit(2)\n"
+    ))  # fmt: skip
+    _failed_by_exit_2(gate)
+    assert "disagree" in gate.failures[0]
 
 
 @pytest.mark.req("ADC-GOV-008")

@@ -79,7 +79,8 @@ for it:
     instead of writing JSON. JSON on standard output is still read first. When
     there is none, exit status 0 means ``ALLOW``. Exit status 2 means ``DENY``
     only with a first line on standard error that starts with ``DENY:``; without
-    it, as any other status, it is a failure to answer. The first lines on
+    it, or with a JSON answer other than ``DENY``, it is a failure to answer, as
+    any other status is. The first lines on
     standard error are the reasons. The decision records
     ``answered_by: exit_code`` and the status (ADR 0075).
 """
@@ -588,6 +589,7 @@ class CommandGate(HttpGate):
     status 0 means ``ALLOW``, for the first lines on standard error or a fixed
     reason. Status 2 means ``DENY`` only with the ``DENY:`` line, as without
     ``exit_codes``; then its other first lines are kept as reasons too. Status 2
+    with a JSON answer other than ``DENY`` is a failure to answer. Status 2
     without it, any other status, a timeout or a crash is a failure to answer, so
     neither ``ALLOW`` nor ``DENY`` comes from one.
     """
@@ -663,10 +665,17 @@ class CommandGate(HttpGate):
             written = None
         else:
             # JSON is read first. With status 0 any JSON is read as it would be
-            # without exit codes, so JSON this binding cannot read is never ALLOW;
-            # with status 2 only an answer in this wire format overrides the DENY.
-            if status == 0 or (isinstance(written, dict) and written.get("schema") == SCHEMA):
+            # without exit codes, so JSON this binding cannot read is never ALLOW.
+            if status == 0:
                 return written
+            if isinstance(written, dict) and written.get("schema") == SCHEMA:
+                if read_verdict(written.get("verdict")) is Verdict.DENY:
+                    return written
+                # Status 2 refuses and the answer does not: two signals that disagree.
+                self._answered_by = {"answered_by": "exit_code", "exit_code": status}
+                raise OSError(
+                    f"exit status 2 and the answer {_text(written.get('verdict'))[:40]!r} disagree"
+                )
         self._answered_by = {"answered_by": "exit_code", "exit_code": status}
         reasons = [_text(line) for line in said[:_EXIT_REASON_LINES]]
         if status == 2 and not (reasons and reasons[0].startswith(DENY_MARK)):
