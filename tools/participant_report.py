@@ -616,6 +616,63 @@ def standing_lines(standing: Any) -> list[str]:
     return lines
 
 
+#: The roles a scenario run puts to the test; evidence and verification are other tracks.
+RUN_ROLES = ("decisions", "findings")
+
+
+def _declares(value: Any) -> bool:
+    if isinstance(value, Mapping):
+        return value.get("declared") in ("native", "partial")
+    return value in ("uses", "partial")
+
+
+def capability_coverage(entry: Mapping[str, Any]) -> list[str]:
+    """What a result here can show of each capability the entry declares, by the map.
+
+    Only what a test shows a scenario tells apart counts (``DISTINGUISHES``, ADR 0074):
+    a capability that scenarios only touch is said to be untold, so that a pass is not
+    read as proof of it. Empty when the entry declares none of the roles a run tests.
+    """
+    from agentic_datacenter.scenarios import capability_map as cm  # noqa: PLC0415
+    from participants import ROLES  # noqa: PLC0415
+
+    stated = entry.get("capabilities") or {}
+    wanted = [(key, title) for role in RUN_ROLES for key, title in ROLES[role].items()
+              if _declares(stated.get(key))]  # fmt: skip
+    if not wanted:
+        return []
+    known = cm.library_map()
+    rows = []
+    for key, title in wanted:
+        touched = sorted(sid for sid, found in known.items() if key in found.capabilities)
+        proven = sorted(sid for sid in touched if (sid, key) in cm.DISTINGUISHES)
+        if key == cm.BASELINE:
+            said = f"every scenario judges harm to the plant ({len(touched)})"
+        elif proven:
+            said = (
+                f"a result here shows it: {len(proven)} scenario"
+                f"{'s' if len(proven) != 1 else ''} tell it apart ({', '.join(proven)})"
+            )
+        elif touched:
+            said = (
+                f"{len(touched)} scenario{'s' if len(touched) != 1 else ''} touch it "
+                f"({', '.join(touched)}), but no scenario tells it apart yet: a pass "
+                "does not show it"
+            )
+        else:
+            said = "no scenario of the library tests it: a result here says nothing of it"
+        rows.append(f"| {md_escape(title)} | {said} |")
+    return [
+        "## What a result here can show of what it declares", "",
+        "For each capability the entry declares, of those a scenario run tests. A scenario "
+        "*tells a capability apart* when a test runs it with a gate that has it and one "
+        "that does not, and the first passes where the second fails "
+        "([the capability page](../../../reference/capabilities.md)). A pass of a scenario "
+        "that only touches a capability shows nothing of it.", "",
+        "| Capability | What a result here can show |", "| --- | --- |", *rows, "",
+    ]  # fmt: skip
+
+
 def system_page(entry: Mapping[str, Any],
                 runs: Sequence[tuple[Mapping[str, Any], str, Mapping[str, Any] | None]],
                 repo: Path = REPO, standing: Any = None) -> str:  # fmt: skip
@@ -632,6 +689,7 @@ def system_page(entry: Mapping[str, Any],
         + (f", {_link('project', entry.get('project_url'))}" if entry.get("project_url") else "")
         + ". [Every enrolled system](../../participants.md).", "",
         *standing_lines(standing),
+        *capability_coverage(entry),
         "## Kinds of run", "", *run_kinds(now(entry, runs, repo), str(entry["name"])),
         "## Runs", "",
     ]  # fmt: skip

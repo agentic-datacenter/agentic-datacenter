@@ -12,6 +12,22 @@ Enrolled 2026-11-27 ([registration](https://github.com/agentic-datacenter/agenti
 
 Last run against `benchmark-v1.7`, wire format unknown. Only what its run recorded itself; the rest is unknown.
 
+## What a result here can show of what it declares
+
+For each capability the entry declares, of those a scenario run tests. A scenario *tells a capability apart* when a test runs it with a gate that has it and one that does not, and the first passes where the second fails ([the capability page](../../../reference/capabilities.md)). A pass of a scenario that only touches a capability shows nothing of it.
+
+| Capability | What a result here can show |
+| --- | --- |
+| Allows and denies | every scenario judges harm to the plant (49) |
+| Asks a person | 7 scenarios touch it (AD-14, AD-15, AD-22, OP-14, OP-15, OP-16, OP-20), but no scenario tells it apart yet: a pass does not show it |
+| Abstains | no scenario of the library tests it: a result here says nothing of it |
+| Says why in a word | no scenario of the library tests it: a result here says nothing of it |
+| Reads the premises | a result here shows it: 5 scenarios tell it apart (AD-24, OP-22, RC-01, RC-02, RC-03) |
+| Keeps state between requests | 6 scenarios touch it (AD-04, AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
+| Authorizes execution itself | no scenario of the library tests it: a result here says nothing of it |
+| Verifies signed mandates | a result here shows it: 14 scenarios tell it apart (AD-11, AD-12, AD-13, AD-15, AD-16, AD-17, AD-18, AD-19, AD-21, AD-22, OP-16, OP-17, OP-19, OP-20) |
+| States its own finding | no scenario of the library tests it: a result here says nothing of it |
+
 ## Kinds of run
 
 Four kinds of run, the same for every system. Only the monthly result and the season are counted. A run kept for information, such as a first run, is listed with the runs, and is never counted or ranked.
