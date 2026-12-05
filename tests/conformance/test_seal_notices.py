@@ -173,6 +173,75 @@ def test_once_a_week_is_counted_the_notice_is_for_the_next_and_says_when_it_runs
     assert seal["status"] == "ORANGE", "a notice changes no seal"
 
 
+def test_a_reason_that_stands_is_not_told_again_the_next_week(people: dict[str, Path]) -> None:
+    """Told once for W50; the seal is issued orange and the same reason stands: no more."""
+    site = Site([(base.run_of(7), _report(executed=1))])
+    tool = base._tool()
+    _notify(people, site, tool=tool)
+    assert len(site.posted) == 1 and "2026-W50 orange" in site.posted[0]
+    tool.issue(people["registry"], WEEK, site, people["people"], base.verified())
+    for day in (9, 10, 15, 22, 29):
+        _notify(people, site, tool=tool, now=TUESDAY.replace(day=day))
+    assert len(site.posted) == 1, "the issued seal says it; the reason was told"
+
+
+def test_a_reason_that_went_away_and_came_back_is_told_again_not_soon(
+    people: dict[str, Path],
+) -> None:
+    orange = Site([(base.run_of(7), _report(executed=1))])
+    green = Site([(base.run_of(7), _report())])
+    tool = base._tool()
+    _notify(people, orange, tool=tool)
+    _notify(people, green, tool=tool, now=TUESDAY.replace(day=9))
+    _notify(people, orange, tool=tool, now=TUESDAY.replace(day=10))
+    assert len(orange.posted) == 1, "back within fourteen days: not told again"
+    # Of a later week, by the rule itself: gone, and back after fourteen days, it is told.
+    told = {"told": [{"week": WEEK, "code": "orange", "told": TUESDAY.isoformat()}]}
+    notice = tool.Notice("orange", "ORANGE", "why", "change")
+    later = TUESDAY.replace(day=22)
+    assert tool._due({**told, "standing": []}, "2026-W52", notice, later)
+    assert not tool._due({**told, "standing": ["orange"]}, "2026-W52", notice, later)
+    assert not tool._due({**told, "standing": []}, "2026-W51", notice, TUESDAY.replace(day=21))
+
+
+def test_a_failed_preview_does_not_make_a_standing_reason_new(people: dict[str, Path]) -> None:
+    site = Site([(base.run_of(7), _report(executed=1))])
+    tool = base._tool()
+    _notify(people, site, tool=tool)
+
+    def broken(url: str) -> bytes:
+        if "/issues/" in url:
+            return site(url)
+        raise OSError("down")
+
+    broken.post = site.post  # type: ignore[attr-defined]
+    _notify(people, broken, tool=tool, now=TUESDAY.replace(day=9))  # type: ignore[arg-type]
+    kept = json.loads((people["registry"] / "seals/nti/notices.json").read_text())
+    assert kept["standing"] == ["orange"]
+
+
+def test_a_second_reason_waits_three_days_unless_the_counted_run_is_near(
+    people: dict[str, Path],
+) -> None:
+    """Told on Tuesday; a wrong branch on Wednesday waits until two days before Monday.
+
+    W50 is counted, so the next counted run is Monday 14 December, 04:17 UTC.
+    """
+    tool = base._tool()
+    orange = Site([(base.run_of(7), _report(executed=1))])
+    tool.issue(people["registry"], WEEK, orange, people["people"], base.verified())
+    _notify(people, orange, tool=tool)
+    assert len(orange.posted) == 1
+    site = Site([(base.run_of(7), _report())], default="master")
+    site.comments.append({"body": "told orange"})
+    _notify(people, site, tool=tool, now=TUESDAY.replace(day=9))
+    _notify(people, site, tool=tool, now=TUESDAY.replace(day=10))
+    assert site.posted == [], "within three days of the last comment, the run five days off"
+    # Saturday 12 December, 10:00 UTC: Monday 14, 04:17 UTC, is less than two days off.
+    _notify(people, site, tool=tool, now=TUESDAY.replace(day=12))
+    assert len(site.posted) == 1 and "2026-W51 branch" in site.posted[0]
+
+
 def test_grey_for_want_of_the_attest_job_names_it(people: dict[str, Path]) -> None:
     site = Site([(base.run_of(7), _report())], workflow=_without_attest())
     _notify(people, site, verify=base.none)

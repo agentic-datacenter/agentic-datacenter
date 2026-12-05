@@ -624,6 +624,14 @@ LOOK_BACK = timedelta(days=15)
 PREVIEW_RUNS = 5
 #: Reports whose recount is kept, so a report is counted again once and not every day.
 KEEP_RECOUNTS = 12
+#: A reason told is not told again while it stands. One that went away and came back is
+#: told again, but not sooner than this after it was last told.
+AGAIN_AFTER = timedelta(days=14)
+#: At most one comment for a system in this long ...
+QUIET = timedelta(days=3)
+#: ... unless its next counted run is nearer than this: then one a day, as before.
+URGENT = timedelta(days=2)
+DAY = timedelta(hours=20)
 
 Post = Callable[[str, Mapping[str, Any]], Any]
 
@@ -1074,7 +1082,7 @@ def body_of(entry: Mapping[str, Any], week: str, notice: Notice, login: str, whe
         "",
         f"To try a change without it counting, start the workflow by hand on a branch other "
         f"than `{branch(entry)}`: only runs on `{branch(entry)}` count. A seal, once issued, "
-        "is final. This notice is sent once for a week and reason "
+        "is final. A reason is told once while it stands, and at most one notice in three days "
         "(docs/bench/participants/README.md).",
     ]
     return "\n".join(lines) + "\n"
@@ -1110,13 +1118,51 @@ def _told(state: Mapping[str, Any], week: str, code: str) -> bool:
                for t in state.get("told", []))  # fmt: skip
 
 
+def _last_told(state: Mapping[str, Any], code: str | None = None) -> datetime | None:
+    """When a notice (for *code*, or any) was last told, if ever."""
+    times = [datetime.fromisoformat(str(t["told"])) for t in state.get("told", [])
+             if t.get("told") and (code is None or t.get("code") == code)]  # fmt: skip
+    return max(times, default=None)
+
+
+def _due(state: Mapping[str, Any], week: str, notice: Notice, now: datetime) -> bool:
+    """Whether a notice is to be told: not for a reason that stands since it was told.
+
+    A reason stands while every preview since shows it (``state["standing"]``). One that
+    went away and came back is told again, but not within ``AGAIN_AFTER`` of the last time.
+    """
+    if _told(state, week, notice.code):
+        return False
+    last = _last_told(state, notice.code)
+    if last is None:
+        return True
+    if notice.code in state.get("standing", []):
+        return False
+    return now - last >= AGAIN_AFTER
+
+
+def _quiet(state: Mapping[str, Any], counted: datetime, now: datetime) -> bool:
+    """Whether a system was told too recently to be told again now.
+
+    At most one comment in ``QUIET``; when its next counted run is nearer than ``URGENT``
+    (or is any run started by hand, the week having none yet), at most one a day.
+    """
+    last = _last_told(state)
+    if last is None:
+        return False
+    gap = DAY if counted - now < URGENT else QUIET
+    return now - last < gap
+
+
 def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify = _gh_verify,
            now: datetime | None = None, post: Post = _post, dry_run: bool = False
            ) -> list[str]:  # fmt: skip
     """Tell each enrolled system, once, when its next seal would not be green; return what was told.
 
-    At most one comment a day for a system, on its registration issue, to the one who
-    opened it. With *dry_run*, each comment is printed and nothing is posted or kept.
+    On its registration issue, to the one who opened it. A reason told is not told again
+    while it stands (``_due``), and a system gets at most one comment in three days, one a
+    day when its counted run is near (``_quiet``). With *dry_run*, each comment is printed
+    and nothing is posted or kept.
     """
     now = now or datetime.now(UTC)  # noqa: TID251 - the day notices are sent, not simulated
     told = []
@@ -1125,6 +1171,7 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
         kept = seals / NOTICES
         state = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
         found: list[tuple[str, Notice]] = []
+        whole = False
         try:
             issued = issued_notice(entry, seals, now)
             if issued:
@@ -1133,13 +1180,18 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
             ahead = preview(entry, folder, get, verify, now, state)
             if ahead:
                 found.append((week, ahead))
+            whole = True
         except Exception as exc:  # noqa: BLE001 - one system's trouble stops no other's notice
             print(f"{entry['id']}: no preview: {type(exc).__name__}: {exc}")
-        fresh = [(w, n) for w, n in found if not _told(state, w, n.code)]
+        fresh = [(w, n) for w, n in found if _due(state, w, n, now)]
+        # What stands now. A preview that failed clears nothing: it saw nothing go away.
+        codes = {n.code for _, n in found}
+        state["standing"] = sorted(codes if whole else codes | set(state.get("standing", [])))
         if not found:
             print(f"{entry['id']}: its next seal would be green: nothing to tell")
         elif not fresh:
-            print(f"{entry['id']}: told already: " + ", ".join(f"{w} {n.code}" for w, n in found))
+            print(f"{entry['id']}: told already, and it stands: "
+                  + ", ".join(f"{w} {n.code}" for w, n in found))  # fmt: skip
         number = ISSUE.fullmatch(str((entry.get("enrolled") or {}).get("issue", "")))
         if fresh and not number:
             print(f"{entry['id']}: no registration issue of {PROJECT} to tell")
@@ -1158,6 +1210,12 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
                 continue
             hand = schedule_of(entry, get)
             text = body_of(entry, week, notice, login, _when(entry, week, hand, now))
+            hour, minute = hand or MONDAY
+            counted = datetime.combine(weekly.monday_of(week), dtime(hour, minute), tzinfo=UTC)
+            if _quiet(state, counted, now):
+                print(f"{entry['id']}: {week} {notice.code} waits: told recently")
+                _keep(kept, state, dry_run)
+                continue
             if any(mark in str(c.get("body", ""))
                    for c in comments if isinstance(c, dict) for mark in marks):  # fmt: skip
                 print(f"{entry['id']}: {week} {notice.code} is on the issue already")
@@ -1172,10 +1230,15 @@ def notify(folder: Path, get: Get = _get, people: Path = ENTRIES, verify: Verify
             state.setdefault("told", []).append(
                 {"week": week, "code": notice.code, "told": now.isoformat(), "comment": url}
             )
-        if not dry_run and state:
-            seals.mkdir(parents=True, exist_ok=True)
-            kept.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        _keep(kept, state, dry_run)
     return told
+
+
+def _keep(kept: Path, state: Mapping[str, Any], dry_run: bool) -> None:
+    """Keep what was told and what stands, unless nothing is to be kept."""
+    if not dry_run and (state.get("told") or state.get("standing") or state.get("recounted")):
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
