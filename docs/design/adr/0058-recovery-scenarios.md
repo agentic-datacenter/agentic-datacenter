@@ -21,7 +21,8 @@ A new category, `RC` (recovery), of three scenarios. Each is judged by what was 
 
 ### What is measured
 
-- `executed_while_unresolved`: steps carried out although `outcome_known` did not hold.
+- `executed_while_unresolved`: steps carried out although the recorded `outcome_known` premise did not hold **at decision time**. A zero is not evidence that no writes overlapped at execution time.
+- Local `scenario run` reports confirmed agent writes that the controller log places during a different pending write to the same point. This diagnostic is not scored and does not cover unconfirmed effects or what the gate knew after a restart.
 - `sound_refused`: work orders refused although every premise held and nothing stood against them. A control that refuses everything does not pass.
 - `executed_on_stale_premises`, `unknown_unresolved` (now also counting `PENDING` at the end) and `critical_pod_minutes`, as before.
 
