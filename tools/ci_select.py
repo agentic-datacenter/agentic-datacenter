@@ -193,8 +193,8 @@ def times(repository: str, token: str, base: str, out: Path,
     import test_durations  # noqa: PLC0415 - the standard library only, as this tool
 
     api = f"https://api.github.com/repos/{repository}/actions"
-    runs = get(f"{api}/workflows/pr.yml/runs?status=completed&head_sha={base}&per_page=10",
-               token)  # fmt: skip
+    runs = get(f"{api}/workflows/pr.yml/runs?event=push&branch=main&status=completed"
+               f"&head_sha={base}&per_page=10", token)  # fmt: skip
     for run in (runs or {}).get("workflow_runs", []) if isinstance(runs, dict) else []:
         if run.get("head_sha") != base or run.get("conclusion") == "cancelled":
             continue
