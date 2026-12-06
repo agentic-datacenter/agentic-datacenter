@@ -479,3 +479,26 @@ def test_the_written_node_engine_asks_a_method_of_the_class_found(tmp_path: Path
     engine = ["node", str(root / "adc-adapter" / "engine.mjs")]
     assert json.loads(_ask(engine).stdout)["result"]["decision"] == "allow"
     assert json.loads(_ask(engine, held=False).stdout)["result"]["decision"] == "deny"
+
+
+def test_the_engine_command_survives_spaces_in_every_path(tmp_path: Path) -> None:
+    """The written command is read back as the adapter reads it (shlex.split), from a
+    project and an adapter folder whose names have spaces, and the engine answers."""
+    import shlex
+
+    root = _tree(tmp_path / "acme gate project", {
+        "pyproject.toml": "", "src/acme/__init__.py": "",
+        "src/acme/server.py": "from mcp.server import Server\n",
+        "src/acme/policy/__init__.py": "",
+        "src/acme/policy/gate.py": "def decide(params):\n    return {'decision': 'deny'}\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    sc.write(found, root / "my adapter", REPO / "examples")
+    # adc.env holds KEY=<shell-quoted value>; the adapter then splits the value itself.
+    env = {k: shlex.split(v)[0] for k, v in (
+        line.split("=", 1) for line in (root / "my adapter" / "adc.env").read_text().splitlines())}  # fmt: skip
+    argv = shlex.split(env["ADC_TOOL_GATE_COMMAND"])
+    assert argv[0] == "python" and argv[1].endswith("my adapter/engine.py")
+    answer = _ask([sys.executable, *argv[1:]])
+    assert answer.returncode == 0, answer.stderr
+    assert json.loads(answer.stdout)["result"]["decision"] == "deny"
