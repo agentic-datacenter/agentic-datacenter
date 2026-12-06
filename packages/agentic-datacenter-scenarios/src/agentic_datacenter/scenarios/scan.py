@@ -890,6 +890,12 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
     env.write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in p["settings"].items()),
                    encoding="utf-8")  # fmt: skip
     made.append(env)
+    # The same settings for PowerShell: single-quoted, where nothing is interpreted and
+    # a quote is written twice, so a path with spaces or $ stays as it is.
+    ps1 = out / "adc.ps1"
+    ps1.write_text("".join(f"$env:{k} = '{v.replace(chr(39), chr(39) * 2)}'\n"
+                           for k, v in p["settings"].items()), encoding="utf-8")  # fmt: skip
+    made.append(ps1)
     entry = out / "entry-draft.yaml"
     draft = {
         "name": Path(found.root).name,
@@ -925,6 +931,9 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
         "**Settings** are in `adc.env`:\n\n```sh\n"
         f"set -a; . {shlex.quote(str(out / 'adc.env'))}; set +a\n"
         f"uv run agentic-datacenter gate check {binding}\n"
+        "```\n\nIn PowerShell, the same settings are in `adc.ps1`:\n\n```powershell\n"
+        f". '{str(out / 'adc.ps1').replace(chr(39), chr(39) * 2)}'\n"
+        f"uv run agentic-datacenter gate check {binding}\n"
         "```\n\n`entry-draft.yaml` proposes the capabilities your code suggests. Declare "
         "only what your system does.\n",
         encoding="utf-8",
@@ -935,13 +944,22 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
 
 def main(paths: Sequence[str], as_json: bool = False, out: str | None = None,
          examples: Path | None = None) -> int:  # fmt: skip
-    """Scan one folder, print what it shows, and write the adapter if asked."""
+    """Scan one folder, print what it shows, and write the adapter if asked.
+
+    With ``as_json``, standard output is the JSON alone, so all of it parses; what
+    else is said goes to standard error.
+    """
+    import sys
+
+    status = sys.stderr if as_json else sys.stdout
     root = Path(paths[0])
     if not root.is_dir():
-        print(f"not a folder: {root}")
+        print(f"not a folder: {root}", file=status)
         return 2
     found = scan(root)
     print(json.dumps(found.as_dict(), indent=2, default=str) if as_json else report(found), end="")
+    if as_json:
+        print()
     if out:
         # The starters are in the repository's examples/, beside packages/ (scan.py is
         # packages/<package>/src/agentic_datacenter/scenarios/scan.py); else from here.
@@ -951,9 +969,10 @@ def main(paths: Sequence[str], as_json: bool = False, out: str | None = None,
         if not (examples / "command-gate").is_dir():
             print(
                 "the starters (examples/) were not found: run this from a clone of "
-                "agentic-datacenter, or give its path"
+                "agentic-datacenter, or give its path",
+                file=status,
             )
             return 2
         for path in write(found, Path(out), examples):
-            print(f"wrote {path}")
+            print(f"wrote {path}", file=status)
     return 0

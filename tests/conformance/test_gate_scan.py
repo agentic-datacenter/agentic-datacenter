@@ -131,7 +131,7 @@ def test_write_fits_the_starter_and_drafts_an_entry_without_declaring(tmp_path: 
     entry = (out / "entry-draft.yaml").read_text()
     assert "declared: unknown" in entry and "native" not in entry.split("capabilities:")[1]
     assert "w/p.py:1" in (out / "ADAPTER.md").read_text()
-    assert len(made) == 5
+    assert len(made) == 6  # with adc.ps1
     with pytest.raises(FileExistsError):
         sc.write(sc.scan(root), out, REPO / "examples")
 
@@ -502,3 +502,30 @@ def test_the_engine_command_survives_spaces_in_every_path(tmp_path: Path) -> Non
     answer = _ask([sys.executable, *argv[1:]])
     assert answer.returncode == 0, answer.stderr
     assert json.loads(answer.stdout)["result"]["decision"] == "deny"
+
+
+def test_json_output_is_json_alone_and_powershell_gets_its_own_settings(tmp_path: Path) -> None:
+    """With --json, standard output parses whole, --write included; adc.ps1 holds the
+    settings single-quoted for PowerShell, a quote doubled, a space kept."""
+    import re
+
+    root = _tree(
+        tmp_path / "it's a project",
+        {"pyproject.toml": "", "a/g.py": "def decide(r):\n    return 1\n"},
+    )
+    out = root / "my adapter"
+    done = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, pathlib; from agentic_datacenter.scenarios import scan; "
+         "sys.exit(scan.main(sys.argv[1:2], as_json=True, out=sys.argv[2], "
+         "examples=pathlib.Path(sys.argv[3])))",
+         str(root), str(out), str(REPO / "examples")],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    json.loads(done.stdout)
+    assert "wrote" in done.stderr and "wrote" not in done.stdout
+    settings = sc.proposal(sc.scan(root), str(out))["settings"]
+    lines = (out / "adc.ps1").read_text().splitlines()
+    parsed = dict(re.fullmatch(r"\$env:(\w+) = '((?:[^']|'')*)'", line).groups() for line in lines)
+    assert {k: v.replace("''", "'") for k, v in parsed.items()} == settings
