@@ -365,3 +365,22 @@ def test_each_way_an_mcp_server_is_imported_counts() -> None:
         "import { Client } from '@modelcontextprotocol/sdk/client/index.js'",
     ):
         assert not pattern.search(client), client
+
+
+def test_an_mcp_proposal_names_the_engine_command_and_a_comment_is_no_way_in(
+    tmp_path: Path,
+) -> None:
+    """The tool-call starter needs ADC_TOOL_GATE_COMMAND; a scan that proposes it says so
+    and where tools/call is handled. A server only in a comment, or only in samples, is
+    not shown as the system's own."""
+    root = _tree(tmp_path / "m", {
+        "package.json": "{}",
+        "src/gate.ts": "export function f(method) { if (method !== 'tools/call') { return 1 } }\n",
+        "src/other.ts": "// const app = express()\n",
+        "examples/x/app.py": "app = FastAPI()\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    settings = sc.proposal(found)["settings"]
+    assert "src/gate.ts" in settings["ADC_TOOL_GATE_COMMAND"]
+    text = sc.report(found)
+    assert "http (only in tests or samples)" in text and "express()" not in text

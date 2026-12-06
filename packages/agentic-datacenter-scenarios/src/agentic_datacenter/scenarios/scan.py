@@ -370,6 +370,8 @@ def _code_only(text: str) -> str:
     return "\n".join(out)
 
 
+#: Source files, read as code (comments and prose blanked) for ways and signs.
+_SOURCE = (".py", ".js", ".mjs", ".ts", ".go", ".rs", ".java", ".kt", ".cs", ".rb")
 #: A file of tests, by its own name, in the languages read.
 _TEST_FILE = re.compile(r"(^test_.*\.py|_test\.(py|go)|\.(test|spec)\.[mc]?[jt]sx?)$")
 
@@ -426,10 +428,12 @@ def scan(root: Path) -> Scan:
                 found.existing.append(
                     Evidence(rel, line, f"[{kind}, {runs}] {_short(lines[line - 1])}")
                 )
+        # In source, a way is read from code: a commented-out server is not one.
+        source = _code_only(text) if path.suffix in _SOURCE else text
         for way, (suffixes, pattern) in WAYS.items():
             if path.suffix in suffixes:
-                for match in pattern.finditer(text):
-                    line = text.count("\n", 0, match.start()) + 1
+                for match in pattern.finditer(source):
+                    line = source.count("\n", 0, match.start()) + 1
                     found.ways.setdefault(way, []).append(
                         Evidence(rel, line, _short(lines[line - 1]))
                     )
@@ -441,8 +445,8 @@ def scan(root: Path) -> Scan:
             for match in decider.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
                 found.deciders.append(Evidence(rel, line, match.group(1)))
-        if path.suffix in (".py", ".js", ".mjs", ".ts", ".go", ".rs", ".java", ".kt", ".cs"):
-            code = _code_only(text)
+        if path.suffix in _SOURCE:
+            code = source
             for capability, pattern in SIGNS.items():
                 hit = pattern.search(code)
                 if hit and not _noisy(rel) and len(found.signs.get(capability, [])) < 3:
@@ -542,6 +546,12 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
             [part.replace("{dir}", out) for part in starter["argv"]]
         )
     settings.update(starter.get("env", {}))
+    if found.chosen == "mcp":
+        where = next((e.path for e in found.ways.get("mcp", []) if not _noisy(e.path)), None)
+        settings["ADC_TOOL_GATE_COMMAND"] = (
+            "<a command that reads one tools/call on standard input and prints your engine's"
+            " answer" + (f": the engine that handles tools/call in {where}>" if where else ">")
+        )
     if "verifies_mandates" in found.signs and starter["binding"] != "verifier":
         settings["ADC_GATE_VERIFIES_MANDATES"] = "1"
     # The workflow is only named here, never read. Its path is put together so that the
@@ -631,7 +641,10 @@ def report(found: Scan) -> str:
     lines.append(
         "Decides: "
         + (
-            ", ".join(f"{k} ({v[0]})" for k, v in sorted(found.ways.items()))
+            ", ".join(
+                f"{k} ({v[0]})" if not _noisy(v[0].path) else f"{k} (only in tests or samples)"
+                for k, v in sorted(found.ways.items())
+            )
             or "no service or policy found"
         )
     )
