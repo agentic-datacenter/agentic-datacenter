@@ -313,3 +313,19 @@ def test_a_sign_in_a_comment_or_a_string_is_not_read() -> None:
         "# rate limit per budget\nx = 'the budget is spent'\ndef f():\n    return 'ABSTAIN'\n"
     )
     assert "rate limit" not in code and "budget is spent" not in code and "'ABSTAIN'" in code
+
+
+def test_the_decision_is_a_function_in_its_place_not_a_value_or_a_test(tmp_path: Path) -> None:
+    """A value named like a decision, a test file, or an edge (a cli) is not where a
+    system decides; its policy module is."""
+    root = _tree(tmp_path / "d", {
+        "package.json": "{}",
+        "src/api/a.ts": "export function evaluateDomain(d) { return d }\n",
+        "src/cli/run.ts": "const evaluatedAt = Date.now()\n",
+        "src/policy/engine.ts": "export function decide(r) { return 'DENY' }\n",
+        "src/policy/engine.test.ts": "function decideAll() {}\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert [e.text for e in found.deciders][:1] == ["decide"]
+    assert "evaluatedAt" not in {e.text for e in found.deciders}
+    assert sc._noisy("src/policy/engine.test.ts") and sc._noisy("pkg/x_test.go")

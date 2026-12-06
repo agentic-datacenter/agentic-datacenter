@@ -135,6 +135,8 @@ DECIDER = {
     ".js": re.compile(
         r"(?:function\s+|const\s+|export\s+(?:async\s+)?function\s+)"
         r"((?:decide|evaluate|authori[sz]e|isAllowed|allow|checkAction)\w*)"
+        # a function, not a value named like one (evaluatedAt = ...)
+        r"(?=\s*(?:<[^>]*>\s*)?\(|\s*=\s*(?:async\s*)?(?:\(|function\b|\w+\s*=>))"
     ),
     ".go": re.compile(
         r"^func\s+(?:\([^)]*\)\s*)?((?:Decide|Evaluate|Authori[sz]e|Allow|Check)\w*)\(", re.M
@@ -364,8 +366,30 @@ def _code_only(text: str) -> str:
     return "\n".join(out)
 
 
+#: A file of tests, by its own name, in the languages read.
+_TEST_FILE = re.compile(r"(^test_.*\.py|_test\.(py|go)|\.(test|spec)\.[mc]?[jt]sx?)$")
+
+
 def _noisy(rel: str) -> bool:
-    return any(part.lower() in NOISE for part in Path(rel).parts[:-1])
+    parts = Path(rel).parts
+    return bool(_TEST_FILE.search(parts[-1])) or any(
+        part.lower() in NOISE or part.lower().endswith(("-tests", "_tests")) for part in parts[:-1]
+    )
+
+
+#: Where a system keeps its decision, by the words in a path, and where it seldom does.
+_DECISION_PLACE = re.compile(r"polic|authori|decision|decide|gate|enforce|admission|engine", re.I)
+_EDGE_PLACE = {"cli", "bin", "api", "bindings", "integrations", "ui", "web", "scripts"}
+
+
+def _decider_rank(e: Evidence) -> tuple[bool, int, str]:
+    """Own source first; then a decision's place before the edges; then by name."""
+    parts = [p.lower() for p in Path(e.path).parts]
+    score = 2 * bool(_DECISION_PLACE.search(e.path)) + ("core" in parts)
+    score -= 2 * bool(_EDGE_PLACE.intersection(parts[:-1]))
+    score += e.text.lower().startswith(("decide", "evaluate", "authori"))
+    score -= e.text.lower().endswith(("version", "_at", "at", "ed"))
+    return (_noisy(e.path), -score, e.path)
 
 
 def _short(line: str) -> str:
@@ -447,8 +471,7 @@ def scan(root: Path) -> Scan:
     # its tests and samples mention.
     for listing in (*found.ways.values(), *found.signs.values()):
         listing.sort(key=lambda e: _noisy(e.path))
-    found.deciders.sort(key=lambda e: (_noisy(e.path), not e.text.lower().startswith(
-        ("decide", "evaluate", "authori")), e.path))  # fmt: skip
+    found.deciders.sort(key=_decider_rank)
     # An integration already there: the system's own folders first, and among them a file
     # that runs (a gate or a verifier) before one that only names the protocol.
     found.existing.sort(key=lambda e: (
