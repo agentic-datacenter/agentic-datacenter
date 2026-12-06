@@ -335,6 +335,35 @@ def _integration(text: str) -> re.Match[str] | None:
     return None
 
 
+#: A comment line, in the languages read; and a string literal on one line.
+_COMMENT = re.compile(r"^\s*(#|//|/\*|\*|--|\"\"\"|\'\'\')")
+_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`[^`\n]*`")
+
+
+def _prose_blank(match: re.Match[str]) -> str:
+    """A string of three words or more is prose and blanked; a value such as 'ABSTAIN' stays."""
+    return '""' if len(match.group(0).split()) >= 3 else match.group(0)
+
+
+def _code_only(text: str) -> str:
+    """The text with comment lines and prose strings blanked, line for line.
+
+    A sign is then read from the code itself, and not from prose about it.
+    """
+    out = []
+    in_doc = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        quotes = stripped.count('"""') + stripped.count("'''")
+        if in_doc or _COMMENT.match(line):
+            out.append("")
+            if quotes % 2 == 1:
+                in_doc = not in_doc
+            continue
+        out.append(_STRING.sub(_prose_blank, line))
+    return "\n".join(out)
+
+
 def _noisy(rel: str) -> bool:
     return any(part.lower() in NOISE for part in Path(rel).parts[:-1])
 
@@ -385,10 +414,11 @@ def scan(root: Path) -> Scan:
                 line = text.count("\n", 0, match.start()) + 1
                 found.deciders.append(Evidence(rel, line, match.group(1)))
         if path.suffix in (".py", ".js", ".mjs", ".ts", ".go", ".rs", ".java", ".kt", ".cs"):
+            code = _code_only(text)
             for capability, pattern in SIGNS.items():
-                hit = pattern.search(text)
+                hit = pattern.search(code)
                 if hit and not _noisy(rel) and len(found.signs.get(capability, [])) < 3:
-                    line = text.count("\n", 0, hit.start()) + 1
+                    line = code.count("\n", 0, hit.start()) + 1
                     found.signs.setdefault(capability, []).append(
                         Evidence(rel, line, _short(lines[line - 1]))
                     )

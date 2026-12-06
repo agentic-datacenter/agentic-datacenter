@@ -306,3 +306,10 @@ def test_a_word_in_one_file_or_in_tests_is_no_capability_and_one_policy_no_way_i
     found = sc.scan(root)
     assert "enforces_budget" not in found.signs, "one own file, and tests, are not enough"
     assert found.chosen == "node", "one policy file does not make it a Cedar gate"
+
+
+def test_a_sign_in_a_comment_or_a_string_is_not_read() -> None:
+    code = sc._code_only(
+        "# rate limit per budget\nx = 'the budget is spent'\ndef f():\n    return 'ABSTAIN'\n"
+    )
+    assert "rate limit" not in code and "budget is spent" not in code and "'ABSTAIN'" in code
