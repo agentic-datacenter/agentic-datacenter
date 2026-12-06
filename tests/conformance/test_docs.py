@@ -88,10 +88,10 @@ def test_no_two_pages_of_the_site_take_the_same_address() -> None:
     config = yaml.safe_load((REPO / "mkdocs.yml").read_text(encoding="utf-8"))
     excluded = set(str(config.get("exclude_docs") or "").split())
     clashes = [
-        str(readme.relative_to(docs))
+        readme.relative_to(docs).as_posix()
         for readme in docs.rglob("README.md")
         if readme.parent.with_suffix(".md").is_file()
-        and str(readme.relative_to(docs)) not in excluded
+        and readme.relative_to(docs).as_posix() not in excluded
     ]
     assert not clashes, f"these hide the page of the same name: {clashes}"
 
