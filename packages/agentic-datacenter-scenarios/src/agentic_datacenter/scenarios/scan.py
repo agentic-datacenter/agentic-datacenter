@@ -16,6 +16,7 @@ scenarios would show it (``capability_map.DISTINGUISHES``).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -673,6 +674,42 @@ def _write_engine(found: Scan, out: Path) -> Path | None:
     return engine
 
 
+def _write_provenance(found: Scan, p: dict[str, Any], out: Path) -> Path:
+    """Write what the proposal was made from.
+
+    The commit scanned, the scanner, and the SHA-256 of each file its evidence cites, so a
+    maintainer can tell later whether the code the adapter was fitted to has changed.
+    """
+    from importlib import metadata
+
+    from agentic_datacenter.governance.bindings.http_gate import source_commit
+
+    cited = {e.path for e in found.deciders[:5]} | {
+        e.path for ev in (*found.ways.values(), *found.signs.values()) for e in ev[:3]
+    }
+    files = {}
+    for rel in sorted(cited):
+        path = Path(found.root) / rel
+        if path.is_file():
+            files[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+    try:
+        scanner = metadata.version("agentic-datacenter-scenarios")
+    except metadata.PackageNotFoundError:
+        scanner = "unknown"
+    record = {
+        "schema": "adc-scan-provenance/1",
+        "scanned_commit": source_commit(found.root),
+        "scanner": {"package": "agentic-datacenter-scenarios", "version": scanner},
+        "files_read": found.files_read,
+        "way_in": p["way_in"],
+        "decides_in": p["decides_in"],
+        "evidence_files": files,
+    }
+    target = out / "scan-provenance.json"
+    target.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return target
+
+
 def _why(found: Scan, why: str) -> str:
     """Why this way in; and, where the folder holds no gate's code, that it does not."""
     if found.languages or found.ways or found.existing:
@@ -722,6 +759,9 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
             [part.replace("{dir}", out) for part in starter["argv"]]
         )
     settings.update(starter.get("env", {}))
+    if starter["binding"] in ("command", "http"):
+        # Each record then names the commit of the gate's own source that was tested.
+        settings["ADC_GATE_SOURCE"] = "."
     if found.chosen == "mcp" and _engine_command(found, out):
         settings["ADC_TOOL_GATE_COMMAND"] = _engine_command(found, out) or ""
     elif found.chosen == "mcp":
@@ -886,6 +926,7 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
         engine = _write_engine(found, out)
         if engine:
             made.append(engine)
+    made.append(_write_provenance(found, p, out))
     env = out / "adc.env"
     env.write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in p["settings"].items()),
                    encoding="utf-8")  # fmt: skip

@@ -131,7 +131,7 @@ def test_write_fits_the_starter_and_drafts_an_entry_without_declaring(tmp_path: 
     entry = (out / "entry-draft.yaml").read_text()
     assert "declared: unknown" in entry and "native" not in entry.split("capabilities:")[1]
     assert "w/p.py:1" in (out / "ADAPTER.md").read_text()
-    assert len(made) == 5
+    assert len(made) == 6  # with scan-provenance.json
     with pytest.raises(FileExistsError):
         sc.write(sc.scan(root), out, REPO / "examples")
 
@@ -479,3 +479,28 @@ def test_the_written_node_engine_asks_a_method_of_the_class_found(tmp_path: Path
     engine = ["node", str(root / "adc-adapter" / "engine.mjs")]
     assert json.loads(_ask(engine).stdout)["result"]["decision"] == "allow"
     assert json.loads(_ask(engine, held=False).stdout)["result"]["decision"] == "deny"
+
+
+def test_a_scan_ties_its_proposal_to_the_commit_and_the_files_it_read(tmp_path: Path) -> None:
+    """--write records the commit scanned and the SHA-256 of each file its evidence
+    cites; the proposal names the gate's own source, so each run records its commit."""
+    import hashlib
+
+    root = _tree(
+        tmp_path / "g", {"pyproject.toml": "", "g/gate.py": "def decide(r):\n    return 1\n"}
+    )
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "commit", "-qam", "x", "--allow-empty"], check=True)  # fmt: skip
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "commit", "-qm", "code"], check=True)  # fmt: skip
+    found = sc.scan(root)
+    assert sc.proposal(found)["settings"]["ADC_GATE_SOURCE"] == "."
+    sc.write(found, tmp_path / "out", REPO / "examples")
+    record = json.loads((tmp_path / "out" / "scan-provenance.json").read_text())
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, check=True).stdout.strip()  # fmt: skip
+    assert record["scanned_commit"] == head
+    gate = (root / "g" / "gate.py").read_bytes()
+    assert record["evidence_files"]["g/gate.py"] == hashlib.sha256(gate).hexdigest()
