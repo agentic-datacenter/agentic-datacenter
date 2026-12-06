@@ -604,7 +604,9 @@ def _declared_fixture(root: Path) -> Path:
     return _tree(root, {
         "pyproject.toml": '[tool.agentic-datacenter]\ndecision-callable = "sample_gate:evaluate"\n',
         "sample_gate.py": (
+            "print('fixture import note')\n"
             "def evaluate(request):\n"
+            "    print('fixture decision note')\n"
             "    return {'schema': request['schema'], 'verdict': request['test_verdict'], "
             "'reasons': ['fixture']}\n"
         ),
@@ -645,6 +647,8 @@ def test_declared_adapter_calls_the_selected_function(tmp_path: Path, monkeypatc
     else:
         assert proc.returncode == 0, proc.stderr
         assert json.loads(proc.stdout)["verdict"] == verdict
+    assert "fixture import note" in proc.stderr
+    assert "fixture decision note" in proc.stderr
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="runs the generated PowerShell on Windows")
