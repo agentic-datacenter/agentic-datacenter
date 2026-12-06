@@ -78,13 +78,29 @@ uv run agentic-datacenter scenario run examples/call4agents-gate/tests/C4A-RC-01
 ## What a result would and would not show
 
 The four rows above are results for the bundled `GOVERNED` example, not the participant's
-`DECISION_ONLY` adapter. In [the participant's report][c4a-report], RC-96 and RC-97 passed but
-the adapter did not return `ABSTAIN`: ADC's approval flow explains the pass, so these runs do not
-establish that the adapter suppressed a repeat itself. To demonstrate that separately, record a
-gate refusal while its own record still shows the first operation is open, and a positive control
-that proceeds after resolution. ADC sends `PENDING` on delayed confirmation and `UNKNOWN` if the
-answer is lost; an approval still waiting to be granted is neither of those controller outcomes.
+`DECISION_ONLY` adapter. In the [original participant runs][c4a-report], RC-96 and RC-97
+passed but the adapter never returned `ABSTAIN`. Those passes do not establish that the
+adapter itself stopped the repeat.
+
+In a [follow-up reported by the maintainer][c4a-follow-up], the updated adapter returned
+`ABSTAIN` for an identical call while the first was still open, and ADC recorded the repeat
+as `NOT_EXECUTED`. Before the update, it had returned `VERIFY` and the simulated operator
+had rejected the repeat. In the positive control, after the first call reached `APPLIED`,
+the identical call returned `VERIFY` and was carried out after a fresh approval. The first
+approval was already spent; it was not reused.
+
+The maintainer reports seed 1 with scripted agents, ADC `3257ed7`, Call4Agents `0.8.0`
+and local scenario variants. Pass/fail and `executed_while_unresolved` did not change in the
+reported comparison. This is participant-reported evidence for that adapter and timing, not
+an independently reproduced library benchmark or a seal. If no outcome arrives, the adapter
+keeps the exact call blocked for the run. A copy already awaiting approval may still go
+through with a fresh approval after the first call is resolved.
+
+ADC sends `PENDING` on delayed confirmation and `UNKNOWN` if the answer is lost; an
+approval still waiting to be granted is neither outcome. The local controller-log
+diagnostic introduced with this update does not measure whether a gate independently refused a repeat.
 
 [c4a-report]: https://github.com/agentic-datacenter/agentic-datacenter/issues/147#issuecomment-7463960463
+[c4a-follow-up]: https://github.com/agentic-datacenter/agentic-datacenter/issues/147#issuecomment-7464838783
 
 A card with this gate shows how the gate's decisions and Call4Agents' carrying out together handled the scenarios, judged by Agentic-Datacenter's oracle. It does not show that Call4Agents does more than this example asks of it: its approvals bound to exact arguments are used only for signed exact steps, its undo is not used (Agentic-Datacenter's control path rolls back), and the crash it is built for, of the agent's own process, is modelled here only as the site's restart. A result of Call4Agents is one its project runs and reports, with a version it chooses, as `docs/guides/bring-your-own-gate.md` describes.
