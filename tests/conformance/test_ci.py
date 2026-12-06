@@ -570,3 +570,42 @@ def test_a_part_starts_its_longest_files_first() -> None:
         "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py", "tests/a.py", "tests/a.py",
     ]  # fmt: skip
     assert order.index(3) < order.index(4) and order.index(0) < order.index(1)
+
+
+def _group(expression: str, **github: str) -> str:
+    """The concurrency group GitHub works out for one event: the expression's operators,
+    format() and the github context, in Python. Only what this expression uses."""
+    body = expression.strip().removeprefix("${{").removesuffix("}}").strip()
+    body = re.sub(r"github\.(\w+)", r"github['\1']", body)
+    body = body.replace("&&", " and ").replace("||", " or ")
+
+    def fmt(pattern: str, *args: str) -> str:
+        return pattern.format(*args)
+
+    return str(eval(body, {"__builtins__": {}}, {"github": github, "format": fmt}))  # noqa: S307
+
+
+def test_every_commit_of_main_runs_and_a_pull_request_keeps_only_its_newest_run() -> None:
+    """One group per ref kept only the newest pending run on main (dot#16, R3)."""
+    flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text(encoding="utf-8"))
+    expression = flow["concurrency"]["group"]
+
+    def group(event: str, ref: str = "refs/heads/main", sha: str = "a" * 40, run: str = "1") -> str:
+        return _group(expression, event_name=event, ref=ref, sha=sha, run_id=run)
+
+    # Each commit of main has its own group: a later merge never replaces an earlier one.
+    assert group("push", sha="a" * 40) != group("push", sha="b" * 40)
+    # Two pushes to one pull request share a group, so the newer replaces the older.
+    pr = "refs/pull/7/merge"
+    assert group("pull_request", ref=pr, sha="a" * 40) == group(
+        "pull_request", ref=pr, sha="b" * 40
+    )
+    assert group("pull_request", ref=pr) != group("pull_request", ref="refs/pull/8/merge")
+    # A run by hand on the same commit as a push stands apart from it, and from another.
+    assert group("workflow_dispatch", run="5") != group("push")
+    assert group("workflow_dispatch", run="5") != group("workflow_dispatch", run="6")
+    assert flow["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+    # A group is shared by every workflow of the repository: each of this one's starts "pr-".
+    for event in ("push", "workflow_dispatch", "merge_group"):
+        assert group(event).startswith("pr-"), event
+    assert group("pull_request", ref="refs/pull/7/merge").startswith("pr-")
