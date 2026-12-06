@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Agentic-Datacenter, please cite it as below."
+title: "Agentic-Datacenter: a benchmark for governed autonomous operations"
+type: software
+authors:
+  - family-names: Skogbrott
+    given-names: Stian
+    orcid: "https://orcid.org/0009-0007-0632-0100"
+repository-code: "https://github.com/agentic-datacenter/agentic-datacenter"
+url: "https://github.com/agentic-datacenter/agentic-datacenter"
+license: BUSL-1.1
+keywords:
+  - AI governance
+  - autonomous agents
+  - benchmark
+  - datacenter operations
+  - execution assurance
+# doi: added when Zenodo has archived a tagged release (the concept DOI, which covers
+# every version). .zenodo.json is the metadata Zenodo reads.
