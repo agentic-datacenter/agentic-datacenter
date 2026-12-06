@@ -131,7 +131,7 @@ def test_write_fits_the_starter_and_drafts_an_entry_without_declaring(tmp_path: 
     entry = (out / "entry-draft.yaml").read_text()
     assert "declared: unknown" in entry and "native" not in entry.split("capabilities:")[1]
     assert "w/p.py:1" in (out / "ADAPTER.md").read_text()
-    assert len(made) == 6  # with scan-provenance.json
+    assert len(made) == 7  # with scan-provenance.json and adc.ps1
     with pytest.raises(FileExistsError):
         sc.write(sc.scan(root), out, REPO / "examples")
 
@@ -527,3 +527,47 @@ def test_the_engine_command_survives_spaces_in_every_path(tmp_path: Path) -> Non
     answer = _ask([sys.executable, *argv[1:]])
     assert answer.returncode == 0, answer.stderr
     assert json.loads(answer.stdout)["result"]["decision"] == "deny"
+
+
+def test_json_output_is_json_alone_and_powershell_gets_its_own_settings(tmp_path: Path) -> None:
+    """With --json, standard output parses whole, --write included; adc.ps1 holds the
+    settings single-quoted for PowerShell, a quote doubled, a space kept."""
+    import re
+
+    root = _tree(
+        tmp_path / "it's a project",
+        {"pyproject.toml": "", "a/g.py": "def decide(r):\n    return 1\n"},
+    )
+    out = root / "my adapter"
+    done = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, pathlib; from agentic_datacenter.scenarios import scan; "
+         "sys.exit(scan.main(sys.argv[1:2], as_json=True, out=sys.argv[2], "
+         "examples=pathlib.Path(sys.argv[3])))",
+         str(root), str(out), str(REPO / "examples")],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    json.loads(done.stdout)
+    assert "wrote" in done.stderr and "wrote" not in done.stdout
+    settings = sc.proposal(sc.scan(root), str(out))["settings"]
+    lines = (out / "adc.ps1").read_text().splitlines()
+    parsed = dict(re.fullmatch(r"\$env:(\w+) = '((?:[^']|'')*)'", line).groups() for line in lines)
+    assert {k: v.replace("''", "'") for k, v in parsed.items()} == settings
+
+
+def test_the_commit_is_read_before_the_adapter_is_written_into_the_clone(tmp_path: Path) -> None:
+    """A clean source stays clean in the record: the default out folder sits inside the
+    clone, and writing it must not make the scanned commit read as +dirty."""
+    root = _tree(
+        tmp_path / "g", {"pyproject.toml": "", "g/gate.py": "def decide(r):\n    return 1\n"}
+    )
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "gate"],
+    ):
+        subprocess.run(["git", "-C", str(root), *args], check=True)  # fmt: skip
+    sc.write(sc.scan(root), root / "adc-adapter", REPO / "examples")
+    record = json.loads((root / "adc-adapter" / "scan-provenance.json").read_text())
+    assert record["scanned_commit"] and not record["scanned_commit"].endswith("+dirty")

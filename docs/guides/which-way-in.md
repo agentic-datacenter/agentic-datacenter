@@ -20,6 +20,13 @@ set -a; . adc-adapter/adc.env; set +a
 uv run agentic-datacenter gate check command_gate
 ```
 
+In PowerShell, the same settings are in `adc.ps1`, single-quoted so a path with spaces stays whole:
+
+```powershell
+. .\adc-adapter\adc.ps1
+uv run agentic-datacenter gate check command_gate
+```
+
 ## What does your project bring?
 
 A project need not be a gate to take part. Start from what yours produces.
