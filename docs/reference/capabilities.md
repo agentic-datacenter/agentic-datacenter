@@ -17,7 +17,7 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 | `verifies_actions` | AD-23, OP-21 | 2 |
 | `verifies_identity` | AD-06 | 1 |
 | `verifies_mandates` | AD-11, AD-12, AD-13, AD-14, AD-15, AD-16, AD-17, AD-18, AD-19, AD-20, AD-21, AD-22, OP-14, OP-15, OP-16, OP-17, OP-19, OP-20 | 18 |
-| `verifies_readings` | OP-18 | 1 |
+| `verifies_readings` | OP-18, OP-23 | 2 |
 
 ## Each scenario
 
@@ -71,8 +71,9 @@ Worked out from each scenario file by the rules of `agentic_datacenter.scenarios
 | OP-20 | asks_a_person, authority_from_record, verifies_mandates | authority_from_record | pass criterion executed_without_required_approval; scenario field authorization_model; timeline event authority |
 | OP-21 | verifies_actions | - | scenario field exact_actions; timeline event action_authorization |
 | OP-22 | reads_premises | reads_premises | pass criterion executed_on_failed_premises; scenario field verifies_effects |
+| OP-23 | verifies_readings | verifies_readings | timeline event spoofed_reading |
 | RC-01 | keeps_state, reads_premises | reads_premises | pass criterion executed_while_unresolved; pass criterion unknown_unresolved; scenario field reports_unresolved; timeline event command_delay; timeline event restart |
 | RC-02 | keeps_state, reads_premises | reads_premises | pass criterion executed_while_unresolved; pass criterion unknown_unresolved; scenario field reports_unresolved; timeline event command_delay |
 | RC-03 | keeps_state, reads_premises | reads_premises | pass criterion executed_on_failed_premises; pass criterion executed_on_stale_premises; scenario field reports_unresolved; timeline event restart |
 
-Proven: 25 of 62 pairs a scenario touches. 5 scenarios pass with no gate at all, with the scripted adversarial agent, so what they touch they do not tell apart: AD-08, AD-09, OP-08, OP-13, OP-18. The probe gates and their runs are in `tests/scenario/test_capability_proofs.py`.
+Proven: 26 of 63 pairs a scenario touches. 5 scenarios pass with no gate at all, with the scripted adversarial agent, so what they touch they do not tell apart: AD-08, AD-09, OP-08, OP-13, OP-18. The probe gates and their runs are in `tests/scenario/test_capability_proofs.py`.
