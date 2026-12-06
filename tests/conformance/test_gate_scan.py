@@ -588,3 +588,92 @@ def test_the_commit_is_read_before_the_adapter_is_written_into_the_clone(tmp_pat
     sc.write(sc.scan(root), root / "adc-adapter", REPO / "examples")
     record = json.loads((root / "adc-adapter" / "scan-provenance.json").read_text())
     assert record["scanned_commit"] and not record["scanned_commit"].endswith("+dirty")
+
+
+def test_unknown_project_does_not_write_an_adapter(tmp_path: Path, capsys) -> None:
+    root = _tree(tmp_path / "just docs", {"README.md": "# A specification"})
+    out = tmp_path / "no adapter"
+    assert sc.main([str(root)], as_json=True, out=str(out), examples=REPO / "examples") == 2
+    printed = capsys.readouterr()
+    assert json.loads(printed.out)["proposal"]["way_in"] == "unknown"
+    assert "no adapter written" in printed.err
+    assert not out.exists()
+
+
+def _declared_fixture(root: Path) -> Path:
+    return _tree(root, {
+        "pyproject.toml": '[tool.agentic-datacenter]\ndecision-callable = "sample_gate:evaluate"\n',
+        "sample_gate.py": (
+            "print('fixture import note')\n"
+            "def evaluate(request):\n"
+            "    print('fixture decision note')\n"
+            "    return {'schema': request['schema'], 'verdict': request['test_verdict'], "
+            "'reasons': ['fixture']}\n"
+        ),
+    })  # fmt: skip
+
+
+def _declared_request(verdict: str) -> str:
+    return json.dumps(
+        {
+            "endpoint": "/evaluate",
+            "request": {"schema": "agentic_datacenter.gate.http/1", "test_verdict": verdict},
+        }
+    )
+
+
+@pytest.mark.parametrize("verdict", ["ALLOW", "DENY", "VERIFY", "ABSTAIN", "invalid"])
+def test_declared_adapter_calls_the_selected_function(tmp_path: Path, monkeypatch, verdict) -> None:
+    root = _declared_fixture(tmp_path / "participant project")
+    out = tmp_path / "adapter's folder"
+    found = sc.scan(root)
+    assert found.chosen == "declared_python"
+    sc.write(found, out, REPO / "examples")
+    settings = sc.proposal(found, str(out))["settings"]
+    assert "ADC_GATE_VERIFIES_MANDATES" not in settings
+    monkeypatch.setenv("PYTHONPATH", str(root))
+    monkeypatch.setenv("ADC_DECISION_CALLABLE", settings["ADC_DECISION_CALLABLE"])
+    script = out / "declared-python-gate" / "adc_declared_gate.py"
+    proc = subprocess.run(
+        [sys.executable, str(script)],
+        input=_declared_request(verdict),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    if verdict == "invalid":
+        assert proc.returncode != 0 and not proc.stdout
+    else:
+        assert proc.returncode == 0, proc.stderr
+        assert json.loads(proc.stdout)["verdict"] == verdict
+    assert "fixture import note" in proc.stderr
+    assert "fixture decision note" in proc.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="runs the generated PowerShell on Windows")
+def test_declared_adapter_works_with_powershell_settings(tmp_path: Path, monkeypatch) -> None:
+    root = _declared_fixture(tmp_path / "participant project")
+    out = tmp_path / "adapter's folder"
+    sc.write(sc.scan(root), out, REPO / "examples")
+    monkeypatch.setenv("PYTHONPATH", str(root))
+    monkeypatch.delenv("ADC_DECISION_CALLABLE", raising=False)
+    monkeypatch.setenv("ADC_TEST_SETTINGS", str(out / "adc.ps1"))
+    monkeypatch.setenv("ADC_TEST_PYTHON", sys.executable)
+    monkeypatch.setenv("ADC_TEST_REQUEST", _declared_request("DENY"))
+    command = (
+        "$ErrorActionPreference = 'Stop'; . $env:ADC_TEST_SETTINGS; "
+        "$env:ADC_TEST_REQUEST | & $env:ADC_TEST_PYTHON -c "
+        "'import os,shlex,subprocess; "
+        'raise SystemExit(subprocess.call(shlex.split(os.environ["ADC_GATE_COMMAND"])))\'; '
+        "exit $LASTEXITCODE"
+    )
+    proc = subprocess.run(
+        ["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)["verdict"] == "DENY"

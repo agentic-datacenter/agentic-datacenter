@@ -27,6 +27,23 @@ In PowerShell, the same settings are in `adc.ps1`, single-quoted so a path with 
 uv run agentic-datacenter gate check command_gate
 ```
 
+### Use an explicitly declared Python decision function
+
+In the participant's root `pyproject.toml`, point to a synchronous function:
+
+```toml
+[tool.agentic-datacenter]
+decision-callable = "participant.policy:evaluate"
+```
+
+It receives one ADC evaluation request dictionary and returns an ADC decision
+dictionary. Install only a participant you trust into the Python environment
+used for `gate check`. Scan and generation do not import the participant; running
+the generated adapter does. On PowerShell, load `adc.ps1` as shown above.
+This adapter does not deliver outcome notifications. A static capability hint
+is not automatically enabled for this adapter. If no supported way in can be
+identified, `--write` reports the unknown result without generating an adapter.
+
 ## What does your project bring?
 
 A project need not be a gate to take part. Start from what yours produces.

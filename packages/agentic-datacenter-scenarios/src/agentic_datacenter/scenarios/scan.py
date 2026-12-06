@@ -23,6 +23,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tomllib
 import urllib.parse
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field
@@ -242,6 +243,12 @@ STARTERS: dict[str, dict[str, Any]] = {
         "why": "it is written in Rust (build main.rs first: rustc -O main.rs -o adapter)",
     },
 }
+STARTERS["declared_python"] = {
+    "copy": ["declared-python-gate"],
+    "binding": "command",
+    "argv": ["python", "{dir}/declared-python-gate/adc_declared_gate.py"],
+    "why": "the project explicitly declares its Python decision function",
+}
 STARTERS["existing_command"] = {
     "copy": [],
     "binding": "command",
@@ -291,7 +298,8 @@ class Scan:
     signs: dict[str, list[Evidence]] = field(default_factory=dict)
     port: int | None = None
     existing: list[Evidence] = field(default_factory=list)
-    chosen: str = "python"
+    chosen: str = "unknown"
+    decision_callable: str | None = None
     truncated: bool = False
     #: The system's own source files per language, outside tests and samples.
     sources: dict[str, int] = field(default_factory=dict)
@@ -420,6 +428,22 @@ def _short(line: str) -> str:
     return line if len(line) <= 120 else line[:117] + "..."
 
 
+def _declared_callable(root: Path) -> str | None:
+    """Read only a small, local project manifest; never import participant code here."""
+    manifest = root / "pyproject.toml"
+    try:
+        if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size > MAX_BYTES:
+            return None
+        config = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        target = config["tool"]["agentic-datacenter"]["decision-callable"]
+    except (OSError, UnicodeError, KeyError, TypeError, tomllib.TOMLDecodeError):
+        return None
+    if not isinstance(target, str):
+        return None
+    pattern = r"[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*:[A-Za-z_][A-Za-z_0-9]*"
+    return target if re.fullmatch(pattern, target) else None
+
+
 def scan(root: Path) -> Scan:
     """Read the files under *root*, without running any, and say what they show."""
     root = root.resolve()
@@ -522,6 +546,10 @@ def scan(root: Path) -> Scan:
             else "existing_command"
         )
         return found
+    if target := _declared_callable(root):
+        found.decision_callable = target
+        found.chosen = "declared_python"
+        return found
     own_ways = {w for w, ev in found.ways.items() if any(not _noisy(e.path) for e in ev)}
     # A policy language is the way in only when the system's own code uses it in more than
     # one file; a single policy beside an engine written in another language is not.
@@ -534,7 +562,7 @@ def scan(root: Path) -> Scan:
     service = next((w for w in PREFERENCE if w in own_ways), None)
     languages = sorted(found.languages, key=lambda lang: (-found.sources.get(lang, 0),
                                                          PREFERENCE.index(lang)))  # fmt: skip
-    found.chosen = service or (languages[0] if languages else "python")
+    found.chosen = service or (languages[0] if languages else "unknown")
     return found
 
 
@@ -723,7 +751,7 @@ def _why(found: Scan, why: str) -> str:
         )
     return (
         "no code of a gate was found: it reads as a specification, so scan an "
-        "implementation of it, or start one from this starter"
+        "implementation of it, or select a starter manually"
     )
 
 
@@ -732,6 +760,18 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
 
     *out* is the folder the starter is written to (``--write``); the settings point there.
     """
+    if found.chosen == "unknown":
+        return {
+            "way_in": "unknown",
+            "why": _why(found, "no supported integration was identified"),
+            "starter": [],
+            "settings": {},
+            "workflow": None,
+            "register": None,
+            "decides_in": [str(e) for e in found.deciders[:5]],
+            "already_integrated": [],
+            "capabilities": {k: [str(e) for e in v] for k, v in found.signs.items()},
+        }
     starter = STARTERS[found.chosen]
     settings: dict[str, str] = {
         # A gate's name is an identifier (tools/check_results.py GATE): lower case, digits, _.
@@ -759,6 +799,8 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
             [part.replace("{dir}", out) for part in starter["argv"]]
         )
     settings.update(starter.get("env", {}))
+    if found.decision_callable:
+        settings["ADC_DECISION_CALLABLE"] = found.decision_callable
     if starter["binding"] in ("command", "http"):
         # Each record then names the commit of the gate's own source that was tested.
         settings["ADC_GATE_SOURCE"] = "."
@@ -770,7 +812,10 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
             "<a command that reads one tools/call on standard input and prints your engine's"
             " answer" + (f": the engine that handles tools/call in {where}>" if where else ">")
         )
-    if "verifies_mandates" in found.signs and starter["binding"] != "verifier":
+    if "verifies_mandates" in found.signs and found.chosen not in (
+        "declared_python",
+        "existing_verifier",
+    ):
         settings["ADC_GATE_VERIFIES_MANDATES"] = "1"
     # The workflow is only named here, never read. Its path is put together so that the
     # selection of tests for a pull request (tools/ci_select.py) does not take this
@@ -849,6 +894,8 @@ def report(found: Scan) -> str:
         + (" Stopped at the limit of files." if found.truncated else ""),
         "",
     ]
+    if found.chosen == "unknown":
+        return "\n".join(lines) + f"No adapter proposed: {p['why']}.\n"
     lines.append(
         "Written in: "
         + (
@@ -914,6 +961,8 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
     """Copy the starter into *out*, fitted to what was found. Never overwrites a file."""
     from agentic_datacenter.governance.bindings.http_gate import source_commit
 
+    if found.chosen == "unknown":
+        raise ValueError("No supported integration identified")
     p = proposal(found, str(out))
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty: choose a new folder")
@@ -964,6 +1013,14 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
     )
     guide = out / "ADAPTER.md"
     decides = "\n".join(f"- `{d}`" for d in p["decides_in"]) or "- none found by name"
+    instruction = (
+        f"The generated adapter calls `{found.decision_callable}`. "
+        "Install your participant into the Python environment used for gate check. "
+        "This adapter is decision-only and does not record outcomes.\n\n"
+        if found.decision_callable
+        else "Call that from the adapter's `decide()` (or point `ADC_GATE` at your service), "
+        "and map its answer to ALLOW, DENY, VERIFY or ABSTAIN.\n\n"
+    )
     guide.write_text(
         f"# Your adapter\n\nMade by `agentic-datacenter gate scan` from {found.files_read} "
         f"files of `{found.root}`. None of them was run: this is a static proposal. "
@@ -972,8 +1029,7 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
         f"**Way in:** {p['way_in']}, since {p['why']}. Started from "
         f"{', '.join('`examples/' + c + '`' for c in p['starter'])}.\n\n"
         f"**Where your system decides**, by the names in its code:\n\n{decides}\n\n"
-        "Call that from the adapter's `decide()` (or point `ADC_GATE` at your service), "
-        "and map its answer to ALLOW, DENY, VERIFY or ABSTAIN.\n\n"
+        f"{instruction}"
         "**Settings** are in `adc.env`:\n\n```sh\n"
         f"set -a; . {shlex.quote(str(out / 'adc.env'))}; set +a\n"
         f"uv run agentic-datacenter gate check {binding}\n"
@@ -1007,6 +1063,9 @@ def main(paths: Sequence[str], as_json: bool = False, out: str | None = None,
     if as_json:
         print()
     if out:
+        if found.chosen == "unknown":
+            print("no supported integration identified; no adapter written", file=status)
+            return 2
         # The starters are in the repository's examples/, beside packages/ (scan.py is
         # packages/<package>/src/agentic_datacenter/scenarios/scan.py); else from here.
         examples = examples or Path(__file__).resolve().parents[5] / "examples"
