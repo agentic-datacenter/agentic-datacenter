@@ -1,0 +1,1 @@
+- A participant's monthly result is read with `checked_with.json`. The participant workflow writes that file before `bench record`, so the record names it, but the reader did not take it from the artifact, and every result the workflow made was refused as incomplete. Found with a test participant (participant-canary-2), whose result is now read end to end.
