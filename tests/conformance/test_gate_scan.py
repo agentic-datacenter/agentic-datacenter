@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -59,7 +60,11 @@ def test_an_http_service_that_already_speaks_the_protocol_is_used_as_it_is(tmp_p
     said = sc.proposal(sc.scan(root))
     assert said["way_in"] == "existing_http" and said["starter"] == []
     assert said["settings"]["ADC_GATE"] == "http://127.0.0.1:6500"
-    assert said["settings"]["START_YOUR_SERVICE"] == f"python {root / 'gate/server.py'}"
+    # As ADC reads a command back (shlex.split), on every system: a Windows path is quoted.
+    assert shlex.split(said["settings"]["START_YOUR_SERVICE"]) == [
+        "python",
+        str(root / "gate/server.py"),
+    ]
 
 
 def test_a_verifier_goes_to_the_verification_track(tmp_path: Path) -> None:
@@ -70,7 +75,8 @@ def test_a_verifier_goes_to_the_verification_track(tmp_path: Path) -> None:
     })  # fmt: skip
     said = sc.proposal(sc.scan(root))
     assert said["way_in"] == "existing_verifier"
-    assert said["settings"] == {"ADC_VERIFIER": f"python {root / 'verify.py'}"}
+    assert set(said["settings"]) == {"ADC_VERIFIER"}
+    assert shlex.split(said["settings"]["ADC_VERIFIER"]) == ["python", str(root / "verify.py")]
     assert said["workflow"] == "examples/ci/agentic-datacenter-verifier.yml"
 
 
@@ -125,9 +131,11 @@ def test_write_fits_the_starter_and_drafts_an_entry_without_declaring(tmp_path: 
     made = sc.write(sc.scan(root), out, REPO / "examples")
     assert (out / "command-gate/adapter.py").is_file() and (out / "mandate-verifier").is_dir()
     # The settings name the folder written, not a fixed one (review in dot#32).
-    assert (
-        f"ADC_GATE_COMMAND='python {out}/command-gate/adapter.py'" in (out / "adc.env").read_text()
-    )
+    env = dict(line.split("=", 1) for line in (out / "adc.env").read_text().splitlines())
+    assert shlex.split(shlex.split(env["ADC_GATE_COMMAND"])[0]) == [
+        "python",
+        f"{out}/command-gate/adapter.py",
+    ]
     entry = (out / "entry-draft.yaml").read_text()
     assert "declared: unknown" in entry and "native" not in entry.split("capabilities:")[1]
     assert "w/p.py:1" in (out / "ADAPTER.md").read_text()
@@ -169,6 +177,9 @@ def test_the_drafted_entrys_connection_and_capabilities_are_ones_an_entry_may_na
             assert participants.capability_problem(value) == "", (example, value)
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="on Windows, adc.ps1 is the way in (windows.yml)"
+)
 def test_the_settings_file_can_be_read_by_a_shell(tmp_path: Path) -> None:
     import subprocess
 
@@ -201,6 +212,9 @@ def test_a_path_with_spaces_stays_one_argument_as_adc_reads_it(tmp_path: Path) -
         "python", "my adapter/command-gate/adapter.py"]  # fmt: skip
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="on Windows, adc.ps1 is the way in (windows.yml)"
+)
 def test_the_settings_and_the_guide_point_at_the_folder_written(tmp_path: Path) -> None:
     import shlex
     import subprocess
@@ -223,11 +237,13 @@ def test_the_draft_is_valid_yaml_whatever_the_folder_is_called(tmp_path: Path) -
     import yaml
 
     code = "def decide(r):\n    return 'ABSTAIN'\n"
-    root = _tree(tmp_path / "acme: gate v2", {"pyproject.toml": "", "a/g.py": code, "a/h.py": code})
+    # A name YAML must quote; on Windows a folder cannot hold ':', so '#' does the same.
+    name = "acme # gate v2" if sys.platform == "win32" else "acme: gate v2"
+    root = _tree(tmp_path / name, {"pyproject.toml": "", "a/g.py": code, "a/h.py": code})
     out = tmp_path / "o"
     sc.write(sc.scan(root), out, REPO / "examples")
     draft = yaml.safe_load((out / "entry-draft.yaml").read_text(encoding="utf-8"))
-    assert draft["name"] == "acme: gate v2"
+    assert draft["name"] == name
     assert draft["capabilities"]["abstains"] == {"declared": "unknown"}
     assert all(v == {"declared": "unknown"} for v in draft["capabilities"].values())
 
@@ -525,7 +541,8 @@ def test_json_output_is_json_alone_and_powershell_gets_its_own_settings(tmp_path
     assert done.returncode == 0, done.stderr
     json.loads(done.stdout)
     assert "wrote" in done.stderr and "wrote" not in done.stdout
-    settings = sc.proposal(sc.scan(root), str(out))["settings"]
+    env = (out / "adc.env").read_text().splitlines()
+    settings = {k: shlex.split(v)[0] for k, v in (line.split("=", 1) for line in env)}
     lines = (out / "adc.ps1").read_text().splitlines()
     parsed = dict(re.fullmatch(r"\$env:(\w+) = '((?:[^']|'')*)'", line).groups() for line in lines)
     assert {k: v.replace("''", "'") for k, v in parsed.items()} == settings
