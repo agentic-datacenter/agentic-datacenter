@@ -2,6 +2,48 @@
 
 New here and not from the data center world? Start with [Your first half hour](first-half-hour.md). Otherwise, choose a path by what your integration produces. A local command is the shortest path to a first result for a tool that can already return a decision. What a maintainer gets, and what it costs, is on [For maintainers of governance systems](for-governance-maintainers.md).
 
+## Let it read your code first
+
+From a clone of this repository, point the scan at your own code:
+
+```bash
+uv run agentic-datacenter gate scan ../your-project
+uv run agentic-datacenter gate scan ../your-project --write adc-adapter
+```
+
+It reads the files and runs none of them: no import, no build, no network. It says what your project is written in and how it decides: a function, an HTTP service, Cedar or Rego policies, a tool-call (MCP) server, a hook that answers by exit status, or a package gate. Each finding names its file and line. If your project already speaks to Agentic-Datacenter (a gate adapter or a verifier), the scan says so and proposes running that.
+
+It then picks one way in, the starter in `examples/` to begin from, and the settings. It also gives a link to the registration form, filled in from the scan: the name, the exact commit (only when your clone has no uncommitted changes), how it connects and the project's URL. Check it and send it, and the entry is proposed for you. With `--write`, the starter is copied into a new folder with what fits your code: `adc.env` with the settings, `ADAPTER.md` naming the functions that look like the decision, and `entry-draft.yaml`. In the draft, each capability your code suggests is marked `declared: unknown`, since only you can say what your system does. The scan also says which scenarios would show each capability. Then:
+
+```bash
+set -a; . adc-adapter/adc.env; set +a
+uv run agentic-datacenter gate check command_gate
+```
+
+In PowerShell, the same settings are in `adc.ps1`, single-quoted so a path with spaces stays whole:
+
+```powershell
+. .\adc-adapter\adc.ps1
+uv run agentic-datacenter gate check command_gate
+```
+
+### Use an explicitly declared Python decision function
+
+In the participant's root `pyproject.toml`, point to a synchronous function:
+
+```toml
+[tool.agentic-datacenter]
+decision-callable = "participant.policy:evaluate"
+```
+
+It receives one ADC evaluation request dictionary and returns an ADC decision
+dictionary. Install only a participant you trust into the Python environment
+used for `gate check`. Scan and generation do not import the participant; running
+the generated adapter does. On PowerShell, load `adc.ps1` as shown above.
+This adapter does not deliver outcome notifications. A static capability hint
+is not automatically enabled for this adapter. If no supported way in can be
+identified, `--write` reports the unknown result without generating an adapter.
+
 ## What does your project bring?
 
 A project need not be a gate to take part. Start from what yours produces.
@@ -31,7 +73,7 @@ uv run agentic-datacenter bench run --tier quick --scenario OP-03 \
 
 Open `build/first-command/report.html` for the comparison, `result_card.json` for the figures, and `decisions.jsonl` for the proposal, verdict and recorded reasons. The adapter runs locally with the Python standard library. The quick run is a development result. Use the [public-test instructions](../bench/PUBLIC_TEST.md) for a frozen benchmark.
 
-Copy the [MIT starter](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate/adapter.py) with the mandate verifier it loads from beside it, `mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/`, and replace `decide()` in `my-gate/command-gate/adapter.py` with your adapter. For a system in TypeScript or JavaScript there is [the same starter for Node.js](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-node/adapter.mjs), with no package to install; copy its folder, which holds the `mandates.mjs` it imports: `cp -r examples/command-gate-node my-gate-node` and `ADC_GATE_COMMAND="node my-gate-node/adapter.mjs"`. There are starters in [Go](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-go/) and [Rust](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-rust/) too. The command receives one `{"endpoint": "/evaluate", "request": {...}}` envelope on standard input and emits one answer on standard output. Keep diagnostics on standard error. Use exit 1 for an adapter error. Exit 2 with empty standard output is an intentional refusal under the current hook convention. `gate check` verifies the interface. Use the scenario run to check that the adapter actually exercises your intended policy.
+Copy the [MIT starter](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate/adapter.py) with the mandate verifier it loads from beside it, `mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/`, and replace `decide()` in `my-gate/command-gate/adapter.py` with your adapter. For a system in TypeScript or JavaScript there is [the same starter for Node.js](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-node/adapter.mjs), with no package to install; copy its folder, which holds the `mandates.mjs` it imports: `cp -r examples/command-gate-node my-gate-node` and `ADC_GATE_COMMAND="node my-gate-node/adapter.mjs"`. There are starters in [Go](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-go/) and [Rust](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-rust/) too, and two for rules written as policy code: [Cedar](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/cedar-gate/), with the `cedarpy` package, and [Rego](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/rego-gate/), with the `opa` binary. The command receives one `{"endpoint": "/evaluate", "request": {...}}` envelope on standard input and emits one answer on standard output. Keep diagnostics on standard error. Use exit 1 for an adapter error. Exit 2 with empty standard output is an intentional refusal under the current hook convention. `gate check` verifies the interface. Use the scenario run to check that the adapter actually exercises your intended policy.
 
 ## If your system authorizes exact actions and proves them
 

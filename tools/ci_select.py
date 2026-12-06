@@ -23,6 +23,7 @@ Only the standard library: it runs before the project is installed.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import os
@@ -30,6 +31,7 @@ import re
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
@@ -164,16 +166,92 @@ def baseline(repository: str, token: str, base: str,
     return ""
 
 
+def _download(url: str, token: str) -> bytes:
+    """An artifact's zip.
+
+    GitHub answers with a redirect to signed storage; the token is for GitHub only, so it
+    is not sent on (an unredirected header).
+    """
+    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+    request.add_unredirected_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310 - api.github.com
+        return bytes(answer.read())
+
+
+def times(repository: str, token: str, base: str, out: Path,
+          get: Callable[[str, str], object] = _api,
+          download: Callable[[str, str], bytes] = _download) -> str:  # fmt: skip
+    """Write the test files' times of the run of ``pr`` at *base* into *out*.
+
+    The run at the base commit is the same for every part of one run, so every part shares
+    its files out by the same times; and they are the hosted runners' own, taken a run ago,
+    so they cannot drift as a committed list does. Each time of a ``junit-*`` report of that
+    run replaces the committed one (tools/test_durations.py). Returns the run's id, or ""
+    when there is none, and then *out* is left as it is.
+    """
+    sys.path.insert(0, str(REPO / "tools"))
+    import test_durations  # noqa: PLC0415 - the standard library only, as this tool
+
+    api = f"https://api.github.com/repos/{repository}/actions"
+    runs = get(f"{api}/workflows/pr.yml/runs?event=push&branch=main&status=completed"
+               f"&head_sha={base}&per_page=10", token)  # fmt: skip
+    for run in (runs or {}).get("workflow_runs", []) if isinstance(runs, dict) else []:
+        if run.get("head_sha") != base or run.get("conclusion") == "cancelled":
+            continue
+        found = get(f"{api}/runs/{int(run['id'])}/artifacts?per_page=100", token)
+        listed = found.get("artifacts", []) if isinstance(found, dict) else []
+        reports = [
+            a
+            for a in listed
+            if isinstance(a, dict)
+            and not a.get("expired")
+            and str(a.get("name", "")).startswith(("junit-suite-", "junit-conformance-"))
+        ]
+        if not reports:
+            continue
+        known = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+        for artifact in sorted(reports, key=lambda a: str(a["name"])):
+            with zipfile.ZipFile(io.BytesIO(download(str(artifact["archive_download_url"]),
+                                                     token))) as archive:  # fmt: skip
+                for name in sorted(n for n in archive.namelist() if n.endswith(".xml")):
+                    report = out.parent / f".junit-{artifact['id']}.xml"
+                    report.write_bytes(archive.read(name))
+                    try:
+                        known.update(test_durations.durations(report))
+                    finally:
+                        report.unlink()
+        out.write_text(json.dumps(dict(sorted(known.items())), indent=1) + "\n",
+                       encoding="utf-8")  # fmt: skip
+        return str(int(run["id"]))
+    return ""
+
+
 def _list(value: object) -> list[object]:
     return list(value) if isinstance(value, list) else []
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Print the plan of a run of ``pr`` for ``$GITHUB_OUTPUT``."""
+    """Print the plan of a run of ``pr`` for ``$GITHUB_OUTPUT``.
+
+    With ``--times``, take the test files' times from the run at ``--base`` instead.
+    """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--event", required=True)
+    parser.add_argument("--event", default="")
     parser.add_argument("--base", default="")
+    parser.add_argument("--times", type=Path, help="write the times of the run at --base here")
     args = parser.parse_args(argv)
+    if args.times:
+        run = ""
+        if SHA.fullmatch(args.base):
+            try:
+                run = times(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"], args.base,
+                            args.times)  # fmt: skip
+            except (KeyError, OSError, ValueError, zipfile.BadZipFile) as exc:
+                print(f"no fresh times: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"times: {'run ' + run if run else 'the committed ones'}", file=sys.stderr)
+        return 0
+    if not args.event:
+        parser.error("--event is required")
     result = plan(_changed(args.base)) if (
         args.event == "pull_request" and SHA.fullmatch(args.base)
     ) else plan([])  # fmt: skip

@@ -25,6 +25,7 @@ capabilities:
   reads_premises: uses
   authority_from_record: not_used
   verifies_mandates: uses       # its own check of the signed statements (REMORA #1252)
+  verifies_actions: uses         # its own check of signed exact steps (REMORA #1254)
   verifies_readings: not_used
   states_findings: uses         # authority_holds, and which kind of no mandate
   signs_receipts: partial       # it signs its own decision grants, in its own form
@@ -60,3 +61,6 @@ findings:
     after:
       figure: 0 of 705 and 0 of 768; the release check passed all 252 runs
       card: results/remora/benchmark-v1.7-statements-only/result_card.json
+tested_against:  # written by tools/participants.py from its newest run kept
+  agentic_datacenter: benchmark-v1.7
+  wire_format: unknown

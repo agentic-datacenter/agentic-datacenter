@@ -8,6 +8,7 @@ earlier form, which consented in words, is never read as withdrawn.
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import sys
 from pathlib import Path
@@ -29,6 +30,7 @@ participants = importlib.util.module_from_spec(_p)
 _p.loader.exec_module(participants)
 
 SHA = "a" * 40
+_existing_proposal = enroll._existing_proposal
 
 
 def _form(listed: bool = True, version: str = SHA, independent: bool = True,
@@ -100,7 +102,11 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     seen["claims"] = set()
     seen["open"] = {}
     monkeypatch.setattr(
-        enroll, "_proposed_already", lambda entry_id, text: seen["open"].get(entry_id) == text
+        enroll,
+        "_existing_proposal",
+        lambda entry_id, text: (
+            "https://github.com/x/pull/1" if seen["open"].get(entry_id) == text else None
+        ),
     )
     monkeypatch.setattr(
         enroll,
@@ -261,3 +267,44 @@ def test_a_proposal_already_open_as_it_is_is_not_pushed_again(repo: dict) -> Non
     assert len(repo["proposed"]) == 1
     repo["open"]["acme-gate"] = "an older text"
     assert enroll.sync([_issue()], repo["root"]), "a changed registration is proposed again"
+
+
+def test_retry_notifies_when_the_proposal_already_exists(
+    repo: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = _issue()
+    pull = f"https://github.com/{enroll.github_api.REPOSITORY}/pull/1"
+    delivered: list[tuple[int, str]] = []
+
+    def gh_get(path: str) -> object:
+        if "/pulls?" in path:
+            assert path.endswith("&base=main")
+            return [{"number": 1}] if repo["open"] else []
+        assert path.endswith("/acme-gate.yaml?ref=enroll/acme-gate")
+        data = repo["open"]["acme-gate"].encode()
+        return {"content": base64.b64encode(data).decode()}
+
+    monkeypatch.setattr(enroll.github_api, "get", gh_get)
+    monkeypatch.setattr(enroll, "_existing_proposal", _existing_proposal)
+
+    def tell(number: int, entry: dict, url: str) -> None:
+        if len(repo["proposed"]) == 1 and not repo["open"]:
+            raise ConnectionError("temporary comment failure")
+        delivered.append((number, url))
+
+    monkeypatch.setattr(enroll, "_tell", tell)
+    monkeypatch.setattr(enroll, "_told", lambda number: bool(delivered))
+    with pytest.raises(ConnectionError, match="temporary comment failure"):
+        enroll.sync([issue], repo["root"])
+    path = repo["root"] / "docs/bench/participants/acme-gate.yaml"
+    repo["open"]["acme-gate"] = path.read_text(encoding="utf-8")
+    path.unlink()
+
+    assert enroll.sync([issue], repo["root"], dry_run=True) == []
+    assert delivered == []
+    assert enroll.sync([issue], repo["root"]) == []
+    assert delivered == [(500, pull)]
+    assert enroll.sync([issue], repo["root"]) == []
+    assert delivered == [(500, pull)]
+    assert repo["proposed"] == [("enroll/acme-gate", "Enroll Acme Gate, from its registration")]
+    assert not path.exists()

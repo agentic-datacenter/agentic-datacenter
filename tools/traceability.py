@@ -89,7 +89,7 @@ def marked_in_tree(repo: Path) -> dict[str, set[str]]:
     files = [*repo.glob("tests/**/*.py"), *repo.glob("packages/*/tests/**/*.py")]
     for path in sorted(files):
         for req_id in re.findall(r'mark\.req\("(ADC-[A-Z]{2,3}-\d{3})"\)', path.read_text("utf-8")):
-            out.setdefault(req_id, set()).add(str(path.relative_to(repo)))
+            out.setdefault(req_id, set()).add(path.relative_to(repo).as_posix())
     return out
 
 

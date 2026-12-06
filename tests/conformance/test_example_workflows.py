@@ -72,7 +72,9 @@ def test_a_result_is_made_on_the_frozen_version_of_the_open_season(path: Path) -
         if (s.get("with") or {}).get("repository") == "agentic-datacenter/agentic-datacenter"
     )  # fmt: skip
     # The tags are fetched, so the season's version can be checked out.
-    assert adc["with"]["fetch-depth"] == 0 and "ref" not in adc["with"]
+    # No version is written in: the main branch, or the commit of it this run named once.
+    assert adc["with"]["fetch-depth"] == 0
+    assert adc["with"].get("ref") in (None, "${{ needs.adc-commit.outputs.sha }}")
     looked_up = [s for s in steps if "season.py current --version" in str(s.get("run", ""))]
     assert len(looked_up) == 1
     run = str(looked_up[0]["run"])
@@ -244,3 +246,10 @@ def test_a_season_track_d_is_made_by_itself_at_the_registered_version() -> None:
     assert script.index("cp tools/track_d_gate.py") < script.index('git checkout -q "$ADC_TAG"')
     assert jobs["attest-track-d"]["needs"] == "track-d-result"
     assert result["name"] == "Track D, season ${{ needs.track-d-plan.outputs.season }}, the result"
+
+
+def test_no_step_writes_into_the_clone_of_agentic_datacenter() -> None:
+    """A file left in the clone makes its commit "+dirty" in every part's record: the
+    interface check's output once did (?? check.out, darklordVirtual/dot#16)."""
+    text = (REPO / "examples/ci/agentic-datacenter.yml").read_text(encoding="utf-8")
+    assert "tee check.out" not in text and 'tee "$RUNNER_TEMP/check.out"' in text

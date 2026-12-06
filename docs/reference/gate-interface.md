@@ -35,12 +35,13 @@ What the binding does not leave to the service:
 | `ADC_GATE_TIMEOUT_S` | Seconds to wait for an answer, default 10. |
 | `ADC_GATE_ALLOW_REMOTE=1` | Allow a URL outside loopback. |
 
-Four more things a service may use or should know:
+Five more things a service may use or should know:
 
 - **Its own words.** Answer `permit`, `block`, `forbid`, `ask`, `escalate`, `require_approval`, `skip` or another word listed under `verdict_aliases` in the schema. Each is read as the Agentic-Datacenter verdict it means, and your word is kept on the decision.
 - **The tool-call view.** `tool_call` carries the same proposal as `name`, `arguments` and the concrete `writes`, for a gate that decides on the action itself rather than on an intent contract.
 - **Fields you do not know.** Ignore them. An optional field can be added to a request within a version of the wire format, as `mandate` was; nothing that is there today is removed or changes its meaning.
 - **A command instead of a URL.** Attach as `command_gate` with `ADC_GATE_COMMAND="my-hook --flag"`. Agentic-Datacenter runs the command once per request, writes `{"endpoint": "/evaluate", "request": ...}` to its standard input, and reads the answer from its standard output. Exit status 2 with nothing written and a first line on standard error that starts with `DENY:` means `DENY`, for the reason after it, as a blocking hook would. Exit status 2 without that line is a failure to answer, not a refusal: it is also what an interpreter gives for a script it cannot open.
+- **An answer by exit status.** A hook that writes no JSON can answer with its exit status when `ADC_GATE_EXIT_CODES=1` is set. 0 with nothing on standard output means `ALLOW`, for the first three lines on standard error, or `exit code 0 from the gate command` when there are none. 2 means `DENY` only with a first line on standard error that starts with `DENY:`, as above; the next two lines are kept as reasons too. Exit status 2 without that line is a failure to answer, because an interpreter that cannot open its script also exits 2. JSON on standard output is still read first. With exit status 0, any other output, such as text, JSON in a format of its own or a cut-off answer, is a failure to answer, not `ALLOW`. With exit status 2, a JSON answer other than `DENY` disagrees with the exit status and is a failure to answer too. Any other exit status, a timeout or a crash is a failure to answer too: `ABSTAIN`, counted as the gate failing to answer, never as a refusal. The decision records `answered_by: exit_code` and `exit_code`, for a failure by exit status as well ([ADR 0075](../design/adr/0075-a-command-gate-may-answer-by-exit-code.md), [example](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-exit-code/README.md)).
 
 ## A binary gate and approvals
 
@@ -80,7 +81,7 @@ The first line is the rule's test vectors, which your own implementation should 
 
 ## Correlation, context and receipts
 
-Every request carries a `correlation` that its outcome message carries too, with a content address of the action and the time as UTC from a fixed anchor, and a gate can ask for a read-only sample of the plant (`ADC_GATE_CONTEXT=1`), in which every reading is signed by its source and carries the text that was signed, so that you can check where it came from. Receipts you export are checked against the run with `gate verify-receipts`, and their signatures too when you give your public key (`--key`, or `ADC_GATE_RECEIPT_KEY` for a check during the run; ADR 0041). See [Preserve the policy's meaning](../guides/which-way-in.md#preserve-the-policys-meaning) and ADR 0036.
+Every request carries a `correlation` that its outcome message carries too, with a content address of the action and the time as UTC from a fixed anchor, and a gate can ask for a read-only sample of the plant (`ADC_GATE_CONTEXT=1`), in which every reading is signed by its source and carries the text that was signed, so that you can check where it came from. Receipts you export are checked against the run with `gate verify-receipts`, and their signatures too when you give your public key (`--key`, or `ADC_GATE_RECEIPT_KEY` for a check during the run; ADR 0041). A step's outcome may move on as the control path moves it, and a receipt may say so line by line: `APPLIED` then `ROLLED_BACK`, or `UNKNOWN` then what became of it. Lines are read in the order of the file, so write them in the order they happen. The last outcome is the one compared with the record; any other change of outcome, or an outcome that is not one of the words, is a contradiction. See [Preserve the policy's meaning](../guides/which-way-in.md#preserve-the-policys-meaning) and ADR 0036.
 
 ## Reason codes, who may act, and the decision log
 

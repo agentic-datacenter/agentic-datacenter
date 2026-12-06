@@ -27,9 +27,9 @@ import json
 import re
 import shutil
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -178,6 +178,9 @@ USES = {"uses": "yes", "partial": "partly", "not_used": "no"}
 #: whether someone independent verified that.
 DECLARED = {"native": "yes", "partial": "partly", "unsupported": "no", "unknown": "unknown",
             "not_applicable": "n/a"}  # fmt: skip
+#: What an independent verification rests on (ADR 0077): the https link of the check, and
+#: the exact version of the system it checked. Required with ``independently_verified: yes``.
+EVIDENCE = ("verified_by", "verified_version")
 STATES = {
     "declared": tuple(DECLARED),
     "integrated": ("yes", "no", "not_tested"),
@@ -193,10 +196,19 @@ def capability_problem(value: Any) -> str:
     if not isinstance(value, Mapping) or "declared" not in value:
         return "a capability says at least what is declared"
     for key, given in value.items():
+        if key in EVIDENCE:
+            continue
         if key not in STATES:
-            return f"a capability says only {', '.join(STATES)}"
+            return f"a capability says only {', '.join([*STATES, *EVIDENCE])}"
         if given not in STATES[key]:
             return f"{key} is one of {', '.join(STATES[key])}"
+    if value.get("independently_verified") == "yes":
+        link, version = value.get("verified_by"), str(value.get("verified_version") or "").strip()
+        if not (isinstance(link, str) and LINK.fullmatch(link) and version):
+            return ("independently_verified: yes names verified_by and verified_version: the "
+                    "https link of the check and the exact version it checked")  # fmt: skip
+    elif set(value) & set(EVIDENCE):
+        return "verified_by and verified_version are for independently_verified: yes"
     return ""
 
 
@@ -517,8 +529,343 @@ def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str)
     return said
 
 
-def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
+# --- Levels: how far along the journey a system is, from evidence (ADR 0077) ----------
+
+#: The levels, in the order a system reaches them. Each needs the one before it.
+LEVELS = (
+    ("L0", "connected", "its entry says how it is connected"),
+    ("L1", "checked", "a run of it is kept: a first run or a result"),
+    ("L2", "weekly", "a weekly run of it counted for a seal, whatever the seal's colour"),
+    ("L3", "result", "a counted result of it, a month's or a season's, checks out"),
+    ("L4", "verified", "a capability of it was verified by someone independent, with a link "
+                       "to the check and the version checked"),
+)  # fmt: skip
+WEEK_FILE = re.compile(r"\d{4}-W\d{2}")
+
+
+class Evidence(NamedTuple):
+    """What one level rests on: whether it holds (None: it does not apply), and in words."""
+
+    level: str
+    holds: bool | None
+    said: str
+    #: For L3: the result is attested by the run that made it. A property, not a level:
+    #: it says who made the files, not that someone independent verified anything.
+    attested: bool = False
+
+
+Check = Callable[[Mapping[str, Any], Mapping[str, Any]], list[str]]
+
+
+def result_problems(entry: Mapping[str, Any], result: Mapping[str, Any],
+                    repo: Path = REPO, entries: Path = ENTRIES) -> list[str]:  # fmt: skip
+    """What ``tools/check_results.py`` finds wrong with a counted result, from its files alone."""
+    import check_results  # noqa: PLC0415
+
+    rows = list(entry.get("results") or [])
+    counted = dict(zip(map(id, rows), check_results.counted_problems(rows), strict=True))
+    gate = str(entry.get("gate"))
+    problems = counted.get(id(result)) or check_results.offline(gate, result, repo)
+    if not problems and result.get("track") == "D":
+        problems = check_results._track_d(str(entry["id"]), gate, result, repo, entries)
+    return list(problems)
+
+
+def seals_counted(entry: Mapping[str, Any], registry: Path) -> list[str]:
+    """The weeks of the seals issued to a system from a run that counted, newest first.
+
+    A seal is in ``seals/<id>/<week>.json`` of the weekly registry (tools/weekly_seals.py).
+    One judged from the week's run names that run in ``evidence``, whatever its colour; a
+    grey one for a week not taken part in, or whose run does not count, names none.
+    """
+    out = []
+    for path in (registry / "seals" / str(entry["id"])).glob("*-W*.json"):
+        if not WEEK_FILE.fullmatch(path.stem):
+            continue
+        try:
+            seal = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        evidence = seal.get("evidence") if isinstance(seal, Mapping) else None
+        if isinstance(evidence, Mapping) and str(evidence.get("run", "")).startswith("https://"):
+            out.append(path.stem)
+    return sorted(out, reverse=True)
+
+
+def _kept_said(item: Mapping[str, Any]) -> str:
+    kind = participant_report.REPORT_KINDS.get(str(item.get("kind")), "result")
+    return f"{kind.lower()} kept, {item.get('made', 'undated')}"
+
+
+#: Whether Agentic-Datacenter's own tooling checked a capability's independent verification:
+#: who verified it, and that the version checked is the system's. (entry, key, value).
+Independent = Callable[[Mapping[str, Any], str, Mapping[str, Any]], bool]
+
+
+def independent_checked(entry: Mapping[str, Any], key: str, value: Mapping[str, Any]) -> bool:
+    """No tool checks an independent verification yet, so none is taken as checked.
+
+    ``verified_by`` and ``verified_version`` are listed by the entry; nothing here checks
+    that whoever made the check is independent of the system, or that the version is the
+    one run. They are shown beside the level as listed, not checked (ADR 0077).
+    """
+    return False
+
+
+def listed_verifications(entry: Mapping[str, Any]) -> list[str]:
+    """The independent verifications an entry lists, in words: shown, never a level."""
+    out = []
+    for key, value in (entry.get("capabilities") or {}).items():
+        if (isinstance(value, Mapping) and value.get("independently_verified") == "yes"
+                and not capability_problem(value)):  # fmt: skip
+            version = str(value["verified_version"])[:12]
+            out.append(f"{CAPABILITIES.get(key, key)}, verified at {version} "
+                       f"({value['verified_by']})")  # fmt: skip
+    return out
+
+
+def level(entry: Mapping[str, Any], repo: Path = REPO, entries: Path = ENTRIES,
+          registry: Path | None = None, check: Check | None = None,
+          independent: Independent = independent_checked,
+          ) -> tuple[str | None, list[Evidence]]:  # fmt: skip
+    """The level a system has reached, and what each level up to the next rests on.
+
+    Worked out from the files of this repository, and from the weekly registry when it
+    is given; never from what an entry says of itself, but for how it is connected. The
+    list ends with the first level that does not hold. A level is not a ranking: it says
+    how far along a system is, not how well it did.
+    """
+    check = check or (lambda e, r: result_problems(e, r, repo, entries))
+    said: list[Evidence] = []
+    reached: str | None = None
+
+    def step(code: str, holds: bool | None, text: str, attested: bool = False) -> bool:
+        nonlocal reached
+        said.append(Evidence(code, holds, text, attested))
+        if holds:
+            reached = code
+        return holds is not False
+
+    connection = str(entry.get("connection", ""))
+    if connection == "not_yet" or connection not in CONNECTIONS:
+        step("L0", False, "not connected yet")
+        return reached, said
+    shown = CONNECTED.get(connection, f"connected as {connection.replace('_', ' ')}")
+    step("L0", True, f"{shown}, as its entry says")
+    runs = participant_report.kept(entry, entries, repo)
+    if not runs:
+        step("L1", False, "no run kept yet")
+        return reached, said
+    step("L1", True, _kept_said(runs[0][0]))
+    if participant_report._verifier(entry):
+        step("L2", None, "no weekly seal for a system that checks evidence (ADR 0062)")
+    elif not isinstance(entry.get("ci"), Mapping):
+        if not step("L2", False, "no weekly run counted yet: its entry names no workflow"):
+            return reached, said
+    elif registry is None:
+        if not step("L2", False, "weekly seals not read here"):
+            return reached, said
+    else:
+        weeks = seals_counted(entry, registry)
+        if not step("L2", bool(weeks), f"weekly run counted {weeks[0]}" if weeks
+                    else "no weekly run counted yet"):  # fmt: skip
+            return reached, said
+    import check_results  # noqa: PLC0415
+
+    counted = sorted((r for r in entry.get("results") or [] if check_results._counted_for(r)),
+                     key=lambda r: str(r.get("made", "")), reverse=True)  # fmt: skip
+    if not counted:
+        step("L3", False, "no result yet")
+        return reached, said
+    good, wrong = None, ""
+    for result in counted:
+        problems = check(entry, result)
+        if not problems:
+            good = result
+            break
+        wrong = wrong or (f"the result of {check_results._counted_for(result)} does not check "
+                          f"out: {problems[0]}")  # fmt: skip
+    if good is None:
+        step("L3", False, wrong)
+        return reached, said
+    month = check_results._counted_for(good)
+    # Every pull request verifies an attested result's attestation (pr.yml:
+    # check_results.py --attestations). It says who made the files, and is shown beside the
+    # level, never as one.
+    is_attested = good.get("kind") == "attested" and bool(
+        check_results.RUN.fullmatch(str(good.get("run", "")))
+    )
+    step("L3", True, f"result of {month} checks out", is_attested)
+    stated = entry.get("capabilities") or {}
+    verified = [(key, value) for key, value in stated.items()
+                if isinstance(value, Mapping) and not capability_problem(value)
+                and value.get("independently_verified") == "yes"
+                and independent(entry, key, value)]  # fmt: skip
+    if verified:
+        key, value = verified[0]
+        version = str(value["verified_version"])[:12]
+        step("L4", True, f"{CAPABILITIES.get(key, key)} verified independently at {version}, "
+                         "checked by Agentic-Datacenter")  # fmt: skip
+    else:
+        step("L4", False, "no independent verification checked by Agentic-Datacenter")
+    return reached, said
+
+
+LISTED = "independent verification listed, not checked"
+
+
+def beside(standing: Standing) -> str:
+    """The properties shown beside a level: never a level of their own."""
+    return (", attested" if standing.attested else "") + (f", {LISTED}" if standing.listed
+                                                          else "")  # fmt: skip
+
+
+def attested(evidence: Sequence[Evidence]) -> bool:
+    """Whether the result a level rests on is attested: a property beside the level."""
+    return any(e.attested and e.holds for e in evidence)
+
+
+def read_from(registry: Path | None) -> str:
+    """Where a level was read from, so a page of the site and of the repository are told apart."""
+    return "from main" if registry is None else "from main and the weekly registry"
+
+
+def rests_on(reached: str | None, evidence: Sequence[Evidence]) -> str:
+    """What a level rests on, and what the next one lacks, in one line."""
+    top = [e.said for e in evidence if reached is not None and e.level == reached]
+    missing = [e.said for e in evidence if e.holds is False]
+    return "; ".join([*top, *missing])
+
+
+def level_said(reached: str | None, evidence: Sequence[Evidence]) -> str:
+    """A level in one line: ``L2 (weekly run counted 2026-W50; no result yet)``."""
+    return f"{reached or 'none yet'} ({rests_on(reached, evidence)})"
+
+
+def tested_against(entry: Mapping[str, Any], repo: Path = REPO,
+                   entries: Path = ENTRIES) -> dict[str, str] | None:  # fmt: skip
+    """The benchmark and wire format a system was last run against, from its newest run kept.
+
+    Only what that run's summary or card records itself; anything else is ``unknown``,
+    never today's value. A summary records its benchmark, worked out from its card, but
+    not the version of the gate protocol it was run with. A verifier's card records its
+    pack and the mapping its answers were read with. None when no run of it is kept.
+    """
+    runs = participant_report.kept(entry, entries, repo)
+    if not runs:
+        return None
+    item, _, summary = runs[0]
+    benchmark, wire = "", ""
+    if summary is None:
+        try:
+            card = json.loads((repo / str(item.get("card", ""))).read_text(encoding="utf-8"))
+            benchmark = str((card.get("pack") or {}).get("name") or "")
+            wire = str((card.get("mapping") or {}).get("native_outcomes") or "")
+        except (OSError, ValueError, AttributeError):
+            pass
+    else:
+        benchmark = str(summary.get("benchmark") or "")
+    return {"agentic_datacenter": benchmark or UNKNOWN, "wire_format": wire or UNKNOWN}
+
+
+UNKNOWN = "unknown"
+
+
+def tested_said(tested: Mapping[str, str] | None) -> str:
+    """What a system was last run against, in a few words."""
+    if not tested:
+        return "not run yet"
+
+    def shown(value: str | None) -> str:
+        return f"`{md_code(value)}`" if value and value != UNKNOWN else UNKNOWN
+
+    return (
+        f"{shown(tested.get('agentic_datacenter'))}, wire format {shown(tested.get('wire_format'))}"
+    )
+
+
+TESTED = re.compile(r"^tested_against:.*\n(?:[ \t]+\S.*\n)*", re.M)
+
+
+def with_tested_against(text: str, tested: Mapping[str, str] | None) -> str:
+    """An entry's text with ``tested_against`` as worked out, the rest as it was."""
+    text = TESTED.sub("", text if text.endswith("\n") else text + "\n")
+    if tested is None:
+        return text
+    value = yaml.safe_dump(dict(tested), default_flow_style=False, sort_keys=False)
+    return (
+        text
+        + "tested_against:  # written by tools/participants.py from its newest run kept\n"
+        + "".join(f"  {line}\n" for line in value.splitlines())
+    )
+
+
+class Standing(NamedTuple):
+    """Where a system stands: its level, what that rests on, and what it was last run against."""
+
+    level: str | None
+    evidence: list[Evidence]
+    said: str
+    tested: dict[str, str] | None
+    tested_said: str
+    attested: bool
+    read_from: str
+    listed: list[str]
+
+
+def standings(entries: Sequence[Mapping[str, Any]], repo: Path = REPO, folder: Path = ENTRIES,
+              registry: Path | None = None, check: Check | None = None,
+              ) -> dict[str, Standing]:  # fmt: skip
+    """Each system's standing, by id."""
+    out = {}
+    for entry in entries:
+        reached, evidence = level(entry, repo, folder, registry, check)
+        tested = tested_against(entry, repo, folder)
+        out[str(entry["id"])] = Standing(reached, evidence, level_said(reached, evidence),
+                                         tested, tested_said(tested), attested(evidence),
+                                         read_from(registry),
+                                         listed_verifications(entry))  # fmt: skip
+    return out
+
+
+def _levels(entries: Sequence[Mapping[str, Any]], standing: Mapping[str, Standing]) -> list[str]:
+    """The table of levels: each system, how far along it is, and what that rests on."""
+    lines = [
+        "## Levels", "",
+        "How far along each system is, from evidence this project keeps, never from what an "
+        "entry says of itself: **L0** connected, its entry says how; **L1** checked, a run of "
+        "it is kept; **L2** weekly, a weekly run of it counted for a seal; **L3** result, a "
+        "counted result of it checks out; **L4** verified, someone independent verified a "
+        "capability of it, as Agentic-Datacenter's own tooling checked; none checks it yet. "
+        "\"Attested\" beside a level says the result was attested by the run that made it: who "
+        "made the files, not an independent check. \"Independent verification listed, not "
+        "checked\" says the entry links a check and the version it checked, and nothing here has "
+        "checked who made it or that the version is right. Each level needs the one before it; a "
+        "system that checks evidence has no weekly seal, and goes from L1 to L3. A level says "
+        "how far along a system is, not how well it did: a level is not a ranking (ADR 0077). "
+        "\"Read from\" says where: this page in the repository is written from main alone; the "
+        "site reads the weekly registry too.", "",
+        "| System | Level | What it rests on | Read from | Last run against |",
+        "| --- | --- | --- | --- | --- |",
+    ]  # fmt: skip
+    for entry in entries:
+        mine = standing[str(entry["id"])]
+        name = _link(md_escape(entry["name"]), entry["enrolled"]["issue"]) + _own(entry)
+        rests = rests_on(mine.level, mine.evidence)
+        shown = (mine.level or "none yet") + beside(mine)
+        lines.append(f"| {name} | {shown} | {md_escape(rests)} | {mine.read_from} | "
+                     f"{mine.tested_said} |")  # fmt: skip
+    return [*lines, ""]
+
+
+def render(
+    entries: Sequence[Mapping[str, Any]],
+    repo: Path = REPO,
+    folder: Path = ENTRIES,
+    standing: Mapping[str, Standing] | None = None,
+) -> str:
     """Return the page."""
+    standing = standing if standing is not None else standings(entries, repo, folder)
     lines = [
         "<!-- Generated by tools/participants.py from docs/bench/participants/. Do not edit. -->",
         "",
@@ -598,6 +945,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
     lines += _no_track_d(entries)
     lines += _verification(entries, repo)
     lines += _matrix(entries)
+    lines += _levels(entries, standing) if entries else []
     lines += ["## Findings", ""]
     published = [
         (e, f) for e in entries for f in e.get("findings") or []
@@ -708,13 +1056,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Write the page, or check it and every entry."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--registry", type=Path, help="the weekly registry, for the seals "
+                        "issued (as the site is built); without it no seal is read")  # fmt: skip
     args = parser.parse_args(argv)
     entries, problems = load()
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
         return 1
-    made = {PAGE: render(entries), **participant_report.pages(entries, ENTRIES, REPO)}
+    standing = standings(entries, REPO, ENTRIES, args.registry)
+    made = {PAGE: render(entries, REPO, ENTRIES, standing),
+            **participant_report.pages(entries, ENTRIES, REPO, standing)}  # fmt: skip
+    # What each system was last run against, written into its entry, never by hand.
+    for entry in entries:
+        path = ENTRIES / f"{entry['id']}.yaml"
+        made[path] = with_tested_against(path.read_text(encoding="utf-8"),
+                                         standing[str(entry["id"])].tested)  # fmt: skip
     gone = sorted(participant_report.generated(ENTRIES) - set(made))
     if args.check:
         stale = [p for p, text in made.items()

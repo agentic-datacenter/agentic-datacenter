@@ -72,7 +72,7 @@ jobs:
   performance:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -80,3 +80,7 @@ jobs:
       - run: uv sync --frozen
       - name: 24 simulated hours in under 60 s (ADC-KRN-004)
         run: uv run pytest -m nightly tests/scenario/test_performance.py
+      - name: The operator's report on every scenario that fits a facility (ADC-FAC-012)
+        run: uv run pytest -m nightly tests/scenario/test_adoption.py
+      - name: A proven capability is proven by a useful probe
+        run: uv run pytest -m nightly -n auto tests/scenario/test_capability_proofs.py

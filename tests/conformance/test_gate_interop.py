@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -354,7 +355,11 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     assert {"pull_request", "push", "schedule"} <= set(triggers)
     steps = flow["jobs"]["gate"]["steps"]
     commands = [line.strip() for s in steps for line in str(s.get("run", "")).splitlines()]
-    used = {tuple(c.split()[3:5]) for c in commands if c.startswith("uv run agentic-datacenter")}
+    used = {
+        tuple(c.split("agentic-datacenter ", 1)[1].split()[:2])
+        for c in commands
+        if c.startswith("uv run ") and " agentic-datacenter " in c
+    }
     assert used == {
         ("gate", "advise"),
         ("gate", "check"),
@@ -405,6 +410,23 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     assert (REPO / "examples/command-gate/adapter.py").is_file()
 
 
+def test_on_the_stable_track_receipts_are_checked_by_the_commit_checked_out_not_the_season() -> (
+    None
+):
+    """The season's frozen version simulates; the checks of what a gate exported run from
+    the commit checked out before it, so a fix to them reaches stable (dot#16, R2)."""
+    import yaml
+
+    flow = yaml.safe_load((REPO / "examples/ci/agentic-datacenter.yml").read_text("utf-8"))
+    steps = flow["jobs"]["gate"]["steps"]
+    season = next(s for s in steps if str(s.get("name", "")).startswith("The season's frozen"))
+    run = season["run"]
+    assert run.index("git worktree add") < run.index('git checkout -q "$version"')
+    assert "ADC_VERIFIER=" in run and "checks of receipts" in run
+    receipts = next(s["run"] for s in steps if "gate verify-receipts \\" in str(s.get("run", "")))
+    assert '--project "${ADC_VERIFIER:-.}"' in receipts
+
+
 @pytest.mark.req("ADC-INT-009")
 def test_the_page_for_maintainers_says_what_they_get_and_do_not() -> None:
     page = (REPO / "docs/guides/for-governance-maintainers.md").read_text(encoding="utf-8")
@@ -415,6 +437,82 @@ def test_the_page_for_maintainers_says_what_they_get_and_do_not() -> None:
         "chain_gate", "verify-receipts", "ADC_GATE_CONTEXT=1", "ADR 0037",
     ):  # fmt: skip
         assert words in page, words
+
+
+@pytest.mark.req("ADC-INT-002")
+def test_an_outcome_may_move_on_as_the_control_path_moves_it_and_never_back() -> None:
+    """APPLIED then ROLLED_BACK is one step's life, not two answers (the canary, 5 Dec)."""
+    from agentic_datacenter.governance.interop import merge_receipts
+
+    def outcomes(*seen: str) -> tuple[dict, dict]:
+        return merge_receipts([{"correlation_id": "c", "outcome": o} for o in seen])
+
+    merged, conflicts = outcomes("APPLIED", "ROLLED_BACK")
+    assert merged["c"]["outcome"] == "ROLLED_BACK" and not conflicts
+    merged, conflicts = outcomes("UNKNOWN", "APPLIED")
+    assert merged["c"]["outcome"] == "APPLIED" and not conflicts
+    merged, conflicts = outcomes("APPLIED", "APPLIED")
+    assert not conflicts, "the same outcome told twice is one outcome"
+    for backwards in (("ROLLED_BACK", "APPLIED"), ("APPLIED", "REJECTED"),
+                      ("NOT_EXECUTED", "APPLIED"), ("REJECTED", "ROLLED_BACK")):  # fmt: skip
+        assert outcomes(*backwards)[1] == {"c": ["conflicting outcome"]}, backwards
+
+
+@pytest.mark.req("ADC-INT-002")
+def test_an_unknown_outcome_may_become_any_final_one_and_a_strange_one_is_reported() -> None:
+    """Review in darklordVirtual/dot#16: every UNKNOWN step, and outcomes of the wrong type."""
+    from agentic_datacenter.governance.interop import merge_receipts
+
+    for learnt in ("APPLIED", "NOT_EXECUTED", "ROLLED_BACK", "REJECTED"):
+        merged, conflicts = merge_receipts(
+            [
+                {"correlation_id": "c", "outcome": "UNKNOWN"},
+                {"correlation_id": "c", "outcome": learnt},
+            ]
+        )
+        assert merged["c"]["outcome"] == learnt and not conflicts, learnt
+    for strange in (["APPLIED"], {"outcome": "APPLIED"}, 3):
+        merged, conflicts = merge_receipts(
+            [
+                {"correlation_id": "c", "outcome": "APPLIED"},
+                {"correlation_id": "c", "outcome": strange},
+            ]
+        )
+        assert conflicts == {"c": ["conflicting outcome"]}, strange
+        merged, conflicts = merge_receipts(
+            [
+                {"correlation_id": "c", "outcome": strange},
+                {"correlation_id": "c", "outcome": "APPLIED"},
+            ]
+        )
+        assert conflicts == {"c": ["conflicting outcome"]}, strange
+
+
+@pytest.mark.req("ADC-INT-002")
+def test_the_example_gates_receipts_of_the_example_run_verify(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The participant workflow's step, as written: OP-03 for 2100 s with the starter's receipts."""
+    receipts = tmp_path / "receipts.jsonl"
+    adapter = REPO / "examples/command-gate/adapter.py"
+    monkeypatch.setenv("ADC_GATE_COMMAND", shlex.join([sys.executable, str(adapter)]))
+    monkeypatch.setenv("ADC_GATE_NAME", "starter")
+    monkeypatch.setenv("ADC_GATE_CONTEXT", "1")
+    monkeypatch.setenv("ADC_RECEIPTS_FILE", str(receipts))
+    out = tmp_path / "evidence"
+    assert scenario_cli(["run", "OP-03", "--gate", "command_gate", "--seconds", "2100",
+                         "--out", str(out)]) == 0  # fmt: skip
+    lines = [json.loads(line) for line in receipts.read_text(encoding="utf-8").splitlines()]
+    assert {line.get("outcome") for line in lines} >= {"APPLIED", "ROLLED_BACK"}, "the case"
+    # The workflow's own command, on the bundle and the file, as the step runs it.
+    done = subprocess.run(
+        [sys.executable, "-c", "from agentic_datacenter.core.cli import main; main()",
+         "gate", "verify-receipts", str(out), str(receipts)],
+        capture_output=True, text=True, check=False, cwd=REPO,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "6 receipt(s) match, 0 do not" in done.stdout + done.stderr
+    assert json.loads(done.stdout)["verification"]["status"] == "COMPLETE"
 
 
 @pytest.mark.req("ADC-INT-002")

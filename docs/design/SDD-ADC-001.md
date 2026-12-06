@@ -1165,6 +1165,7 @@ CI is how this SDD is enforced: every structural rule, requirement and reproduci
 | `nightly` | Schedule | Full scenario matrix with both scripted agents under every operating profile, 30 seeds; property tests with random seeds; fidelity comparison suite; performance budget; weekly mutation testing | 3 h |
 | `bench` | Manual and on release | Benchmark on a frozen version: result card, counterfactual replay; language-model agent runs only here, started by a person | Unbounded |
 | `bench-runner` | Manual only | A benchmark tier on a self-hosted machine labelled `bench` (Linux, macOS or Windows), run on the host because a container is not available on all three, then the release check; card and report kept as an artifact (`docs/guides/bench-runner.md`) | Unbounded |
+| `windows` | Pull request or push to main that changes `gate scan`, its starters or its tests | `gate scan`'s tests, then a participant's way in on Windows in PowerShell with a space in every path: scan, `--write`, `adc.ps1`, `gate check`. Run on the host, as no container runs on Windows; uv from PyPI at a fixed version | 25 min |
 | `pin-bump` | PR touching `REMORA_PIN` | Only pin and lock changed; register fetch; binding contract test; scenario matrix difference against the previous pin | 3 h |
 | `release` | Signed tag, verified against `.github/release-signers/allowed_signers` on the main branch before anything is built | Wheels and source distributions, software bill of materials, build provenance, documentation site, GitHub Release with evidence bundle and result card | 60 min |
 

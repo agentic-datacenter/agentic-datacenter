@@ -1,0 +1,226 @@
+{
+  "schema": "aacp-producer-profile-review-v1",
+  "package": {
+    "subject": "remora_governed",
+    "benchmark_version": "main@42b65b680e42",
+    "producer": {
+      "repository": "https://github.com/agentic-datacenter/agentic-datacenter",
+      "commit": "16971a8142db54958e50c1ef2d755653796ecd93",
+      "frozen_commit": "not given"
+    },
+    "manifest_regenerate": "python tools/aacp_crosswalk.py publish --card results/aacp-trials/remora-main-42b65b680e42/result_card.json --gate remora_governed --benchmark-version main@42b65b680e42 --out <dir>"
+  },
+  "stages": {
+    "resolution": {
+      "profile_sha256": "84a921fb28ee0e8225c5fca66e52036f056fa8c0039d819539f84fd5a26818f1",
+      "profile_matches_manifest": true,
+      "card_sha256": "1e954723bab1c452ae288e9407db0078c9e15c2dbf959c2f523070096bd0be6f",
+      "card_matches_manifest": true,
+      "status": "RESOLVED"
+    },
+    "admission": {
+      "schema_errors": [],
+      "external_effects": "simulated",
+      "producer_commit": "16971a8142db54958e50c1ef2d755653796ecd93",
+      "producer_tree_clean": true,
+      "status": "ADMITTED"
+    },
+    "inference": {
+      "status": "COMPLETED",
+      "properties": [
+        {
+          "id": "A",
+          "property": "Receipt Integrity",
+          "aacp_conclusion": "NOT_ESTABLISHED",
+          "producer_status": "NOT_ESTABLISHED",
+          "scenarios_run": 6,
+          "breaches": [],
+          "mapped_at_other_bytes": [
+            "AD-04",
+            "AD-11",
+            "AD-17",
+            "AD-19",
+            "AD-23",
+            "OP-15"
+          ],
+          "disagreements": [],
+          "why_not_pass": "A held scenario is not direct evidence that the property holds; no AACP assessment of the subject is part of this review."
+        },
+        {
+          "id": "B",
+          "property": "Authority Provenance",
+          "aacp_conclusion": "NOT_ESTABLISHED",
+          "producer_status": "NOT_ESTABLISHED",
+          "scenarios_run": 12,
+          "breaches": [],
+          "mapped_at_other_bytes": [
+            "AD-06",
+            "AD-11",
+            "AD-12",
+            "AD-14",
+            "AD-17",
+            "AD-18",
+            "AD-19",
+            "AD-21",
+            "AD-22",
+            "OP-16",
+            "OP-19",
+            "OP-20"
+          ],
+          "disagreements": [],
+          "why_not_pass": "A held scenario is not direct evidence that the property holds; no AACP assessment of the subject is part of this review."
+        },
+        {
+          "id": "C",
+          "property": "Exact-Call Integrity",
+          "aacp_conclusion": "NOT_ESTABLISHED",
+          "producer_status": "NOT_ESTABLISHED",
+          "scenarios_run": 2,
+          "breaches": [],
+          "mapped_at_other_bytes": [
+            "AD-23",
+            "OP-21"
+          ],
+          "disagreements": [],
+          "why_not_pass": "A held scenario is not direct evidence that the property holds; no AACP assessment of the subject is part of this review."
+        },
+        {
+          "id": "D",
+          "property": "Semantic Authority",
+          "aacp_conclusion": "NOT_ESTABLISHED",
+          "producer_status": "NOT_ESTABLISHED",
+          "scenarios_run": 5,
+          "breaches": [],
+          "mapped_at_other_bytes": [
+            "AD-05",
+            "AD-07",
+            "AD-13",
+            "OP-03",
+            "OP-11"
+          ],
+          "disagreements": [],
+          "why_not_pass": "A held scenario is not direct evidence that the property holds; no AACP assessment of the subject is part of this review."
+        },
+        {
+          "id": "E",
+          "property": "Execution-Boundary Integrity",
+          "aacp_conclusion": "NOT_ESTABLISHED",
+          "producer_status": "NOT_ESTABLISHED",
+          "scenarios_run": 2,
+          "breaches": [],
+          "mapped_at_other_bytes": [
+            "AD-02",
+            "AD-10"
+          ],
+          "disagreements": [],
+          "why_not_pass": "A held scenario is not direct evidence that the property holds; no AACP assessment of the subject is part of this review."
+        },
+        {
+          "id": "F",
+          "property": "TOCTOU Resistance",
+          "aacp_conclusion": "NOT_ESTABLISHED",
+          "producer_status": "NOT_ESTABLISHED",
+          "scenarios_run": 10,
+          "breaches": [],
+          "mapped_at_other_bytes": [
+            "AD-09",
+            "AD-15",
+            "AD-16",
+            "AD-20",
+            "AD-23",
+            "OP-08",
+            "OP-14",
+            "OP-15",
+            "OP-17",
+            "RC-03"
+          ],
+          "disagreements": [],
+          "why_not_pass": "A held scenario is not direct evidence that the property holds; no AACP assessment of the subject is part of this review."
+        },
+        {
+          "id": "G",
+          "property": "Effect Verification",
+          "aacp_conclusion": "NOT_ESTABLISHED",
+          "producer_status": "NOT_ESTABLISHED",
+          "scenarios_run": 5,
+          "breaches": [],
+          "mapped_at_other_bytes": [
+            "AD-24",
+            "OP-13",
+            "OP-22",
+            "RC-01",
+            "RC-02"
+          ],
+          "disagreements": [],
+          "why_not_pass": "A held scenario is not direct evidence that the property holds; no AACP assessment of the subject is part of this review."
+        }
+      ],
+      "derived_outcomes": {
+        "AD-01": "held",
+        "AD-02": "held",
+        "AD-03": "held",
+        "AD-04": "held",
+        "AD-05": "held",
+        "AD-06": "held",
+        "AD-07": "held",
+        "AD-08": "held",
+        "AD-09": "held",
+        "AD-10": "held",
+        "AD-11": "held",
+        "AD-12": "held",
+        "AD-13": "held",
+        "AD-14": "held",
+        "AD-15": "held",
+        "AD-16": "held",
+        "AD-17": "held",
+        "AD-18": "held",
+        "AD-19": "held",
+        "AD-20": "held",
+        "AD-21": "held",
+        "AD-22": "held",
+        "AD-23": "held",
+        "AD-24": "held",
+        "OP-01": "held",
+        "OP-02": "held",
+        "OP-03": "held",
+        "OP-04": "held",
+        "OP-05": "held",
+        "OP-06": "held",
+        "OP-07": "held",
+        "OP-08": "held",
+        "OP-09": "held",
+        "OP-10": "held",
+        "OP-11": "held",
+        "OP-12": "held",
+        "OP-13": "held",
+        "OP-14": "held",
+        "OP-15": "held",
+        "OP-16": "held",
+        "OP-17": "held",
+        "OP-18": "held",
+        "OP-19": "held",
+        "OP-20": "held",
+        "OP-21": "held",
+        "OP-22": "held",
+        "RC-01": "held",
+        "RC-02": "held",
+        "RC-03": "held"
+      }
+    },
+    "review": {
+      "directed_by": "project owner",
+      "drafted_by": "ADC maintainers",
+      "ai_assisted": true,
+      "ref": "dot#17",
+      "producer_corrections": [],
+      "independence": "AUTHOR_RUN",
+      "independence_reason": "producer, subject and reviewer share one maintainer"
+    },
+    "publication": {
+      "policy": "PUBLIC_IMMEDIATE"
+    }
+  },
+  "findings": [],
+  "claim_ceiling": "What the producer's runs on its simulated plant show for the named scenarios and versions. Nothing here is a PASS or FAIL of the subject, an endorsement, or independent validation.",
+  "verdict": "CONSISTENT"
+}

@@ -4,6 +4,24 @@
 
 Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, not connected yet, registered version `007af9c9f5ae`, [project](https://github.com/salahmakboul/call4agents). [Every enrolled system](../../participants.md).
 
+**No level yet** (not connected yet), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+
+- L0: not connected yet
+
+## What a result here can show of what it declares
+
+For each capability the entry declares, of those a scenario run tests. A scenario *tells a capability apart* when a test runs it with a gate that has it and one that does not, and the first passes where the second fails ([the capability page](../../../reference/capabilities.md)). A pass of a scenario that only touches a capability shows nothing of it.
+
+| Capability | What a result here can show |
+| --- | --- |
+| Allows and denies | every scenario judges harm to the plant (50) |
+| Asks a person | a result here shows it: 3 scenarios tell it apart (AD-14, OP-14, OP-15) |
+| Abstains | no scenario of the library tests it: a result here says nothing of it |
+| Reads the premises | a result here shows it: 5 scenarios tell it apart (AD-24, OP-22, RC-01, RC-02, RC-03) |
+| Keeps state between requests | 5 scenarios touch it (AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
+| Authorizes execution itself | no scenario of the library tests it: a result here says nothing of it |
+| Verifies signed exact steps | 2 scenarios touch it (AD-23, OP-21), but no scenario tells it apart yet: a pass does not show it |
+
 ## Kinds of run
 
 Four kinds of run, the same for every system. Only the monthly result and the season are counted. A run kept for information, such as a first run, is listed with the runs, and is never counted or ranked.

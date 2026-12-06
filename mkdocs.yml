@@ -1,6 +1,8 @@
 site_name: Agentic-Datacenter
 site_url: https://agentic-datacenter.github.io/agentic-datacenter/
 repo_url: https://github.com/agentic-datacenter/agentic-datacenter
+# The default branch is main; MkDocs would otherwise link every page's edit to master.
+edit_uri: edit/main/docs/
 site_description: Test autonomous data center operations before they reach production.
 docs_dir: docs
 strict: true
@@ -55,6 +57,7 @@ nav:
       - Signed action authorizations: reference/action-authorizations.md
       - The gate interface in full: reference/gate-interface.md
       - Evidence model: reference/evidence-model.md
+      - Governance telemetry: reference/telemetry.md
       - What a status shows: reference/what-a-status-shows.md
       - Words used here: reference/glossary.md
       - Command line: reference/cli.md
@@ -147,6 +150,9 @@ nav:
       - 0072 One budget per point for every writer: design/adr/0072-one-budget-per-point-for-every-writer.md
       - 0073 An undo counts only when it is read back: design/adr/0073-an-undo-counts-only-when-read-back.md
       - 0074 Scenarios by the capability they test: design/adr/0074-scenarios-by-capability.md
+      - 0075 A command gate may answer by exit code: design/adr/0075-a-command-gate-may-answer-by-exit-code.md
+      - 0076 Decisions as telemetry: design/adr/0076-decisions-as-telemetry.md
+      - 0077 A level for each enrolled system, from evidence: design/adr/0077-participant-levels.md
 validation:
   nav:
     omitted_files: ignore

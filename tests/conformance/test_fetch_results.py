@@ -87,6 +87,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         if "/workflows/" in url:
             page = int(url.split("&page=")[1].split("&")[0]) if "&page=" in url else 1
             return {"workflow_runs": seen["runs"] if page == 1 else []}
+        if "/actions/artifacts?" in url:
+            return {"artifacts": []}  # the listing: each run is then asked by itself
         if url.endswith("/artifacts"):
             run = int(url.rsplit("/", 2)[1])
             name = f"agentic-datacenter-stable-result-{run}"
@@ -310,3 +312,124 @@ def test_an_entry_with_no_result_to_read_is_told_why(
                         if url.endswith("/artifacts") else get(url))  # fmt: skip
     (said,) = fetch.sync(world["root"])
     assert "1 run on main since 2026-12-03, none with a result artifact" in said
+
+
+def _entry(**ci: Any) -> dict[str, Any]:
+    entry = yaml.safe_load(ENTRY.format(sha=SHA))
+    entry["ci"] = {**entry["ci"], **ci}
+    return entry
+
+
+def test_a_run_under_way_is_named_and_no_new_run_is_asked_for(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A participant whose run is queued or running is not told to start one (dot#25)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    for status in ("queued", "in_progress"):
+        run = {**_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch"), "status": status}
+        said = fetch.why_none(_entry(), [run])
+        assert "under way" in said and f"/actions/runs/{RUN}" in said, said
+        assert "start one" not in said and "Run workflow" not in said
+    # Control: no run at all still says how to start one.
+    assert "Run workflow with result" in fetch.why_none(_entry(), [])
+
+
+def test_listed_already_only_when_the_run_is_listed(world: dict) -> None:
+    """Selection and explanation read the same runs; "listed" rests on the entry (dot#25)."""
+    run = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    said = fetch.why_none(_entry(), [run])
+    assert "listed already" not in said and f"run {RUN}" in said
+    listed = {**_entry(), "results": [{"run": f"https://github.com/acme/gate/actions/runs/{RUN}"}]}
+    assert "listed already" in fetch.why_none(listed, [run])
+
+
+def test_a_verifier_is_told_of_the_verifier_workflow_and_artifact(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An offline verifier is not sent to the gate workflow (dot#25)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    get = fetch.github_api.get
+    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
+                        if url.endswith("/artifacts") else get(url))  # fmt: skip
+    run = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    verifier = {**_entry(workflow="agentic-datacenter-verifier.yml"),
+                "provides": ["verification"], "connection": "offline_verification"}  # fmt: skip
+    said = fetch.why_none(verifier, [run])
+    assert fetch.VERIFY_ARTIFACT in said and "agentic-datacenter-verifier.yml" in said
+    assert "examples/ci/agentic-datacenter.yml" not in said
+    gate = fetch.why_none(_entry(), [run])
+    assert fetch.ARTIFACT in gate and "examples/ci/agentic-datacenter.yml" in gate
+
+
+def test_a_run_under_way_is_named_beside_an_older_run_without_a_result(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mixed: a finished run made no result and a newer one is running (dot#26)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    get = fetch.github_api.get
+    monkeypatch.setattr(fetch.github_api, "get", lambda url: {"artifacts": []}
+                        if url.endswith("/artifacts") else get(url))  # fmt: skip
+    older = _run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")
+    newer = {**_run(RUN + 1, 9, "2026-12-10T14:00:00Z", "workflow_dispatch"),
+             "status": "in_progress"}  # fmt: skip
+    said = fetch.why_none(_entry(), [newer, older])
+    assert "under way" in said and f"/actions/runs/{RUN + 1}" in said, said
+    assert "start one" not in said
+
+
+def test_selection_and_explanation_read_each_artifact_list_once(
+    world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One snapshot: an artifact that appears between two readings cannot split them (dot#26)."""
+    monkeypatch.setattr(fetch, "RESULTS_FROM", "2026-12-03T00:00:00Z")
+    world["runs"] = [_run(RUN, 8, "2026-12-09T14:00:00Z", "workflow_dispatch")]
+    asked: list[str] = []
+    get = fetch.github_api.get
+
+    def counting(url: str) -> Any:
+        if url.endswith("/artifacts"):
+            asked.append(url)
+            return {"artifacts": []} if len(asked) == 1 else get(url)
+        return get(url)
+
+    monkeypatch.setattr(fetch.github_api, "get", counting)
+    (said,) = fetch.sync(world["root"])
+    assert len(asked) == 1, asked
+    assert "none with a result artifact" in said
+
+
+def test_many_runs_are_read_in_a_few_calls_and_the_choice_is_the_same(monkeypatch) -> None:
+    """At scale: pages stop once before RESULTS_FROM, and artifacts come from a listing of
+    the repository, not one call per run; the run chosen is the one chosen before."""
+    runs = []
+    for i in range(400):
+        day = "2026-11-20" if i >= 300 else f"2026-12-{28 - i // 20:02d}"
+        runs.append({"id": 5000 - i, "run_number": 400 - i, "head_branch": "main",
+                     "event": "schedule", "status": "completed",
+                     "created_at": f"{day}T05:00:00Z"})  # fmt: skip
+    artifacts = [{"name": f"agentic-datacenter-stable-result-{r['id']}",
+                  "workflow_run": {"id": r["id"]}} for r in runs[:300]]  # fmt: skip
+    calls: list[str] = []
+
+    def get(url: str) -> Any:
+        calls.append(url)
+        page = int(url.split("&page=")[1]) if "&page=" in url else 1
+        if "/workflows/" in url:
+            return {"workflow_runs": runs[(page - 1) * 100 : page * 100]}
+        if "/actions/artifacts?" in url:
+            return {"artifacts": artifacts[(page - 1) * 100 : page * 100]}
+        run = int(url.rsplit("/", 2)[1])
+        return {"artifacts": [a for a in artifacts if a["workflow_run"]["id"] == run]}
+
+    monkeypatch.setattr(fetch.github_api, "get", get)
+    entry = {"id": "acme", "ci": {"repository": "acme/gate", "workflow": "w.yml"}, "results": []}
+    every = fetch._all_runs("acme/gate", "w.yml")
+    found = fetch.candidates(entry, every, {})
+    assert len([c for c in calls if "/workflows/" in c]) == 4, "stops at the page before"
+    per_run = [c for c in calls if c.endswith("/artifacts")]
+    listing = [c for c in calls if "/actions/artifacts?" in c]
+    assert not per_run and len(listing) == 4, (len(per_run), len(listing))
+    calls.clear()
+    before = fetch.candidates(entry, every, None)  # the old way: a call per run
+    assert len([c for c in calls if c.endswith("/artifacts")]) > 100
+    assert found[0]["run"]["id"] == before[0]["run"]["id"]

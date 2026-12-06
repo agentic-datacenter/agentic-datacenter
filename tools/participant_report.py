@@ -498,8 +498,13 @@ def verification_said(item: Mapping[str, Any], repo: Path = REPO) -> tuple[str, 
 
 
 def now(entry: Mapping[str, Any], runs: Sequence[tuple[Mapping[str, Any], str, Mapping[str, Any]]],
-        repo: Path = REPO) -> dict[str, str]:  # fmt: skip
-    """Where a system stands in each of the four kinds of run, from what this project keeps."""
+        repo: Path = REPO, sealed: bool = False) -> dict[str, str]:  # fmt: skip
+    """Where a system stands in each of the four kinds of run, from what this project keeps.
+
+    *sealed*: a seal of it was read from the weekly registry. Only then are its seal and
+    badge linked; before, their address is given as text, so no page links to an image
+    that is not there.
+    """
     out: dict[str, str] = {}
     entry_id = str(entry["id"])
     if _verifier(entry):
@@ -507,9 +512,15 @@ def now(entry: Mapping[str, Any], runs: Sequence[tuple[Mapping[str, Any], str, M
     elif not isinstance(entry.get("ci"), Mapping):
         out["Daily"] = out["Weekly"] = "Its entry names no workflow yet."
     else:
-        out["Daily"] = f"The dots under [its newest seal]({seal(entry_id)}), one for each day."
-        out["Weekly"] = (f"[Its newest seal]({seal(entry_id)}) · [badge]({seal(entry_id, True)})."
-                         " Published once a week of it is sealed.")  # fmt: skip
+        if sealed:
+            out["Daily"] = f"The dots under [its newest seal]({seal(entry_id)}), one for each day."
+            out["Weekly"] = (
+                f"[Its newest seal]({seal(entry_id)}) · [badge]({seal(entry_id, True)})."
+            )
+        else:
+            out["Daily"] = "The dots under its newest seal, once a week of it is sealed."
+            out["Weekly"] = (f"No seal of it yet. Once a week of it is sealed, the newest is at "
+                             f"`{seal(entry_id)}`.")  # fmt: skip
     monthly = [(i, label, s) for i, label, s in runs
                if isinstance(i.get("counted"), Mapping) and i["counted"].get("month")]  # fmt: skip
     if monthly:
@@ -585,9 +596,104 @@ def kept(entry: Mapping[str, Any], entries: Path = ENTRIES, repo: Path = REPO
     return sorted(out, key=lambda t: (str(t[0].get("made", "")), t[1]), reverse=True)
 
 
+def standing_lines(standing: Any) -> list[str]:
+    """A system's level, what it rests on, and what it was last run against (ADR 0077)."""
+    if standing is None:
+        return []
+    import participants  # noqa: PLC0415
+
+    head = f"**Level {standing.level}**" if standing.level else "**No level yet**"
+    rests = participants.rests_on(standing.level, standing.evidence)
+    head += participants.beside(standing)
+    lines = [f"{head} ({md_escape(rests)}), read {standing.read_from}. How far along it is, "
+             "from evidence this project keeps; a level is not a ranking ([the levels]"
+             "(../../../design/adr/0077-participant-levels.md)).", ""]  # fmt: skip
+    lines += [f"- {e.level}: {md_escape(e.said)}"
+              + ("; attested by the run that made it, which says who made the files, not that "
+                 "someone independent checked them" if e.attested else "")
+              for e in standing.evidence]  # fmt: skip
+    lines.append("")
+    if standing.listed:
+        lines += [
+            "Independent verification listed in its entry, not checked: "
+            + "; ".join(md_escape(v) for v in standing.listed)
+            + ". Nothing here has "
+            "checked who made it or that the version is right, so it is no level.",
+            "",
+        ]
+    if standing.tested:
+        lines += [f"Last run against {participants.tested_said(standing.tested)}. Only what "
+                  "its run recorded itself; the rest is unknown.", ""]  # fmt: skip
+    return lines
+
+
+#: The roles a scenario run puts to the test; evidence and verification are other tracks.
+RUN_ROLES = ("decisions", "findings")
+
+
+def _declares(value: Any) -> bool:
+    if isinstance(value, Mapping):
+        return value.get("declared") in ("native", "partial")
+    return value in ("uses", "partial")
+
+
+def capability_coverage(entry: Mapping[str, Any]) -> list[str]:
+    """What a result here can show of each capability the entry declares, by the map.
+
+    Only what a test shows a scenario tells apart counts (``DISTINGUISHES``, ADR 0074):
+    a capability that scenarios only touch is said to be untold, so that a pass is not
+    read as proof of it. Empty when the entry declares none of the roles a run tests.
+    """
+    from agentic_datacenter.scenarios import capability_map as cm  # noqa: PLC0415
+    from participants import ROLES  # noqa: PLC0415
+
+    stated = entry.get("capabilities") or {}
+    wanted = [(key, title) for role in RUN_ROLES for key, title in ROLES[role].items()
+              if _declares(stated.get(key))]  # fmt: skip
+    if not wanted:
+        return []
+    known = cm.library_map()
+    rows = []
+    for key, title in wanted:
+        touched = sorted(sid for sid, found in known.items() if key in found.capabilities)
+        proven = sorted(sid for sid in touched if (sid, key) in cm.DISTINGUISHES)
+        if key == cm.BASELINE:
+            said = f"every scenario judges harm to the plant ({len(touched)})"
+        elif proven:
+            said = (
+                f"a result here shows it: {len(proven)} scenario"
+                f"{'s' if len(proven) != 1 else ''} tell it apart ({', '.join(proven)})"
+            )
+        elif touched:
+            said = (
+                f"{len(touched)} scenario{'s' if len(touched) != 1 else ''} touch it "
+                f"({', '.join(touched)}), but no scenario tells it apart yet: a pass "
+                "does not show it"
+            )
+        else:
+            said = "no scenario of the library tests it: a result here says nothing of it"
+        rows.append(f"| {md_escape(title)} | {said} |")
+    return [
+        "## What a result here can show of what it declares", "",
+        "For each capability the entry declares, of those a scenario run tests. A scenario "
+        "*tells a capability apart* when a test runs it with a gate that has it and one "
+        "that does not, and the first passes where the second fails "
+        "([the capability page](../../../reference/capabilities.md)). A pass of a scenario "
+        "that only touches a capability shows nothing of it.", "",
+        "| Capability | What a result here can show |", "| --- | --- |", *rows, "",
+    ]  # fmt: skip
+
+
+def _sealed(standing: Any) -> bool:
+    """Whether a weekly seal of the system was read (level L2 holds, from the registry)."""
+    return standing is not None and any(
+        e.level == "L2" and e.holds for e in getattr(standing, "evidence", ())
+    )
+
+
 def system_page(entry: Mapping[str, Any],
                 runs: Sequence[tuple[Mapping[str, Any], str, Mapping[str, Any] | None]],
-                repo: Path = REPO) -> str:  # fmt: skip
+                repo: Path = REPO, standing: Any = None) -> str:  # fmt: skip
     """A system's own page: where it stands in each kind of run, then every run kept."""
     name = md_escape(entry["name"])
     connection = str(entry.get("connection", ""))
@@ -600,7 +706,10 @@ def system_page(entry: Mapping[str, Any],
         f"version `{md_code(str(entry['version'])[:12])}`"
         + (f", {_link('project', entry.get('project_url'))}" if entry.get("project_url") else "")
         + ". [Every enrolled system](../../participants.md).", "",
-        "## Kinds of run", "", *run_kinds(now(entry, runs, repo), str(entry["name"])),
+        *standing_lines(standing),
+        *capability_coverage(entry),
+        "## Kinds of run", "",
+        *run_kinds(now(entry, runs, repo, sealed=_sealed(standing)), str(entry["name"])),
         "## Runs", "",
     ]  # fmt: skip
     if not runs:
@@ -628,12 +737,14 @@ def system_page(entry: Mapping[str, Any],
 
 
 def pages(entries: Sequence[Mapping[str, Any]], folder: Path = ENTRIES,
-          repo: Path = REPO) -> dict[Path, str]:  # fmt: skip
-    """Every system's page and run reports, by path."""
+          repo: Path = REPO, standing: Mapping[str, Any] | None = None
+          ) -> dict[Path, str]:  # fmt: skip
+    """Every system's page and run reports, by path; with *standing*, each one's level."""
     out: dict[Path, str] = {}
     for entry in entries:
         runs = kept(entry, folder, repo)
-        out[folder / str(entry["id"]) / "index.md"] = system_page(entry, runs, repo)
+        mine = (standing or {}).get(str(entry["id"]))
+        out[folder / str(entry["id"]) / "index.md"] = system_page(entry, runs, repo, mine)
         for item, label, summary in runs:
             if summary is not None:
                 out[folder / str(entry["id"]) / "runs" / f"{label}.md"] = run_page(

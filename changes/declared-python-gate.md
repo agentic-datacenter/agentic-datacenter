@@ -1,0 +1,1 @@
+- Gate Scan generates a decision-only Python adapter for a project that explicitly declares a decision function, with Bash and PowerShell settings. Projects with no supported integration are reported as unknown without writing an adapter.

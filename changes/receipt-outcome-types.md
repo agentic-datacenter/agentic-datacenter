@@ -1,0 +1,1 @@
+- `gate verify-receipts` reports an outcome that is not a word, such as a list or an object, as a contradiction. Before, it stopped with a `TypeError`. The reference says the receipt file is read in its own order, so lines go in the order they happen. Tests cover every `UNKNOWN` outcome becoming a final one. From Dot's review of #231 (darklordVirtual/dot#16).

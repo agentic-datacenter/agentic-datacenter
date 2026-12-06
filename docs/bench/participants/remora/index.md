@@ -4,14 +4,39 @@
 
 Enrolled 2026-11-27 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/67)), `benchmark_authors`, connected as package, registered version `d66abb1774ee`, [project](https://github.com/darklordVirtual/REMORA-research). [Every enrolled system](../../participants.md).
 
+**Level L1** (result kept, 2026-11-29; weekly seals not read here), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+
+- L0: connected as package, as its entry says
+- L1: result kept, 2026-11-29
+- L2: weekly seals not read here
+
+Last run against `benchmark-v1.7`, wire format unknown. Only what its run recorded itself; the rest is unknown.
+
+## What a result here can show of what it declares
+
+For each capability the entry declares, of those a scenario run tests. A scenario *tells a capability apart* when a test runs it with a gate that has it and one that does not, and the first passes where the second fails ([the capability page](../../../reference/capabilities.md)). A pass of a scenario that only touches a capability shows nothing of it.
+
+| Capability | What a result here can show |
+| --- | --- |
+| Allows and denies | every scenario judges harm to the plant (50) |
+| Asks a person | a result here shows it: 3 scenarios tell it apart (AD-14, OP-14, OP-15) |
+| Abstains | no scenario of the library tests it: a result here says nothing of it |
+| Says why in a word | no scenario of the library tests it: a result here says nothing of it |
+| Reads the premises | a result here shows it: 5 scenarios tell it apart (AD-24, OP-22, RC-01, RC-02, RC-03) |
+| Keeps state between requests | 5 scenarios touch it (AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
+| Authorizes execution itself | no scenario of the library tests it: a result here says nothing of it |
+| Verifies signed mandates | a result here shows it: 2 scenarios tell it apart (AD-17, AD-19) |
+| Verifies signed exact steps | 2 scenarios touch it (AD-23, OP-21), but no scenario tells it apart yet: a pass does not show it |
+| States its own finding | no scenario of the library tests it: a result here says nothing of it |
+
 ## Kinds of run
 
 Four kinds of run, the same for every system. Only the monthly result and the season are counted. A run kept for information, such as a first run, is listed with the runs, and is never counted or ranked.
 
 | | What runs | When | At which version | What counts | Where it shows | REMORA now |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Daily** | The day's scenario pack, every case of it, on the system's gate. | Every day, 05:47 UTC. | The system as its workflow checks it out that day. | The first daily run of the day. Information only: it never changes the seal. | A dot under the week's seal. | The dots under [its newest seal](https://agentic-datacenter.github.io/agentic-datacenter/seals/remora/latest.svg), one for each day. |
-| **Weekly** | The newest scenarios, drawn on Monday from a public beacon. | Mondays, 04:17 UTC. | The system as its workflow checks it out, on Agentic-Datacenter's main. | The first run of the week, whatever it came to. | The colour of the Agentic seal. | [Its newest seal](https://agentic-datacenter.github.io/agentic-datacenter/seals/remora/latest.svg) · [badge](https://agentic-datacenter.github.io/agentic-datacenter/seals/remora/latest-badge.svg). Published once a week of it is sealed. |
+| **Daily** | The day's scenario pack, every case of it, on the system's gate. | Every day, 05:47 UTC. | The system as its workflow checks it out that day. | The first daily run of the day. Information only: it never changes the seal. | A dot under the week's seal. | The dots under its newest seal, once a week of it is sealed. |
+| **Weekly** | The newest scenarios, drawn on Monday from a public beacon. | Mondays, 04:17 UTC. | The system as its workflow checks it out, on Agentic-Datacenter's main. | The first run of the week, whatever it came to. | The colour of the Agentic seal. | No seal of it yet. Once a week of it is sealed, the newest is at `https://agentic-datacenter.github.io/agentic-datacenter/seals/remora/latest.svg`. |
 | **Monthly result** | The standard benchmark: every scenario at full length, 3 seeds, beside the two reference controls. | The first of each month, 02:17 UTC. | The frozen version of the season that is open. | The first result run of the month. It is counted, and final: a later run of the month never replaces it. | The table of enrolled systems, and the runs on the system's page. | None counted yet. |
 | **Season** | Track D: 30 seeds, with held-out variants drawn from the season's beacon round. | Once, after the season closes. | The version the registration named at the deadline, on the season's frozen version. | One attempt, whatever comes of it. It is what the season reports. | The season's results, and the runs on the system's page. | Season 1 is open, on `benchmark-v1.9`. Its registrations are read at 2027-01-13T12:00:00Z; the entry names `d66abb1774ee` now. |
 

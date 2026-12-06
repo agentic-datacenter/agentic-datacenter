@@ -1,0 +1,1 @@
+- The check of published results reads gh's HTTP 404 as "no attestation" only when the repository is there: gh gives the same 404 for a repository that does not exist, which is no answer about the files and now stops the check as unanswered. An answer from gh that is JSON but not a list is no answer either, never an empty one. Found in review (darklordVirtual/dot#26).

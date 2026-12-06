@@ -222,3 +222,46 @@ def test_a_verifier_page_says_its_counted_month_and_what_it_came_to() -> None:
     assert "the verification track, not the standard benchmark" in monthly
     row = next(line for line in page.splitlines() if "verification |" in line)
     assert "| PASS | 21 of 21 cases correct, 0 called consistent wrongly |" in row
+
+
+def test_a_page_says_for_each_capability_declared_what_a_result_here_can_show_of_it() -> None:
+    """Coverage counts only proven pairs (capability_map.DISTINGUISHES, ADR 0074): a
+    system that declares a capability no scenario tells apart is told so, not left to
+    read a pass as proof of it."""
+    entry = {"capabilities": {
+        "authority_from_record": "uses", "keeps_state": "partial", "abstains": "uses",
+        "verifies_readings": "not_used", "signs_receipts": {"declared": "native"},
+    }}  # fmt: skip
+    rows = {row.split(" | ")[0].strip("| "): row for row in pr.capability_coverage(entry)
+            if row.startswith("| ") and not row.startswith("| Capability")}  # fmt: skip
+    assert "Works out who may act from the record" in rows
+    proven = rows["Works out who may act from the record"]
+    assert "AD-11" in proven and "a result here shows it" in proven
+    assert "no scenario tells it apart yet" in rows["Keeps state between requests"]
+    assert "no scenario of the library tests it" in rows["Abstains"]
+    assert "Verifies signed readings" not in rows, "only what the entry declares it uses"
+    assert "Signs its receipts" not in rows, "only the decision and finding roles are run"
+
+
+def test_every_system_page_has_the_section_on_what_a_result_can_show() -> None:
+    for path in sorted((REPO / "docs/bench/participants").glob("*/index.md")):
+        text = path.read_text(encoding="utf-8")
+        entry = yaml.safe_load((path.parent.parent / f"{path.parent.name}.yaml").read_text())
+        if any(pr.capability_coverage(entry)):
+            assert "## What a result here can show of what it declares" in text, path
+
+
+def test_a_seal_is_linked_only_once_one_was_read() -> None:
+    """Before a week of it is sealed, the seal's address is text, not a link to an image
+    that is not there (the site's link check, darklordVirtual/dot#13)."""
+    entry = yaml.safe_load((REPO / "docs/bench/participants/nti.yaml").read_text(encoding="utf-8"))
+    assert isinstance(entry.get("ci"), dict), "a gate whose entry names its workflow"
+    before = pr.now(entry, [], REPO)
+    assert "](" not in before["Weekly"] and "latest.svg`" in before["Weekly"]
+    after = pr.now(entry, [], REPO, sealed=True)
+    assert "](https://" in after["Weekly"] and "latest-badge.svg)" in after["Weekly"]
+
+
+def test_every_page_links_its_edit_to_the_main_branch() -> None:
+    config = (REPO / "mkdocs.yml").read_text(encoding="utf-8")
+    assert "\nedit_uri: edit/main/docs/\n" in config

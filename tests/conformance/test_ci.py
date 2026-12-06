@@ -16,7 +16,7 @@ WORKFLOWS = sorted((REPO / ".github/workflows").glob("*.yml"))
 PACKAGES = sorted(p.name for p in (REPO / "packages").iterdir() if p.is_dir())
 EXPECTED_WORKFLOWS = {
     "pr", "integration", "nightly", "bench", "bench-runner", "pin-bump", "release", "docs",
-    "weekly", "enroll", "results", "daily", "daily-sweep",
+    "weekly", "enroll", "results", "daily", "daily-sweep", "windows",
 }  # fmt: skip
 
 
@@ -48,7 +48,9 @@ def test_every_third_party_action_is_pinned_by_commit_sha() -> None:
 #: Jobs on the self-hosted benchmark runner run on the host, because that runner may
 #: be Linux, macOS or Windows, where a container is not available. They check
 #: nothing about a change; they make result cards (docs/guides/bench-runner.md).
-ON_THE_HOST = {("bench-runner", "bench")}
+#: Jobs that cannot run in the Linux image: the self-hosted benchmark runner, and the
+#: Windows check of gate scan (SDD-ADC-001, workflows), where no container runs.
+ON_THE_HOST = {("bench-runner", "bench"), ("windows", "gate-scan")}
 
 
 @pytest.mark.req("ADC-CI-003")
@@ -408,7 +410,9 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     # which requirement its tests verify, in light mode too. The required check
     # "conformance" passes only when every part passed.
     part = flow["jobs"]["conformance-part"]
-    assert "needs" not in part and "if" not in part
+    # It waits only for the plan, which makes the one file of times every part uses; it
+    # has no condition, so it runs in every mode (review in dot#35).
+    assert part["needs"] == "plan" and "if" not in part
     shards = part["strategy"]["matrix"]["shard"]
     ran = " ".join(str(s.get("run", "")) for s in part["steps"])
     assert "uv sync --frozen --all-groups" in ran
@@ -570,3 +574,119 @@ def test_a_part_starts_its_longest_files_first() -> None:
         "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py", "tests/a.py", "tests/a.py",
     ]  # fmt: skip
     assert order.index(3) < order.index(4) and order.index(0) < order.index(1)
+
+
+def test_each_part_takes_the_times_of_the_run_at_its_base(tmp_path: Path) -> None:
+    """Every part of a run reads the same run's junit reports; a file they do not name keeps
+    its committed time; and with no such run the committed times stand."""
+    import io
+    import zipfile
+
+    base = "c" * 40
+    out = tmp_path / "durations.json"
+    out.write_text(json.dumps({"tests/scenario/test_kept.py": 7,
+                               "tests/scenario/test_demo.py": 285}))  # fmt: skip
+    report = (
+        '<testsuites><testsuite><testcase classname="tests.scenario.test_demo" name="a" '
+        'time="400.2"/><testcase classname="tests.scenario.test_demo" name="b" time="234.0"/>'
+        "</testsuite></testsuites>"
+    )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("junit-suite-1.xml", report)
+    asked: list[str] = []
+
+    def get(url: str, token: str) -> object:
+        asked.append(url)
+        if "/workflows/pr.yml/runs" in url:
+            return {"workflow_runs": [
+                {"id": 9, "head_sha": base, "conclusion": "cancelled"},
+                {"id": 11, "head_sha": base, "conclusion": "failure"}]}  # fmt: skip
+        junit = {"id": 3, "name": "junit-suite-1", "archive_download_url": "zip-3"}
+        other = {"id": 4, "name": "requirements-suite-1", "archive_download_url": "zip-4"}
+        return {"artifacts": [junit, other]}
+
+    def download(url: str, token: str) -> bytes:
+        assert url == "zip-3", "only the junit reports"
+        return archive.getvalue()
+
+    ci_select = _ci_select()
+    run = ci_select.times("o/r", "t", base, out, get=get, download=download)
+    assert run == "11", "a cancelled run has no times; a failed one still has"
+    said = json.loads(out.read_text())
+    assert said == {"tests/scenario/test_demo.py": 635, "tests/scenario/test_kept.py": 7}
+    assert f"head_sha={base}" in asked[0]
+    assert not list(tmp_path.glob(".junit-*")), "the report it read is not left behind"
+
+    none = tmp_path / "none.json"
+    none.write_text('{"x": 1}')
+    assert ci_select.times("o/r", "t", base, none, get=lambda u, t: {"workflow_runs": []}) == ""
+    assert none.read_text() == '{"x": 1}'
+
+
+def test_one_file_of_times_is_made_before_the_parts_and_each_part_uses_it_or_stops() -> None:
+    """Made once in the plan, its hash an output; each part checks the hash before pytest,
+    so no two parts share the files out by different times (review in dot#35)."""
+    flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text(encoding="utf-8"))
+    plan = flow["jobs"]["plan"]
+    made = next(s for s in plan["steps"] if s.get("id") == "times")
+    assert "ci_select.py --times build-times.json" in made["run"] and "sha256=" in made["run"]
+    assert plan["outputs"]["times"] == "${{ steps.times.outputs.sha256 }}"
+    uploaded = [s for s in plan["steps"] if "upload-artifact" in str(s.get("uses", ""))]
+    assert any(s["with"]["name"] == "test-times" for s in uploaded)
+    for name in ("conformance-part", "suite"):
+        job = flow["jobs"][name]
+        assert "plan" in (job["needs"] if isinstance(job["needs"], list) else [job["needs"]])
+        steps = job["steps"]
+        got = next(i for i, s in enumerate(steps) if "download-artifact" in str(s.get("uses", "")))
+        check = next(i for i, s in enumerate(steps) if "sha256sum -c" in str(s.get("run", "")))
+        tested = next(i for i, s in enumerate(steps) if "--shard" in str(s.get("run", "")))
+        assert got < check < tested, name
+        assert steps[check]["env"]["WANT"] == "${{ needs.plan.outputs.times }}", name
+        assert "permissions" not in job, name
+
+
+def test_the_times_come_from_a_push_to_main_only() -> None:
+    asked: list[str] = []
+    _ci_select().times("o/r", "t", "d" * 40, REPO / "nonexistent.json",
+                       get=lambda u, t: asked.append(u) or {"workflow_runs": []})  # fmt: skip
+    assert "event=push" in asked[0] and "branch=main" in asked[0]
+
+
+def _group(expression: str, **github: str) -> str:
+    """The concurrency group GitHub works out for one event: the expression's operators,
+    format() and the github context, in Python. Only what this expression uses."""
+    body = expression.strip().removeprefix("${{").removesuffix("}}").strip()
+    body = re.sub(r"github\.(\w+)", r"github['\1']", body)
+    body = body.replace("&&", " and ").replace("||", " or ")
+
+    def fmt(pattern: str, *args: str) -> str:
+        return pattern.format(*args)
+
+    return str(eval(body, {"__builtins__": {}}, {"github": github, "format": fmt}))  # noqa: S307
+
+
+def test_every_commit_of_main_runs_and_a_pull_request_keeps_only_its_newest_run() -> None:
+    """One group per ref kept only the newest pending run on main (dot#16, R3)."""
+    flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text(encoding="utf-8"))
+    expression = flow["concurrency"]["group"]
+
+    def group(event: str, ref: str = "refs/heads/main", sha: str = "a" * 40, run: str = "1") -> str:
+        return _group(expression, event_name=event, ref=ref, sha=sha, run_id=run)
+
+    # Each commit of main has its own group: a later merge never replaces an earlier one.
+    assert group("push", sha="a" * 40) != group("push", sha="b" * 40)
+    # Two pushes to one pull request share a group, so the newer replaces the older.
+    pr = "refs/pull/7/merge"
+    assert group("pull_request", ref=pr, sha="a" * 40) == group(
+        "pull_request", ref=pr, sha="b" * 40
+    )
+    assert group("pull_request", ref=pr) != group("pull_request", ref="refs/pull/8/merge")
+    # A run by hand on the same commit as a push stands apart from it, and from another.
+    assert group("workflow_dispatch", run="5") != group("push")
+    assert group("workflow_dispatch", run="5") != group("workflow_dispatch", run="6")
+    assert flow["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+    # A group is shared by every workflow of the repository: each of this one's starts "pr-".
+    for event in ("push", "workflow_dispatch", "merge_group"):
+        assert group(event).startswith("pr-"), event
+    assert group("pull_request", ref="refs/pull/7/merge").startswith("pr-")

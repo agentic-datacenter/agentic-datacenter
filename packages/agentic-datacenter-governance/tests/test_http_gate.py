@@ -224,11 +224,25 @@ def test_the_published_schema_matches_what_the_binding_sends_and_reads() -> None
         ("permit", Verdict.ALLOW), ("Admitted", Verdict.ALLOW), ("block", Verdict.DENY),
         ("forbid", Verdict.DENY), ("ask", Verdict.VERIFY), ("require-approval", Verdict.VERIFY),
         ("ESCALATE", Verdict.VERIFY), ("skip", Verdict.ABSTAIN), ("out of scope", Verdict.ABSTAIN),
-        ("VERIFY", Verdict.VERIFY), ("defer", None), ("modify", None),
+        ("VERIFY", Verdict.VERIFY), ("defer", None), ("modify", None), ("PASS", Verdict.ALLOW),
+        ("passed", Verdict.ALLOW), ("attenuate", None), ("allow_with_caps", None),
+        ("challenge", Verdict.VERIFY), ("redact", None),
     ],
 )  # fmt: skip
 def test_a_service_may_answer_in_its_own_words(word: str, verdict: Verdict | None) -> None:
     assert read_verdict(word) is verdict
+
+
+@pytest.mark.req("ADC-GOV-008")
+@pytest.mark.parametrize("word", ["attenuate", "narrowed", "ALLOW_WITH_CAPS", "redact"])
+def test_a_narrowing_answer_is_not_read_as_allow_and_says_what_to_answer(word: str) -> None:
+    """Allowing a smaller step is no verdict here: read as ALLOW, the larger step would run."""
+    handler = _answering(lambda body: {"schema": SCHEMA, "verdict": word, "reasons": ["cap"]})
+    for url in _serve(handler):
+        decision = HttpGate(url).evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ABSTAIN
+    said = " ".join(decision.reasons)
+    assert "narrow" in said and "DENY" in said and "ALLOW" in said
 
 
 @pytest.mark.req("ADC-GOV-008")
@@ -278,6 +292,7 @@ def test_a_command_that_exits_2_denies_and_one_that_fails_abstains(tmp_path: Pat
     refusing = _command(tmp_path, "print('DENY: not allowed here', file=sys.stderr)\nsys.exit(2)\n")
     decision = CommandGate(refusing).evaluate(PROPOSAL, CLEAN, ACTOR)
     assert decision.verdict is Verdict.DENY and decision.reasons[0] == "not allowed here"
+    assert dict(decision.detail)["answered_by"] == "exit_code"
     # Exit status 2 without the DENY: line is what an interpreter gives for a script it
     # cannot open: a failure to answer, never a refusal (audit G1).
     crashed = _command(tmp_path, "print('not allowed here', file=sys.stderr)\nsys.exit(2)\n")
@@ -286,6 +301,177 @@ def test_a_command_that_exits_2_denies_and_one_that_fails_abstains(tmp_path: Pat
     assert CommandGate(failing).evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
     with pytest.raises(HttpGateConfigError):
         command_from_environment({})
+
+
+def _by_exit(tmp_path: Path, body: str, exit_codes: bool = True) -> CommandGate:
+    env = {"ADC_GATE_COMMAND": _command(tmp_path, body), "ADC_GATE_TIMEOUT_S": "2"}
+    if exit_codes:
+        env["ADC_GATE_EXIT_CODES"] = "1"
+    return command_from_environment(env)
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_a_command_answers_by_exit_code_only_when_asked_to(tmp_path: Path) -> None:
+    silent = _by_exit(tmp_path, "sys.exit(0)\n", exit_codes=False)
+    assert not silent.exit_codes
+    assert silent.evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
+    assert silent.failures and "not JSON" in silent.failures[0]
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_exit_0_allows_and_exit_2_denies_and_the_record_says_so(tmp_path: Path) -> None:
+    allowing = _by_exit(tmp_path, "sys.exit(0)\n")
+    decision = allowing.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ALLOW and decision.bounded_writes == (WRITE,)
+    assert decision.reasons == ("exit code 0 from the gate command",)
+    detail = dict(decision.detail)
+    assert detail["answered_by"] == "exit_code" and detail["exit_code"] == 0
+    assert not allowing.failures
+    allowing.record_outcome(decision.decision_ref, Outcome("APPLIED"))
+
+    refusing = _by_exit(
+        tmp_path, "print('DENY: too warm', file=sys.stderr)\nprint('second', file=sys.stderr)\n"
+        "print('third', file=sys.stderr)\nprint('fourth', file=sys.stderr)\nsys.exit(2)\n"
+    )  # fmt: skip
+    decision = refusing.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.DENY and not decision.bounded_writes
+    assert decision.reasons == ("too warm", "second", "third")
+    assert dict(decision.detail)["exit_code"] == 2
+
+    marked = _by_exit(tmp_path, "print('DENY:', file=sys.stderr)\nsys.exit(2)\n")
+    decision = marked.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.DENY
+    assert decision.reasons == ("exit code 2 from the gate command",)
+
+    long = _by_exit(tmp_path, "print('x' * 5000, file=sys.stderr)\nsys.exit(0)\n")
+    assert len(long.evaluate(PROPOSAL, CLEAN, ACTOR).reasons[0]) <= 500
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_with_exit_codes_a_json_answer_still_wins(tmp_path: Path) -> None:
+    answer = "print(json.dumps({'schema': message['request']['schema'], 'verdict': 'block', "
+    gate = _by_exit(tmp_path, answer + "'reasons': ['json']}))\nsys.exit(0)\n")
+    decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.DENY and decision.reasons == ("json",)
+    assert "answered_by" not in dict(decision.detail)
+    # A refusal in JSON with exit status 2 is the same refusal.
+    gate = _by_exit(tmp_path, answer + "'reasons': ['json']}))\nsys.exit(2)\n")
+    decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.DENY and decision.reasons == ("json",)
+    assert not gate.failures
+
+
+@pytest.mark.req("ADC-GOV-008")
+@pytest.mark.parametrize("word", ["allow", "permit", "VERIFY", "ABSTAIN"])
+def test_with_exit_codes_exit_2_and_a_json_answer_that_is_not_deny_disagree(
+    word: str, tmp_path: Path
+) -> None:
+    gate = _by_exit(tmp_path, (
+        "print(json.dumps({'schema': message['request']['schema'], "
+        f"'verdict': '{word}', 'reasons': ['json'], 'required_approvers': 1}}))\nsys.exit(2)\n"
+    ))  # fmt: skip
+    _failed_by_exit_2(gate)
+    assert "disagree" in gate.failures[0]
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_with_exit_codes_no_allow_comes_from_a_failure(tmp_path: Path) -> None:
+    for body in (
+        "sys.exit(1)\n",
+        "import os\nos.kill(os.getpid(), 9)\n",
+        "import time\ntime.sleep(5)\n",
+    ):
+        gate = _by_exit(tmp_path, body)
+        decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
+        assert decision.verdict is Verdict.ABSTAIN, body
+        assert gate.failures and "answered_by" not in dict(decision.detail), body
+
+
+@pytest.mark.req("ADC-GOV-008")
+@pytest.mark.parametrize(
+    "written",
+    [
+        "print('ok')",
+        "print(json.dumps({'decision': 'block'}))",
+        "print(json.dumps({'allow': True}))",
+        'sys.stdout.write(\'{"schema": "agentic_datacenter.gate.http/1", "verdict": "ALL\')',
+        "sys.stdout.buffer.write(bytes([0xff, 0xfe, 0x00, 0x41]))",
+    ],
+    ids=["plain-text", "foreign-json", "foreign-allow", "truncated-json", "binary"],
+)
+def test_with_exit_codes_exit_0_with_output_that_is_no_answer_is_a_failure(
+    written: str, tmp_path: Path
+) -> None:
+    gate = _by_exit(tmp_path, written + "\nsys.exit(0)\n")
+    decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ABSTAIN and not decision.bounded_writes
+    assert gate.failures and decision.reasons[0].startswith("gate service did not answer")
+    detail = dict(decision.detail)
+    assert detail["answered_by"] == "exit_code" and detail["exit_code"] == 0
+    assert "answered_verdict" not in detail
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_with_exit_codes_exit_0_allows_on_empty_output_or_a_json_allow(tmp_path: Path) -> None:
+    empty = _by_exit(tmp_path, "print('   ')\nsys.exit(0)\n")
+    decision = empty.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ALLOW and dict(decision.detail)["exit_code"] == 0
+    in_json = _by_exit(tmp_path, (
+        "print(json.dumps({'schema': message['request']['schema'], 'verdict': 'ALLOW', "
+        "'reasons': ['json']}))\nsys.exit(0)\n"
+    ))  # fmt: skip
+    decision = in_json.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ALLOW and decision.reasons == ("json",)
+    assert "answered_by" not in dict(decision.detail) and not in_json.failures
+
+
+def _failed_by_exit_2(gate: CommandGate) -> None:
+    decision = gate.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.ABSTAIN and not decision.bounded_writes
+    # Reported as the gate failing to answer, which a run counts as such, not as a refusal.
+    assert gate.failures and decision.reasons[0].startswith("gate service did not answer")
+    detail = dict(decision.detail)
+    assert detail["answered_by"] == "exit_code" and detail["exit_code"] == 2
+    assert "answered_verdict" not in detail
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_with_exit_codes_exit_2_denies_only_with_an_explicit_refusal(tmp_path: Path) -> None:
+    refusing = _by_exit(tmp_path, "print('DENY: over the bound', file=sys.stderr)\nsys.exit(2)\n")
+    decision = refusing.evaluate(PROPOSAL, CLEAN, ACTOR)
+    assert decision.verdict is Verdict.DENY and decision.reasons == ("over the bound",)
+    assert not refusing.failures
+    answer = "print(json.dumps({'schema': message['request']['schema'], 'verdict': 'DENY', "
+    in_json = _by_exit(tmp_path, answer + "'reasons': ['json']}))\nsys.exit(2)\n")
+    assert in_json.evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.DENY
+    assert not in_json.failures
+    # Exit status 2 with no refusal said is a failure to answer, as a crash is.
+    _failed_by_exit_2(_by_exit(tmp_path, "sys.exit(2)\n"))
+    _failed_by_exit_2(_by_exit(tmp_path, "print('over the bound', file=sys.stderr)\nsys.exit(2)\n"))
+    _failed_by_exit_2(_by_exit(tmp_path, "print('a log line')\nsys.exit(2)\n"))
+    _failed_by_exit_2(_by_exit(tmp_path, "print(json.dumps({'decision': 'block'}))\nsys.exit(2)\n"))
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_with_exit_codes_a_script_that_cannot_be_opened_is_a_failure(tmp_path: Path) -> None:
+    missing = tmp_path / "no-such-hook.py"
+    gate = command_from_environment({
+        "ADC_GATE_COMMAND": f"{sys.executable} {missing}", "ADC_GATE_EXIT_CODES": "1",
+    })  # fmt: skip
+    _failed_by_exit_2(gate)
+
+
+@pytest.mark.req("ADC-GOV-008")
+def test_with_exit_codes_exit_0_allows_only_without_json_of_another_format(
+    tmp_path: Path,
+) -> None:
+    allowing = _by_exit(tmp_path, "sys.exit(0)\n")
+    assert allowing.evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ALLOW
+    foreign = _by_exit(tmp_path, "print(json.dumps({'allow': True}))\nsys.exit(0)\n")
+    assert foreign.evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
+    assert foreign.failures
+    text = _by_exit(tmp_path, "print('ok')\nsys.exit(0)\n")
+    assert text.evaluate(PROPOSAL, CLEAN, ACTOR).verdict is Verdict.ABSTAIN
 
 
 # --- the mandate record, and which kind of no mandate (issue 31, ADR 0031) -------

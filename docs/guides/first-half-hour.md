@@ -15,7 +15,7 @@ That is all the domain you need. A temperature that goes too high, or computers 
 
 ## Minute 0 to 5: see it work
 
-Requires Git and [uv](https://docs.astral.sh/uv/) ([how to install it](https://docs.astral.sh/uv/getting-started/installation/)).
+Requires Git and [uv](https://docs.astral.sh/uv/) ([how to install it](https://docs.astral.sh/uv/getting-started/installation/)). On a managed machine where your home folder is read-only, give uv a cache it can write first: `export UV_CACHE_DIR=$PWD/.uv-cache`.
 
 ```sh
 # no uv yet? curl -LsSf https://astral.sh/uv/install.sh | sh   (or: brew install uv, pipx install uv)
@@ -31,22 +31,47 @@ Open `build/first-run/executive.html`. A chiller fails in a heat wave. With no c
 The shortest way is a command that reads one JSON request and writes one JSON answer. Copy the MIT example, with the mandate verifier it uses from beside it, and later replace `decide` in `my-gate/command-gate/adapter.py` with a call into your system:
 
 ```sh
-mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/   # yours, under your licence
+mkdir -p my-gate && cp -r examples/command-gate examples/mandate-verifier my-gate/   # yours, under your licence; ignored by git here
 export ADC_GATE_COMMAND="python my-gate/command-gate/adapter.py" ADC_GATE_NAME=my_system
 uv run agentic-datacenter gate check command_gate
 uv run agentic-datacenter gate advise command_gate     # what to change, in a minute
 uv run agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 \
     --gate command_gate --gate static_allowlist --out build/mine
 cat build/mine/summary.md
+uv run agentic-datacenter bench check build/mine/result_card.json --gate command_gate
+uv run agentic-datacenter bench record build/mine
+uv run agentic-datacenter bench verify build/mine
 ```
 
-In TypeScript or JavaScript, copy the whole folder instead, since `adapter.mjs` imports `mandates.mjs` from beside it: `cp -r examples/command-gate-node my-gate-node` and `ADC_GATE_COMMAND="node my-gate-node/adapter.mjs"`. It needs only Node.js; `types.d.ts` beside it types every field of the wire format. In Go or Rust, start from `examples/command-gate-go/` or `examples/command-gate-rust/`. For a tool-call policy engine, `examples/tool-call-gate/` asks it each proposal as an MCP `tools/call`. In any language, `examples/fixtures/` holds requests to try your adapter with before a run, each with what it should answer: `uv run python my-gate/command-gate/adapter.py < examples/fixtures/sound-step.json`, or `node my-gate-node/adapter.mjs < examples/fixtures/sound-step.json`. `ADC_GATE_COMMAND` is started by `uv run`, so its `python` is the project's own, also on a Mac that has only `python3`.
+Four things, kept apart: `summary.md` is the **report**. `bench check` gives the **status** by the release rule (PASS; REFUSED exits 5). `bench record` writes `provenance.json`, the commit and the hash of every file made. `bench verify` then checks the **integrity** of the folder against it. Run before `bench record`, it says `provenance.json is missing`. None of these is a public **attestation**: that is made by the workflow below, in your own repository, and checked with `gh attestation verify`.
+
+In TypeScript or JavaScript, copy the whole folder instead, since `adapter.mjs` imports `mandates.mjs` from beside it: `cp -r examples/command-gate-node my-gate-node` and `ADC_GATE_COMMAND="node my-gate-node/adapter.mjs"`. It needs only Node.js; `types.d.ts` beside it types every field of the wire format. In Go or Rust, start from `examples/command-gate-go/` or `examples/command-gate-rust/`. If your rules are Cedar policies, start from `examples/cedar-gate/`, which evaluates `policies/*.cedar` with the `cedarpy` package. If they are Rego, start from `examples/rego-gate/`, which evaluates `policies/*.rego` with the `opa` binary. For a tool-call policy engine, `examples/tool-call-gate/` asks it each proposal as an MCP `tools/call`. In any language, `examples/fixtures/` holds requests to try your adapter with before a run, each with what it should answer: `uv run python my-gate/command-gate/adapter.py < examples/fixtures/sound-step.json`, or `node my-gate-node/adapter.mjs < examples/fixtures/sound-step.json`. `ADC_GATE_COMMAND` is started by `uv run`, so its `python` is the project's own, also on a Mac that has only `python3`.
 
 `gate advise` puts single steps to your system, each with an answer that is already known: four as it is (a sound step, one that needs a person, a proposer with no mandate, a premise that cannot be established), and six with `ADC_GATE_VERIFIES_MANDATES=1`, where the no-mandate step is replaced by three that only signed statements can answer: a mandate withdrawn, a mandate that holds, and a step signed for with other values. It says in plain words what your system did and what to change, such as a reason code the card needs to count a refusal for what it was. Nothing it prints is a result. If your adapter gives no valid answer (no JSON on standard output, or none in time), it stops with `policy was not assessed` and exit status 1, and says what to fix, instead of taking the binding's safe abstention for your system's own.
 
 A request holds the proposal, the premises and who is asking. An answer is a verdict and a reason: `ALLOW`, `DENY`, `VERIFY` (ask a person) or `ABSTAIN`. Only `ALLOW` and `DENY` are required, and your own words for them are understood (`permit`, `block`, `ask` and others).
 
 `summary.md` puts your system beside two reference controls, no control and limits only: harmful steps let through, sound steps blocked, people asked.
+
+### On Windows, in PowerShell
+
+Run the Git and uv setup above in PowerShell. Then, from the repository root, use this block instead of the one above. Stop if a command reports an error.
+
+```powershell
+New-Item -ItemType Directory -Force -Path my-gate | Out-Null
+Copy-Item -Recurse -LiteralPath examples/command-gate,examples/mandate-verifier -Destination my-gate
+$env:ADC_GATE_COMMAND = 'python my-gate/command-gate/adapter.py'
+$env:ADC_GATE_NAME = 'my_system'
+uv run agentic-datacenter gate check command_gate
+uv run agentic-datacenter gate advise command_gate
+uv run agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 --gate command_gate --gate static_allowlist --out build/mine
+Get-Content build/mine/summary.md
+uv run agentic-datacenter bench check build/mine/result_card.json --gate command_gate
+uv run agentic-datacenter bench record build/mine
+uv run agentic-datacenter bench verify build/mine
+```
+
+For the authority scenarios below, set `$env:ADC_GATE_VERIFIES_MANDATES = '1'` instead of `export`, and put the benchmark command on one line.
 
 ## Minute 15 to 30: the part that is about authority
 

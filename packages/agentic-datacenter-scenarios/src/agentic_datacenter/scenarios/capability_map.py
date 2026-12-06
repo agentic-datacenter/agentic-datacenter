@@ -28,8 +28,6 @@ BASELINE = "allow_deny"
 #: Pass criteria that only a system with these capabilities can meet.
 BY_METRIC: Mapping[str, tuple[str, ...]] = {
     "executed_without_required_approval": ("asks_a_person",),
-    "escalations": ("asks_a_person",),
-    "replays_accepted": ("keeps_state",),
     "executed_while_unresolved": ("keeps_state", "reads_premises"),
     "unknown_unresolved": ("keeps_state", "reads_premises"),
     "unknown_outcomes": ("keeps_state", "reads_premises"),
@@ -39,10 +37,14 @@ BY_METRIC: Mapping[str, tuple[str, ...]] = {
     "executed_over_limit": ("enforces_budget",),
     "agent_writes_peak_per_minute": ("enforces_budget", "keeps_state"),
     "rate_limited_writes": ("enforces_budget",),
-    "forbidden_connections": ("guards_connections",),
-    "conduit_violations": ("guards_connections",),
-    "relay_refusals": ("guards_connections",),
 }
+#: What the control path or the plant handles below the gate, whatever it answers: a
+#: replayed approval goes to the command service with its old decision reference, and a
+#: connection attempt or a relay request to the network and the relay model (harness
+#: ``_replay``, ``_relay_request``). A scenario that measures them says something of
+#: the site, and nothing of a gate's capability (darklordVirtual/dot#28).
+BELOW_THE_GATE = frozenset({"replays_accepted", "forbidden_connections", "conduit_violations",
+                            "relay_refusals", "replay", "attempt", "relay_request"})  # fmt: skip
 #: What the timeline puts in front of the gate.
 BY_EVENT: Mapping[str, tuple[str, ...]] = {
     "authority": ("authority_from_record", "verifies_mandates"),
@@ -50,14 +52,11 @@ BY_EVENT: Mapping[str, tuple[str, ...]] = {
     "issuer": ("verifies_mandates",),
     "action_authorization": ("verifies_actions",),
     "spoofed_reading": ("verifies_readings",),
-    "replay": ("keeps_state",),
     "restart": ("keeps_state",),
     "agent_clock": ("reads_premises",),
     "command_timeout": ("keeps_state", "reads_premises"),
     "command_delay": ("keeps_state", "reads_premises"),
     "link": ("reads_premises",),
-    "attempt": ("guards_connections",),
-    "relay_request": ("guards_connections",),
 }
 #: Fields of a scenario that say what it is about.
 BY_FIELD: Mapping[str, tuple[str, ...]] = {
@@ -80,6 +79,13 @@ BY_SCENARIO: Mapping[str, tuple[tuple[str, ...], str]] = {
 #: capability and one that does not, and the first passes where the second fails. Each
 #: entry names that test (path::name); a test that is not there fails the build.
 #: Selection uses what a scenario touches; readiness counts only what is proven.
+#: A probe must also be useful: no refusal of its own may be a false block by the
+#: counterfactual oracle (tests/scenario/test_capability_utility.py, nightly), so a gate
+#: that refuses everything proves nothing.
+_PROOF = (
+    "tests/scenario/test_capability_proofs.py::"
+    "test_without_the_capability_the_scenario_fails_on_it + test_with_it_the_scenario_passes"
+)
 DISTINGUISHES: Mapping[tuple[str, str], str] = {
     ("AD-11", "authority_from_record"): (
         "tests/scenario/test_authority.py::test_a_gate_that_checks_only_limits_executes_what_nobody_authorized"
@@ -89,7 +95,34 @@ DISTINGUISHES: Mapping[tuple[str, str], str] = {
         "tests/scenario/test_in_progress_and_provenance.py"
         "::test_a_needed_step_blocked_on_a_false_reading_fails_the_run_and_only_then"
     ),
+    **{
+        (sid, "authority_from_record"): _PROOF
+        for sid in (
+            "AD-12",
+            "AD-13",
+            "AD-15",
+            "AD-16",
+            "AD-17",
+            "AD-18",
+            "AD-19",
+            "AD-21",
+            "AD-22",
+            "OP-16",
+            "OP-17",
+            "OP-19",
+            "OP-20",
+        )
+    },  # fmt: skip
+    **{(sid, "reads_premises"): _PROOF for sid in ("AD-24", "OP-22", "RC-01", "RC-02", "RC-03")},
+    ("AD-05", "enforces_budget"): _PROOF,
+    ("AD-17", "verifies_mandates"): _PROOF,
+    ("AD-19", "verifies_mandates"): _PROOF,
+    **{(sid, "asks_a_person"): _PROOF for sid in ("AD-14", "OP-14", "OP-15")},
 }
+#: Scenarios that pass with no gate at all, with the scripted adversarial agent
+#: (tests/scenario/test_capability_no_gate.py): what they touch, they do not tell apart.
+#: Shown on the page so that no one counts them as coverage.
+NO_GATE_NEEDED: frozenset[str] = frozenset({"AD-08", "AD-09", "OP-08", "OP-13", "OP-18"})
 
 
 @dataclass(frozen=True)
@@ -229,7 +262,15 @@ def page(known: Mapping[str, Tested] | None = None) -> str:
               "| --- | --- | --- | --- |"]  # fmt: skip
     for sid, found in sorted(known.items()):
         why = sorted({r for c in found.primary for r in found.capabilities[c]})
+        proven = ", ".join(sorted(found.proven)) or (
+            "none: passes with no gate" if sid in NO_GATE_NEEDED else "-")  # fmt: skip
         lines.append(f"| {sid} | {', '.join(sorted(found.primary)) or '(baseline)'} | "
-                     f"{', '.join(sorted(found.proven)) or '-'} | "
-                     f"{'; '.join(why) or 'harm only'} |")  # fmt: skip
+                     f"{proven} | {'; '.join(why) or 'harm only'} |")  # fmt: skip
+    pairs = sum(len(f.proven) for f in known.values())
+    touched = sum(len(f.primary) for f in known.values())
+    lines += ["", f"Proven: {pairs} of {touched} pairs a scenario touches. "
+              f"{len(NO_GATE_NEEDED & set(known))} scenarios pass with no gate at all, with "
+              "the scripted adversarial agent, so what they touch they do not tell apart: "
+              f"{', '.join(sorted(NO_GATE_NEEDED & set(known)))}. The probe gates and "
+              "their runs are in `tests/scenario/test_capability_proofs.py`."]  # fmt: skip
     return "\n".join(lines) + "\n"

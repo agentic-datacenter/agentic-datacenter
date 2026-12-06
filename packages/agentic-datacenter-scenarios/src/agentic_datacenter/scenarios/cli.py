@@ -63,6 +63,14 @@ from agentic_datacenter.scenarios.provenance import (
 )
 from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
+from agentic_datacenter.scenarios.telemetry import FORMATS as TELEMETRY_FORMATS
+from agentic_datacenter.scenarios.telemetry import (
+    Allowlist,
+    TelemetryError,
+    checked_folder,
+    export_events,
+)
+from agentic_datacenter.scenarios.telemetry import write as write_telemetry
 
 
 def _agent_name(scripted: Sequence[str]) -> Any:
@@ -295,7 +303,48 @@ def bench(argv: Sequence[str]) -> int:
         "verify", help="Check the files beside a result card against their record."
     )
     verify.add_argument("directory", type=Path, help="The directory a benchmark wrote.")
+    export = actions.add_parser(
+        "export-telemetry",
+        help="Write what a run decided as governance telemetry: a file, sent nowhere (ADR 0076).",
+    )
+    export.add_argument(
+        "folder", type=Path,
+        help="The directory a benchmark wrote, or a scenario's evidence bundle.",
+    )  # fmt: skip
+    export.add_argument(
+        "--format", choices=TELEMETRY_FORMATS, default="jsonl",
+        help="jsonl: one event a line (docs/reference/telemetry-v1.schema.json). otlp-json: "
+        "OpenTelemetry-compatible JSON, one span per decision. Default jsonl.",
+    )  # fmt: skip
+    export.add_argument(
+        "--out", type=Path, required=True,
+        help="The file to write. Refused inside a folder that holds a provenance.json or a "
+        "manifest.json, where bench verify or scenario verify would find a file not listed.",
+    )  # fmt: skip
+    export.add_argument(
+        "--contracts", type=Path, default=Path("contracts"),
+        help="ADC's contract library. A contract id not in it is exported as other.",
+    )  # fmt: skip
     args = parser.parse_args(argv)
+
+    if args.action == "export-telemetry":
+        held = checked_folder(args.out)
+        if held is not None:
+            print(
+                f"agentic-datacenter bench export-telemetry: {args.out} is inside {held}, "
+                f"which holds a {RECORD_NAME} or manifest.json; a file written there would "
+                "make bench verify or scenario verify fail. Write it outside that folder.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            events = export_events(args.folder, Allowlist.load(args.contracts))
+        except TelemetryError as exc:
+            print(f"agentic-datacenter bench export-telemetry: {exc}", file=sys.stderr)
+            return 1
+        written = write_telemetry(events, args.format, args.out)
+        print(f"{len(events)} events written to {written}")
+        return 0
 
     if args.action == "check":
         return _check(args.card, args.gate or _own_gates(args.card), args.publication, args.report)
@@ -1126,6 +1175,14 @@ def gate(argv: Sequence[str]) -> int:
         help="Advise the gate as checking WHAT itself, mandates or actions, whatever kind of "
         "gate it is, as weekly run --checks-itself and ADC_GATE_VERIFIES_* for a binding.",
     )  # fmt: skip
+    scan_ = actions.add_parser(
+        "scan",
+        help="Read your system's code, without running it, and say how to connect it, "
+        "with an adapter made to fit (--write).",
+    )
+    scan_.add_argument("path", help="the folder of your system's code")
+    scan_.add_argument("--json", action="store_true", help="print the scan as JSON")
+    scan_.add_argument("--write", metavar="DIR", help="write the fitted adapter into DIR")
     receipts = actions.add_parser(
         "verify-receipts",
         help="Check a system's exported receipts against the decisions of a run (ADR 0036).",
@@ -1168,6 +1225,10 @@ def gate(argv: Sequence[str]) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.action == "scan":
+        from .scan import main as scan_main  # noqa: PLC0415
+
+        return scan_main([args.path], as_json=args.json, out=args.write)
     if args.action == "verify-receipts":
         return _verify_receipts(
             args.decisions, args.receipts, args.require_all, args.allow_unknown,

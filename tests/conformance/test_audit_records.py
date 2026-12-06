@@ -272,11 +272,14 @@ def test_one_result_that_cannot_be_read_does_not_stop_the_others(
     assert spec and spec.loader
     fetch = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fetch)
-    first = {"id": "a", "name": "A"}
-    second = {"id": "b", "name": "B"}
+    ci = {"repository": "o/r", "workflow": "w.yml"}
+    first = {"id": "a", "name": "A", "ci": ci}
+    second = {"id": "b", "name": "B", "ci": ci}
     monkeypatch.setattr(fetch, "entries", lambda folder: [(tmp_path / "a", first),
                                                           (tmp_path / "b", second)])  # fmt: skip
-    monkeypatch.setattr(fetch, "candidates", lambda entry: [{"run": {"id": 1}}])
+    # One reading of the runs serves selection and explanation (dot#25, dot#26).
+    monkeypatch.setattr(fetch, "_all_runs", lambda repository, workflow: [])
+    monkeypatch.setattr(fetch, "candidates", lambda entry, *read: [{"run": {"id": 1}}])
 
     def take(path: Path, entry: dict, found: dict, repo: Path, dry_run: bool) -> tuple:
         if entry["id"] == "a":

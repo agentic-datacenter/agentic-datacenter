@@ -1,0 +1,30 @@
+{
+  "schema": "adc-aacp-review-package-v1",
+  "profile_sha256": "84a921fb28ee0e8225c5fca66e52036f056fa8c0039d819539f84fd5a26818f1",
+  "sources": {
+    "result_card": {
+      "path": "results/aacp-trials/remora-main-42b65b680e42/result_card.json",
+      "sha256": "1e954723bab1c452ae288e9407db0078c9e15c2dbf959c2f523070096bd0be6f"
+    },
+    "crosswalk": {
+      "path": "interop/aacp/crosswalk.yaml",
+      "sha256": "c1ecc9857c2a2c6c623501dd269ea85cad7c10141f563f2eb3eda0886b04abb6"
+    },
+    "control_index": {
+      "path": "interop/aacp/controls-v1.3.0.index.json",
+      "sha256": "3cb3c124149aaeb387187d0bff84fa80ff8474859711919b8615f55537f0c9ec"
+    },
+    "aacp_pin": {
+      "path": "AACP_PIN",
+      "sha256": "809d3ead83a50feb1df2c0b828b2c03ee6e35c6b9f644c9b56a6dca3ae55bb74"
+    },
+    "sensitivity_record": {
+      "path": "interop/aacp/sensitivity.json",
+      "sha256": "de73f5347171f9d9be32b4b3b7440362d179e3a23a6eb1535af66c0a6776d450"
+    }
+  },
+  "producer_commit": "16971a8142db54958e50c1ef2d755653796ecd93",
+  "producer_tree_clean": true,
+  "review_protocol": "AACP docs/FEDERATION-REVIEW-PROTOCOL.md; a reviewer writes the assessment, never this package",
+  "regenerate": "python tools/aacp_crosswalk.py publish --card results/aacp-trials/remora-main-42b65b680e42/result_card.json --gate remora_governed --benchmark-version main@42b65b680e42 --out <dir>"
+}
