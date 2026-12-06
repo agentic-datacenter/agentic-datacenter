@@ -49,6 +49,7 @@ jobs:
       files: ${{ steps.select.outputs.files }}
       parts: ${{ steps.select.outputs.parts }}
       baseline: ${{ steps.select.outputs.baseline }}
+      times: ${{ steps.times.outputs.sha256 }}
     steps:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -61,6 +62,21 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
+      - id: times
+        name: One file of the test files' times for every part, from the run of main at the base
+        # Made once, here, before the parts start: every part shares the files out by the
+        # same times, or stops (review in dot#35). Without that run, the committed times.
+        run: |
+          cp tests/durations.json build-times.json
+          python3 tools/ci_select.py --times build-times.json --base "${BASE:-}"
+          echo "sha256=$(sha256sum build-times.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-times
+          path: build-times.json
   static:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
@@ -134,6 +150,7 @@ jobs:
   # tests/conformance in three parts at once, shared out by tests/durations.json
   # (conftest.py, --shard): one job took 25 minutes, each part about a third of it.
   conformance-part:
+    needs: plan
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 30
@@ -146,6 +163,14 @@ jobs:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-times
+      - name: The times the plan made, or stop
+        run: |
+          echo "$WANT  build-times.json" | sha256sum -c - && mv build-times.json tests/durations.json
+        env:
+          WANT: ${{ needs.plan.outputs.times }}
       - run: uv sync --frozen --all-groups
       # It is also the suite's part for tests/conformance, with REMORA, and records which
       # requirement each test verifies; the part "rest" leaves these tests to it.
@@ -195,6 +220,14 @@ jobs:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-times
+      - name: The times the plan made, or stop
+        run: |
+          echo "$WANT  build-times.json" | sha256sum -c - && mv build-times.json tests/durations.json
+        env:
+          WANT: ${{ needs.plan.outputs.times }}
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies
         run: |
