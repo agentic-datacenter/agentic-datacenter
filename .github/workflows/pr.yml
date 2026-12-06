@@ -93,15 +93,22 @@ jobs:
       - name: Layer and module contracts (without the REMORA binding)
         run: uv run python tools/core_contracts.py build/importlinter-core.toml && uv run lint-imports --config build/importlinter-core.toml
       - name: No commit of this pull request names an AI tool (CONTRIBUTING.md)
-        # The checkout holds one commit; this fetches exactly the pull request's commits
-        # and reads each one's author, committer and co-authors (dot#49).
+        # The checkout holds one commit. This fetches the pull request's base and head,
+        # deepens until they meet, and reads every commit of BASE..HEAD: the pull
+        # request's own commits, merges included, not the last N of a history (dot#49).
         if: github.event_name == 'pull_request'
         env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           COMMITS: ${{ github.event.pull_request.commits }}
         run: |
-          git fetch -q --depth="$((COMMITS + 1))" origin "$HEAD_SHA"
-          uv run python tools/check_authorship.py --last "$COMMITS" "$HEAD_SHA"
+          git fetch -q --depth="$((COMMITS + 1))" origin "$BASE_SHA" "$HEAD_SHA"
+          for _ in $(seq 1 20); do
+            git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null 2>&1 && break
+            git fetch -q --deepen=200 origin "$BASE_SHA" "$HEAD_SHA"
+          done
+          git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null || { echo "::error::base and head did not meet"; exit 1; }
+          uv run python tools/check_authorship.py "$BASE_SHA..$HEAD_SHA"
       - name: Every change file is one entry (changes/README.md)
         run: uv run python tools/changelog.py check
       - run: uv run agentic-datacenter modules lock --check

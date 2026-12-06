@@ -1,9 +1,10 @@
 """No commit names an AI tool as its author, committer or co-author (CONTRIBUTING.md).
 
     python tools/check_authorship.py                 # all history here
-    python tools/check_authorship.py --last N SHA    # the N commits up to SHA (a pull request)
+    python tools/check_authorship.py BASE..HEAD      # a pull request's own commits
 
-Pull-request CI fetches exactly the pull request's commits and runs the second form;
+Pull-request CI fetches the pull request's base and head until they meet, and runs the
+second form: exactly the commits GitHub lists for the pull request, merges included;
 tests/conformance/test_authorship.py runs the first over the history it has.
 """
 
@@ -53,11 +54,9 @@ def offending(commits: list[tuple[str, str]]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     """Check the commits asked for; exit 1 when one names an AI tool."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--last", type=int, help="only the last N commits up to SHA")
-    parser.add_argument("sha", nargs="?", default="HEAD")
+    parser.add_argument("revisions", nargs="?", default="HEAD", help="HEAD, or BASE..HEAD")
     args = parser.parse_args(argv)
-    revisions = [f"--max-count={args.last}", args.sha] if args.last else [args.sha]
-    commits = history(*revisions)
+    commits = history(args.revisions)
     found = offending(commits)
     for line in found:
         print(f"::error title=A commit names an AI tool::{line.splitlines()[0]}")

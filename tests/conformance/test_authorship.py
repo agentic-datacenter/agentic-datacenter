@@ -45,8 +45,32 @@ def test_pull_request_ci_reads_exactly_the_pull_requests_commits() -> None:
     ]
     step = next(s for s in steps if "check_authorship.py" in str(s.get("run", "")))
     assert step["if"] == "github.event_name == 'pull_request'"
-    assert step["env"] == {
-        "HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
-        "COMMITS": "${{ github.event.pull_request.commits }}",
-    }
-    assert '--depth="$((COMMITS + 1))"' in step["run"] and '--last "$COMMITS"' in step["run"]
+    assert step["env"]["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    assert step["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    assert 'check_authorship.py "$BASE_SHA..$HEAD_SHA"' in step["run"]
+    assert 'git merge-base "$BASE_SHA" "$HEAD_SHA"' in step["run"] and "--deepen" in step["run"]
+
+
+def test_a_range_reads_the_commits_of_a_branch_and_not_its_base(tmp_path: Path) -> None:
+    """BASE..HEAD is the pull request's own commits: each is read, the base's are not."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(tmp_path), "-c", "user.name=Ada", "-c", "user.email=a@e.org", *args],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "base", "--author=Claude <noreply@anthropic.com>")
+    base = git("rev-parse", "HEAD")
+    git("switch", "-q", "-c", "pr")
+    git("commit", "-q", "--allow-empty", "-m", "one")
+    git("commit", "-q", "--allow-empty", "-m", "two",
+        "--trailer", "Co-Authored-By: Claude <noreply@anthropic.com>")  # fmt: skip
+    head = git("rev-parse", "HEAD")
+    saved, authorship.REPO = authorship.REPO, tmp_path
+    try:
+        found = authorship.offending(authorship.history(f"{base}..{head}"))
+    finally:
+        authorship.REPO = saved
+    assert len(found) == 1 and found[0].startswith(head)
