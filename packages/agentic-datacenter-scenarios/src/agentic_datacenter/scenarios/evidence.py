@@ -290,7 +290,10 @@ def _identity(
 
     gate: dict[str, Any] = {"name": result.gate}
     if gate_commit:
-        gate.update(commit=gate_commit, known_by="verified_here")
+        # A commit the gate itself named the source of is read here, not verified: what
+        # runs could be other code (ADC_GATE_SOURCE, http_gate.source_commit).
+        told = result.gate_commit_known_by if gate_commit == result.gate_commit else None
+        gate.update(commit=gate_commit, known_by=told or "verified_here")
     elif result.gate in BUILT_IN_GATES:
         gate["known_by"] = "built_in"  # part of code_commit
     else:

@@ -92,6 +92,7 @@ import ipaddress
 import itertools
 import json
 import os
+import re
 import shlex
 import subprocess
 import urllib.error
@@ -351,6 +352,15 @@ def _text(value: Any) -> str:
 
 class HttpGate:
     """A ``GovernanceGate`` whose decisions come from a service over HTTP."""
+
+    #: The folder of the gate's own source (``ADC_GATE_SOURCE``), if named.
+    source: str = ""
+    #: How a commit from installed_commit() is known, for the evidence record.
+    commit_known_by = "source_read_here"
+
+    def installed_commit(self) -> str | None:
+        """The commit of the gate's own source, read here; None if none is named."""
+        return source_commit(self.source)
 
     def __init__(
         self,
@@ -722,6 +732,35 @@ def _common(env: Mapping[str, str], default_name: str) -> dict[str, Any]:
     }
 
 
+def source_commit(path: str) -> str | None:
+    """The commit of the gate's own source at *path*, read on this machine, or None.
+
+    ``+dirty`` follows it when the tree has changes not committed. It names what the
+    source was, not that the command or service runs it: a record says so
+    (``known_by: source_read_here``).
+    """
+    if not path:
+        return None
+
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", "-C", path, *args], capture_output=True, text=True,
+                              timeout=10, check=True)  # fmt: skip
+        return done.stdout.strip()
+
+    try:
+        head, dirty = git("rev-parse", "HEAD"), git("status", "--porcelain")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (
+        head + ("+dirty" if dirty.strip() else "") if re.fullmatch(r"[0-9a-f]{40}", head) else None
+    )
+
+
+def _source(gate: HttpGate, env: Mapping[str, str]) -> None:
+    """Tie the gate to its own source, when ``ADC_GATE_SOURCE`` names it."""
+    gate.source = env.get("ADC_GATE_SOURCE", "")
+
+
 def from_environment(environ: Mapping[str, str] | None = None) -> HttpGate:
     """Build the binding from ``ADC_GATE_*`` variables."""
     env = os.environ if environ is None else environ
@@ -732,6 +771,7 @@ def from_environment(environ: Mapping[str, str] | None = None) -> HttpGate:
     )
     gate.receipt_keys = _receipt_keys(env)
     gate.verifies_actions = gate.verifies_mandates or _verifies_actions(env)
+    _source(gate, env)
     return gate
 
 
@@ -764,6 +804,7 @@ def command_from_environment(environ: Mapping[str, str] | None = None) -> Comman
     )
     gate.receipt_keys = _receipt_keys(env)
     gate.verifies_actions = gate.verifies_mandates or _verifies_actions(env)
+    _source(gate, env)
     return gate
 
 

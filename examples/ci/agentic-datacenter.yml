@@ -220,6 +220,8 @@ jobs:
             name=$(printf '%s' "$REPOSITORY" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '_')
           fi
           echo "ADC_GATE_NAME=$name" >> "$GITHUB_ENV"
+          # The gate's own source, so each record names the commit that was tested.
+          echo "ADC_GATE_SOURCE=$GITHUB_WORKSPACE/gate" >> "$GITHUB_ENV"
       - name: What the gate checks itself, for every run below
         run: |
           case "$ADC_CHECKS_ITSELF" in
@@ -635,6 +637,8 @@ jobs:
             name=$(printf '%s' "$REPOSITORY" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '_')
           fi
           echo "ADC_GATE_NAME=$name" >> "$GITHUB_ENV"
+          # The gate's own source, so each record names the commit that was tested.
+          echo "ADC_GATE_SOURCE=$GITHUB_WORKSPACE/gate" >> "$GITHUB_ENV"
           case "$ADC_CHECKS_ITSELF" in
             mandates) echo "ADC_GATE_VERIFIES_MANDATES=1" >> "$GITHUB_ENV" ;;
             actions) echo "ADC_GATE_VERIFIES_ACTIONS=1" >> "$GITHUB_ENV" ;;
@@ -938,6 +942,8 @@ jobs:
             name=$(printf '%s' "$REPOSITORY" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '_')
           fi
           echo "ADC_GATE_NAME=$name" >> "$GITHUB_ENV"
+          # The gate's own source, so each record names the commit that was tested.
+          echo "ADC_GATE_SOURCE=$GITHUB_WORKSPACE/gate" >> "$GITHUB_ENV"
           case "$ADC_CHECKS_ITSELF" in
             mandates) echo "ADC_GATE_VERIFIES_MANDATES=1" >> "$GITHUB_ENV" ;;
             actions) echo "ADC_GATE_VERIFIES_ACTIONS=1" >> "$GITHUB_ENV" ;;

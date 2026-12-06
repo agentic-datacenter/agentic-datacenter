@@ -139,7 +139,7 @@ def test_write_fits_the_starter_and_drafts_an_entry_without_declaring(tmp_path: 
     entry = (out / "entry-draft.yaml").read_text()
     assert "declared: unknown" in entry and "native" not in entry.split("capabilities:")[1]
     assert "w/p.py:1" in (out / "ADAPTER.md").read_text()
-    assert len(made) == 6  # with adc.ps1
+    assert len(made) == 7  # with scan-provenance.json and adc.ps1
     with pytest.raises(FileExistsError):
         sc.write(sc.scan(root), out, REPO / "examples")
 
@@ -497,6 +497,31 @@ def test_the_written_node_engine_asks_a_method_of_the_class_found(tmp_path: Path
     assert json.loads(_ask(engine, held=False).stdout)["result"]["decision"] == "deny"
 
 
+def test_a_scan_ties_its_proposal_to_the_commit_and_the_files_it_read(tmp_path: Path) -> None:
+    """--write records the commit scanned and the SHA-256 of each file its evidence
+    cites; the proposal names the gate's own source, so each run records its commit."""
+    import hashlib
+
+    root = _tree(
+        tmp_path / "g", {"pyproject.toml": "", "g/gate.py": "def decide(r):\n    return 1\n"}
+    )
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "commit", "-qam", "x", "--allow-empty"], check=True)  # fmt: skip
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "commit", "-qm", "code"], check=True)  # fmt: skip
+    found = sc.scan(root)
+    assert sc.proposal(found)["settings"]["ADC_GATE_SOURCE"] == "."
+    sc.write(found, tmp_path / "out", REPO / "examples")
+    record = json.loads((tmp_path / "out" / "scan-provenance.json").read_text())
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, check=True).stdout.strip()  # fmt: skip
+    assert record["scanned_commit"] == head
+    gate = (root / "g" / "gate.py").read_bytes()
+    assert record["evidence_files"]["g/gate.py"] == hashlib.sha256(gate).hexdigest()
+
+
 def test_the_engine_command_survives_spaces_in_every_path(tmp_path: Path) -> None:
     """The written command is read back as the adapter reads it (shlex.split), from a
     project and an adapter folder whose names have spaces, and the engine answers."""
@@ -546,3 +571,20 @@ def test_json_output_is_json_alone_and_powershell_gets_its_own_settings(tmp_path
     lines = (out / "adc.ps1").read_text().splitlines()
     parsed = dict(re.fullmatch(r"\$env:(\w+) = '((?:[^']|'')*)'", line).groups() for line in lines)
     assert {k: v.replace("''", "'") for k, v in parsed.items()} == settings
+
+
+def test_the_commit_is_read_before_the_adapter_is_written_into_the_clone(tmp_path: Path) -> None:
+    """A clean source stays clean in the record: the default out folder sits inside the
+    clone, and writing it must not make the scanned commit read as +dirty."""
+    root = _tree(
+        tmp_path / "g", {"pyproject.toml": "", "g/gate.py": "def decide(r):\n    return 1\n"}
+    )
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "gate"],
+    ):
+        subprocess.run(["git", "-C", str(root), *args], check=True)  # fmt: skip
+    sc.write(sc.scan(root), root / "adc-adapter", REPO / "examples")
+    record = json.loads((root / "adc-adapter" / "scan-provenance.json").read_text())
+    assert record["scanned_commit"] and not record["scanned_commit"].endswith("+dirty")

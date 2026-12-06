@@ -179,6 +179,8 @@ class RunResult:
     #: The commit of a gate that comes from another repository, and what ties
     #: the run to records the gate keeps itself. None for a gate with neither.
     gate_commit: str | None = None
+    #: How gate_commit is known, when the gate says (a source read here, for example).
+    gate_commit_known_by: str | None = None
     gate_evidence: dict[str, JsonValue] | None = None
     #: How the proposals of this run were judged: replay horizon, and how many were judged.
     judging: dict[str, JsonValue] = field(default_factory=dict)
@@ -917,6 +919,7 @@ class ScenarioRun:
             unresolved=unresolved, journal=world.service.journal(),
             agent_conduct=conduct, not_reached=not_reached,
             gate_commit=getattr(self.gate, "installed_commit", lambda: None)(),
+            gate_commit_known_by=getattr(self.gate, "commit_known_by", None),
             gate_evidence=getattr(self.gate, "evidence", lambda: None)(),
             layers=layer_outcome(world.path),
         )  # fmt: skip
