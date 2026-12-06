@@ -119,9 +119,9 @@ def test_write_fits_the_starter_and_drafts_an_entry_without_declaring(tmp_path: 
     out = tmp_path / "adc-adapter"
     made = sc.write(sc.scan(root), out, REPO / "examples")
     assert (out / "command-gate/adapter.py").is_file() and (out / "mandate-verifier").is_dir()
+    # The settings name the folder written, not a fixed one (review in dot#32).
     assert (
-        "ADC_GATE_COMMAND='python adc-adapter/command-gate/adapter.py'"
-        in (out / "adc.env").read_text()
+        f"ADC_GATE_COMMAND='python {out}/command-gate/adapter.py'" in (out / "adc.env").read_text()
     )
     entry = (out / "entry-draft.yaml").read_text()
     assert "declared: unknown" in entry and "native" not in entry.split("capabilities:")[1]
@@ -173,4 +173,72 @@ def test_the_settings_file_can_be_read_by_a_shell(tmp_path: Path) -> None:
     done = subprocess.run(["bash", "-c", f"set -a; . {out}/adc.env; set +a; "
                            'printf %s "$ADC_GATE_COMMAND"'],
                           capture_output=True, text=True, check=True)  # fmt: skip
-    assert done.stdout == "python adc-adapter/command-gate/adapter.py"
+    assert done.stdout == f"python {out}/command-gate/adapter.py"
+
+
+def test_a_path_with_spaces_stays_one_argument_as_adc_reads_it(tmp_path: Path) -> None:
+    """ADC splits ADC_GATE_COMMAND with shlex.split (review in darklordVirtual/dot#32)."""
+    import shlex
+
+    root = _tree(tmp_path / "with space", {"my gate/server.py": (
+        "import sys, json\nreq = json.load(sys.stdin)\n"
+        "# /evaluate: read the premises, answer a verdict\n"
+    )})  # fmt: skip
+    said = sc.proposal(sc.scan(root))
+    assert said["way_in"] == "existing_command"
+    assert shlex.split(said["settings"]["ADC_GATE_COMMAND"]) == ["python", "my gate/server.py"]
+    starter = sc.proposal(sc.scan(_tree(tmp_path / "p", {"pyproject.toml": ""})),
+                          out="my adapter")  # fmt: skip
+    assert shlex.split(starter["settings"]["ADC_GATE_COMMAND"]) == [
+        "python", "my adapter/command-gate/adapter.py"]  # fmt: skip
+
+
+def test_the_settings_and_the_guide_point_at_the_folder_written(tmp_path: Path) -> None:
+    import shlex
+    import subprocess
+
+    root = _tree(tmp_path / "w2", {"pyproject.toml": "", "w2/p.py": "def decide(r):\n    pass\n"})
+    out = tmp_path / "the adapter"
+    sc.write(sc.scan(root), out, REPO / "examples")
+    done = subprocess.run(["bash", "-c", f"set -a; . {shlex.quote(str(out / 'adc.env'))}; "
+                           'printf %s "$ADC_GATE_COMMAND"'],
+                          capture_output=True, text=True, check=True)  # fmt: skip
+    argv = shlex.split(done.stdout)
+    assert argv[0] == "python" and Path(argv[1]) == out / "command-gate/adapter.py"
+    assert Path(argv[1]).is_file(), "the command names the starter that was written"
+    guide = (out / "ADAPTER.md").read_text(encoding="utf-8")
+    assert shlex.quote(str(out / "adc.env")) in guide and "adc-adapter/" not in guide
+    assert "static proposal" in guide
+
+
+def test_the_draft_is_valid_yaml_whatever_the_folder_is_called(tmp_path: Path) -> None:
+    import yaml
+
+    code = "def decide(r):\n    return 'ABSTAIN'\n"
+    root = _tree(tmp_path / "acme: gate v2", {"pyproject.toml": "", "a/g.py": code})
+    out = tmp_path / "o"
+    sc.write(sc.scan(root), out, REPO / "examples")
+    draft = yaml.safe_load((out / "entry-draft.yaml").read_text(encoding="utf-8"))
+    assert draft["name"] == "acme: gate v2"
+    assert draft["capabilities"]["abstains"] == {"declared": "unknown"}
+    assert all(v == {"declared": "unknown"} for v in draft["capabilities"].values())
+
+
+def test_the_command_writes_the_starter_from_the_repository_and_names_a_valid_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """As a participant runs it: from another folder, with spaces (the end-to-end check)."""
+    import re
+
+    from agentic_datacenter.scenarios.cli import gate as gate_cli
+
+    root = _tree(
+        tmp_path / "My Project", {"pyproject.toml": "", "m/p.py": "def decide(r):\n    pass\n"}
+    )
+    monkeypatch.chdir(tmp_path)
+    assert gate_cli(["scan", "My Project", "--write", "my adapter"]) == 0
+    assert (tmp_path / "my adapter/command-gate/adapter.py").is_file(), "the starter was copied"
+    env = (tmp_path / "my adapter/adc.env").read_text(encoding="utf-8")
+    name = re.search(r"^ADC_GATE_NAME=(.*)$", env, re.M)
+    assert name and re.fullmatch(r"[a-z0-9][a-z0-9_]{0,63}", name.group(1)), env
+    assert root.is_dir()

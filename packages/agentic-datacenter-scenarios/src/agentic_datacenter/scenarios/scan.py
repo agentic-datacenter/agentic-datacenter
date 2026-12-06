@@ -26,6 +26,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 #: Folders that are not the system's own code.
 SKIPPED = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env", "__pycache__",
            "dist", "build", "target", ".tox", ".mypy_cache", ".pytest_cache", "vendor",
@@ -170,51 +172,51 @@ STARTERS: dict[str, dict[str, Any]] = {
     "cedar": {
         "copy": ["cedar-gate"],
         "binding": "command",
-        "command": "python {dir}/cedar-gate/adapter.py",
+        "argv": ["python", "{dir}/cedar-gate/adapter.py"],
         "why": "its rules are Cedar policies",
     },
     "rego": {
         "copy": ["rego-gate"],
         "binding": "command",
-        "command": "python {dir}/rego-gate/adapter.py",
+        "argv": ["python", "{dir}/rego-gate/adapter.py"],
         "why": "its rules are Rego policies",
     },
     "mcp": {
         "copy": ["tool-call-gate"],
         "binding": "command",
-        "command": "python {dir}/tool-call-gate/adapter.py",
+        "argv": ["python", "{dir}/tool-call-gate/adapter.py"],
         "why": "it answers tool calls (MCP)",
     },
     "http": {"copy": ["http-gate"], "binding": "http", "why": "it is a long-lived HTTP service"},
     "exit_code_hook": {
         "copy": ["command-gate-exit-code"],
         "binding": "command",
-        "command": "sh {dir}/command-gate-exit-code/hook.sh",
+        "argv": ["sh", "{dir}/command-gate-exit-code/hook.sh"],
         "env": {"ADC_GATE_EXIT_CODES": "1"},
         "why": "it answers as a hook does, by exit status",
     },
     "python": {
         "copy": ["command-gate", "mandate-verifier"],
         "binding": "command",
-        "command": "python {dir}/command-gate/adapter.py",
+        "argv": ["python", "{dir}/command-gate/adapter.py"],
         "why": "it is written in Python",
     },
     "node": {
         "copy": ["command-gate-node"],
         "binding": "command",
-        "command": "node {dir}/command-gate-node/adapter.mjs",
+        "argv": ["node", "{dir}/command-gate-node/adapter.mjs"],
         "why": "it is written in JavaScript or TypeScript",
     },
     "go": {
         "copy": ["command-gate-go"],
         "binding": "command",
-        "command": "go run {dir}/command-gate-go",
+        "argv": ["go", "run", "{dir}/command-gate-go"],
         "why": "it is written in Go",
     },
     "rust": {
         "copy": ["command-gate-rust"],
         "binding": "command",
-        "command": "{dir}/command-gate-rust/adapter",
+        "argv": ["{dir}/command-gate-rust/adapter"],
         "why": "it is written in Rust (build main.rs first: rustc -O main.rs -o adapter)",
     },
 }
@@ -234,16 +236,20 @@ STARTERS["existing_verifier"] = {
     "why": "it already answers the verification track (ADR 0062)",
 }
 #: The connection an entry names (tools/participants.py CONNECTIONS), by binding.
-CONNECTION = {"command": "command_gate", "http": "http_gate", "package": "package",
-              "verifier": "offline_verification"}  # fmt: skip
+CONNECTION = {
+    "command": "command_gate",
+    "http": "http_gate",
+    "package": "package",
+    "verifier": "offline_verification",
+}  # fmt: skip
 #: How a file is run, by its suffix.
-RUNNER = {
-    ".py": "python",
-    ".js": "node",
-    ".mjs": "node",
-    ".ts": "npx tsx",
-    ".sh": "sh",
-    ".go": "go run",
+RUNNER: dict[str, list[str]] = {
+    ".py": ["python"],
+    ".js": ["node"],
+    ".mjs": ["node"],
+    ".ts": ["npx", "tsx"],
+    ".sh": ["sh"],
+    ".go": ["go", "run"],
 }
 #: The order a way in is chosen in: the most specific first.
 PREFERENCE = ("package_gate", "cedar", "rego", "mcp", "exit_code_hook", "http",
@@ -427,15 +433,28 @@ def scan(root: Path) -> Scan:
     return found
 
 
-def proposal(found: Scan) -> dict[str, Any]:
-    """The way in, the settings, and the proposed capabilities with what would show them."""
+def _command(argv: Sequence[str]) -> str:
+    """One setting from an argument list, as ADC reads it back (``shlex.split``).
+
+    A path with spaces then stays one argument, on every system (review in dot#32).
+    """
+    return shlex.join(argv)
+
+
+def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
+    """The way in, the settings, and the proposed capabilities with what would show them.
+
+    *out* is the folder the starter is written to (``--write``); the settings point there.
+    """
     starter = STARTERS[found.chosen]
     settings: dict[str, str] = {
-        "ADC_GATE_NAME": Path(found.root).name.replace("-", "_") or "my_system"
+        # A gate's name is an identifier (tools/check_results.py GATE): lower case, digits, _.
+        "ADC_GATE_NAME": re.sub(r"[^a-z0-9_]+", "_", Path(found.root).name.lower()).strip("_")[:64]
+        or "my_system"
     }
     if found.chosen.startswith("existing_"):
         rel = found.existing[0].path
-        run = f"{RUNNER.get(Path(rel).suffix, '')} {rel}".strip()
+        run = _command([*RUNNER.get(Path(rel).suffix, []), rel])
         if found.chosen == "existing_verifier":
             settings = {"ADC_VERIFIER": run}
         elif found.chosen == "existing_http":
@@ -448,7 +467,9 @@ def proposal(found: Scan) -> dict[str, Any]:
     elif starter["binding"] == "package":
         settings["ADC_PACKAGE_GATE"] = "<the name your entry point registers>"
     else:
-        settings["ADC_GATE_COMMAND"] = starter["command"].format(dir="adc-adapter")
+        settings["ADC_GATE_COMMAND"] = _command(
+            [part.replace("{dir}", out) for part in starter["argv"]]
+        )
     settings.update(starter.get("env", {}))
     if "verifies_mandates" in found.signs and starter["binding"] != "verifier":
         settings["ADC_GATE_VERIFIES_MANDATES"] = "1"
@@ -536,7 +557,7 @@ def report(found: Scan) -> str:
 
 def write(found: Scan, out: Path, examples: Path) -> list[Path]:
     """Copy the starter into *out*, fitted to what was found. Never overwrites a file."""
-    p = proposal(found)
+    p = proposal(found, str(out))
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty: choose a new folder")
     out.mkdir(parents=True, exist_ok=True)
@@ -551,17 +572,19 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
                    encoding="utf-8")  # fmt: skip
     made.append(env)
     entry = out / "entry-draft.yaml"
-    caps = "".join(
-        f"  {c}: {{declared: unknown}}  # the code suggests it: {ev[0]}\n"
-        for c, ev in p["capabilities"].items()
-    )
+    draft = {
+        "name": Path(found.root).name,
+        "connection": CONNECTION[STARTERS[found.chosen]["binding"]],
+        "capabilities": {c: {"declared": "unknown"} for c in p["capabilities"]}
+        or {"allow_deny": {"declared": "unknown"}},
+    }
+    evidence = "".join(f"#   {c}: {ev[0]}\n" for c, ev in p["capabilities"].items())
     entry.write_text(
         "# A draft of your entry (docs/bench/participants/<id>.yaml), from a scan of your\n"
         "# code. Each capability is proposed, not declared: set declared to native,\n"
         "# partial, unsupported or not_applicable for what your system really does.\n"
-        f"name: {Path(found.root).name}\n"
-        f"connection: {CONNECTION[STARTERS[found.chosen]['binding']]}\n"
-        "capabilities:\n" + (caps or "  allow_deny: {declared: unknown}\n"),
+        + ("# What the code suggests, by file and line:\n" + evidence if evidence else "")
+        + yaml.safe_dump(draft, sort_keys=False, allow_unicode=True),
         encoding="utf-8",
     )
     made.append(entry)
@@ -572,13 +595,16 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
     decides = "\n".join(f"- `{d}`" for d in p["decides_in"]) or "- none found by name"
     guide.write_text(
         f"# Your adapter\n\nMade by `agentic-datacenter gate scan` from {found.files_read} "
-        f"files of `{found.root}`. None of them was run.\n\n"
+        f"files of `{found.root}`. None of them was run: this is a static proposal. "
+        "The interface is checked only when `gate check` passes, and the system is "
+        "measured only by a scenario run.\n\n"
         f"**Way in:** {p['way_in']}, since {p['why']}. Started from "
         f"{', '.join('`examples/' + c + '`' for c in p['starter'])}.\n\n"
         f"**Where your system decides**, by the names in its code:\n\n{decides}\n\n"
         "Call that from the adapter's `decide()` (or point `ADC_GATE` at your service), "
         "and map its answer to ALLOW, DENY, VERIFY or ABSTAIN.\n\n"
-        "**Settings** are in `adc.env`:\n\n```sh\nset -a; . adc-adapter/adc.env; set +a\n"
+        "**Settings** are in `adc.env`:\n\n```sh\n"
+        f"set -a; . {shlex.quote(str(out / 'adc.env'))}; set +a\n"
         f"uv run agentic-datacenter gate check {binding}\n"
         "```\n\n`entry-draft.yaml` proposes the capabilities your code suggests. Declare "
         "only what your system does.\n",
@@ -598,9 +624,17 @@ def main(paths: Sequence[str], as_json: bool = False, out: str | None = None,
     found = scan(root)
     print(json.dumps(found.as_dict(), indent=2, default=str) if as_json else report(found), end="")
     if out:
-        examples = examples or Path(__file__).resolve().parents[4] / "examples"
+        # The starters are in the repository's examples/, beside packages/ (scan.py is
+        # packages/<package>/src/agentic_datacenter/scenarios/scan.py); else from here.
+        examples = examples or Path(__file__).resolve().parents[5] / "examples"
         if not examples.is_dir():
             examples = Path("examples")
+        if not (examples / "command-gate").is_dir():
+            print(
+                "the starters (examples/) were not found: run this from a clone of "
+                "agentic-datacenter, or give its path"
+            )
+            return 2
         for path in write(found, Path(out), examples):
             print(f"wrote {path}")
     return 0
