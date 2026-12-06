@@ -56,7 +56,7 @@ def test_an_http_service_that_already_speaks_the_protocol_is_used_as_it_is(tmp_p
     said = sc.proposal(sc.scan(root))
     assert said["way_in"] == "existing_http" and said["starter"] == []
     assert said["settings"]["ADC_GATE"] == "http://127.0.0.1:6500"
-    assert said["settings"]["START_YOUR_SERVICE"] == "python gate/server.py"
+    assert said["settings"]["START_YOUR_SERVICE"] == f"python {root / 'gate/server.py'}"
 
 
 def test_a_verifier_goes_to_the_verification_track(tmp_path: Path) -> None:
@@ -67,7 +67,7 @@ def test_a_verifier_goes_to_the_verification_track(tmp_path: Path) -> None:
     })  # fmt: skip
     said = sc.proposal(sc.scan(root))
     assert said["way_in"] == "existing_verifier"
-    assert said["settings"] == {"ADC_VERIFIER": "python verify.py"}
+    assert said["settings"] == {"ADC_VERIFIER": f"python {root / 'verify.py'}"}
     assert said["workflow"] == "examples/ci/agentic-datacenter-verifier.yml"
 
 
@@ -186,7 +186,10 @@ def test_a_path_with_spaces_stays_one_argument_as_adc_reads_it(tmp_path: Path) -
     )})  # fmt: skip
     said = sc.proposal(sc.scan(root))
     assert said["way_in"] == "existing_command"
-    assert shlex.split(said["settings"]["ADC_GATE_COMMAND"]) == ["python", "my gate/server.py"]
+    assert shlex.split(said["settings"]["ADC_GATE_COMMAND"]) == [
+        "python",
+        str(root / "my gate/server.py"),
+    ]
     starter = sc.proposal(sc.scan(_tree(tmp_path / "p", {"pyproject.toml": ""})),
                           out="my adapter")  # fmt: skip
     assert shlex.split(starter["settings"]["ADC_GATE_COMMAND"]) == [
@@ -242,3 +245,17 @@ def test_the_command_writes_the_starter_from_the_repository_and_names_a_valid_ga
     name = re.search(r"^ADC_GATE_NAME=(.*)$", env, re.M)
     assert name and re.fullmatch(r"[a-z0-9][a-z0-9_]{0,63}", name.group(1)), env
     assert root.is_dir()
+
+
+def test_an_adapter_in_a_sibling_clone_runs_from_the_clone_of_adc(tmp_path: Path) -> None:
+    """Scanned from the ADC clone, a project beside it with spaces: the command names the
+    project's own adapter by its full path, which exists (review in darklordVirtual/dot#32)."""
+    import shlex
+
+    sibling = _tree(tmp_path / "their project", {"gate dir/adapter.py": (
+        "import sys, json\nreq = json.load(sys.stdin)\n# /evaluate: premises in, a verdict out\n"
+    )})  # fmt: skip
+    said = sc.proposal(sc.scan(sibling))
+    argv = shlex.split(said["settings"]["ADC_GATE_COMMAND"])
+    assert said["way_in"] == "existing_command" and said["starter"] == []
+    assert Path(argv[1]).is_absolute() and Path(argv[1]).is_file()

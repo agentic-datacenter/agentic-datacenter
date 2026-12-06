@@ -454,7 +454,9 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
     }
     if found.chosen.startswith("existing_"):
         rel = found.existing[0].path
-        run = _command([*RUNNER.get(Path(rel).suffix, []), rel])
+        # The scanned project may be another clone: name its file by its full path, so the
+        # command runs from the clone of Agentic-Datacenter too (review in dot#32).
+        run = _command([*RUNNER.get(Path(rel).suffix, []), str(Path(found.root) / rel)])
         if found.chosen == "existing_verifier":
             settings = {"ADC_VERIFIER": run}
         elif found.chosen == "existing_http":
