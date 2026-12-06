@@ -543,6 +543,136 @@ def _command(argv: Sequence[str]) -> str:
     return shlex.join(argv)
 
 
+#: The engine a scan writes for the tool-call starter: it asks the function the scan found
+#: one tools/call and prints the answer. Values in {braces} are filled in by write().
+_ENGINE_NODE = """// Made by agentic-datacenter gate scan: asks {name} in {file} one tools/call.
+// A draft: if {name} takes other arguments than the tool call's params, change ask().
+import {{ readFileSync }} from 'node:fs'
+import path from 'node:path'
+import {{ fileURLToPath, pathToFileURL }} from 'node:url'
+
+const MODULE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), {rel})
+const NAME = {name_js}
+const CLASS = {cls_js}
+
+const request = JSON.parse(readFileSync(0, 'utf8'))
+const mod = await import(pathToFileURL(MODULE).href)
+const target = CLASS ? new mod[CLASS]() : mod
+const ask = (params) => target[NAME](params)
+
+// Your function's answer, in the words the adapter reads; anything else is no answer,
+// which is never an ALLOW.
+function answer(out) {{
+  if (typeof out === 'boolean') return {{ decision: out ? 'allow' : 'deny' }}
+  if (typeof out === 'string') return {{ decision: out }}
+  if (out && typeof out === 'object') {{
+    let word = out.decision ?? out.action ?? out.verdict ?? out.effect ?? out.result
+    if (word === undefined && typeof out.allowed === 'boolean') {{
+      word = out.allowed ? 'allow' : 'deny'
+    }}
+    if (typeof word === 'string') {{
+      return {{ decision: word, reason: String(out.reason ?? out.message ?? '') }}
+    }}
+  }}
+  throw new Error('no decision word in the answer: map it in answer()')
+}}
+
+const out = await ask(request.params)
+process.stdout.write(JSON.stringify({{ jsonrpc: '2.0', id: request.id, result: answer(out) }}))
+"""
+_ENGINE_PYTHON = """\"\"\"Made by agentic-datacenter gate scan: asks {name} in {file}.
+
+A draft: if {name} takes other arguments than the tool call's params, change ask().
+\"\"\"
+
+import importlib
+import json
+import sys
+from pathlib import Path
+
+ROOT = (Path(__file__).resolve().parent / {rel}).resolve()
+sys.path[:0] = [str(ROOT), str(ROOT / "src")]
+MODULE, NAME, CLASS = {module}, {name_py}, {cls_py}
+
+request = json.load(sys.stdin)
+mod = importlib.import_module(MODULE)
+target = getattr(mod, CLASS)() if CLASS else mod
+
+
+def ask(params):
+    return getattr(target, NAME)(params)
+
+
+def answer(out):
+    \"\"\"Your function's answer, in the words the adapter reads; anything else is none.\"\"\"
+    if isinstance(out, bool):
+        return {{"decision": "allow" if out else "deny"}}
+    if isinstance(out, str):
+        return {{"decision": out}}
+    if not isinstance(out, dict):
+        out = getattr(out, "__dict__", {{}})
+    word = next((out[k] for k in ("decision", "action", "verdict", "effect", "result")
+                 if isinstance(out.get(k), str)), None)
+    if word is None and isinstance(out.get("allowed"), bool):
+        word = "allow" if out["allowed"] else "deny"
+    if word is None:
+        raise SystemExit("no decision word in the answer: map it in answer()")
+    return {{"decision": word, "reason": str(out.get("reason") or out.get("message") or "")}}
+
+
+result = answer(ask(request["params"]))
+print(json.dumps({{"jsonrpc": "2.0", "id": request.get("id"), "result": result}}))
+"""
+_CLASS = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?class\s+(\w+)", re.M)
+
+
+def _engine(found: Scan) -> Evidence | None:
+    """The decision the tool-call engine asks.
+
+    The first in the system's own code, in a language an engine can be written for.
+    """
+    return next((e for e in found.deciders if not _noisy(e.path)
+                 and Path(e.path).suffix in (".py", ".js", ".mjs", ".ts")), None)  # fmt: skip
+
+
+def _engine_command(found: Scan, out: str) -> str | None:
+    decider = _engine(found)
+    if decider is None:
+        return None
+    if decider.path.endswith(".py"):
+        return _command(["python", f"{out}/engine.py"])
+    if decider.path.endswith(".ts"):
+        return _command(["npx", "--yes", "tsx", f"{out}/engine.mjs"])
+    return _command(["node", f"{out}/engine.mjs"])
+
+
+def _write_engine(found: Scan, out: Path) -> Path | None:
+    """Write the engine for the decision found; the class it is a method of, if any."""
+    decider = _engine(found)
+    if decider is None:
+        return None
+    source = Path(found.root) / decider.path
+    before = source.read_text(encoding="utf-8", errors="replace").splitlines()[: decider.line]
+    indented = before and before[-1][:1] in (" ", "\t")
+    classes = _CLASS.findall("\n".join(before)) if indented else []
+    cls = classes[-1] if classes else None
+    rel = os.path.relpath(source, out.resolve())
+    if decider.path.endswith(".py"):
+        module = decider.path[: -len(".py")].replace("/", ".").removeprefix("src.")
+        engine = out / "engine.py"
+        home = repr(os.path.relpath(found.root, out.resolve()))
+        engine.write_text(_ENGINE_PYTHON.format(
+            name=decider.text, file=decider.path, rel=home, module=repr(module),
+            name_py=repr(decider.text), cls_py=repr(cls)), encoding="utf-8")  # fmt: skip
+    else:
+        engine = out / "engine.mjs"
+        engine.write_text(_ENGINE_NODE.format(
+            name=decider.text, file=decider.path, rel=json.dumps(rel),
+            name_js=json.dumps(decider.text), cls_js=json.dumps(cls),
+        ), encoding="utf-8")  # fmt: skip
+    return engine
+
+
 def _why(found: Scan, why: str) -> str:
     """Why this way in; and, where the folder holds no gate's code, that it does not."""
     if found.languages or found.ways or found.existing:
@@ -592,7 +722,9 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
             [part.replace("{dir}", out) for part in starter["argv"]]
         )
     settings.update(starter.get("env", {}))
-    if found.chosen == "mcp":
+    if found.chosen == "mcp" and _engine_command(found, out):
+        settings["ADC_TOOL_GATE_COMMAND"] = _engine_command(found, out) or ""
+    elif found.chosen == "mcp":
         where = next((e.path for e in found.ways.get("mcp", []) if not _noisy(e.path)), None)
         settings["ADC_TOOL_GATE_COMMAND"] = (
             "<a command that reads one tools/call on standard input and prints your engine's"
@@ -711,6 +843,13 @@ def report(found: Scan) -> str:
         "Settings (in CI, a path starts with ${{ github.workspace }}/gate/):",
     ]
     lines += [f"  {k}={v}" for k, v in p["settings"].items()]
+    asked = _engine(found) if found.chosen == "mcp" else None
+    if asked:
+        lines += [
+            f"With --write, an engine is written that asks {asked.text} ({asked.path}:"
+            f"{asked.line}) each tool call. Check that this is where your system decides;"
+            " if not, name the right function in the engine file.",
+        ]
     if found.signs:
         lines += [
             "",
@@ -743,6 +882,10 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
         if source.is_dir():
             shutil.copytree(source, out / name, ignore=shutil.ignore_patterns("__pycache__"))
             made.append(out / name)
+    if found.chosen == "mcp":
+        engine = _write_engine(found, out)
+        if engine:
+            made.append(engine)
     env = out / "adc.env"
     env.write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in p["settings"].items()),
                    encoding="utf-8")  # fmt: skip

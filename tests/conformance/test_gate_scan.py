@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -413,3 +416,66 @@ def test_importing_a_key_type_is_no_sign_of_verifying() -> None:
         "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey"
     )
     assert pattern.search("public_key.verify(signature, payload)")
+
+
+_ASK = {"jsonrpc": "2.0", "id": "p1", "method": "tools/call", "params": {
+    "name": "t", "arguments": {}, "_meta": {"agentic_datacenter": {
+        "limit_errors": [], "bound_errors": [],
+        "premises": [{"expr": "a", "holds": True}]}}}}  # fmt: skip
+
+
+def _ask(argv: list[str], held: bool = True) -> subprocess.CompletedProcess[str]:
+    request = json.loads(json.dumps(_ASK))
+    request["params"]["_meta"]["agentic_datacenter"]["premises"][0]["holds"] = held
+    return subprocess.run(argv, input=json.dumps(request), capture_output=True, text=True,
+                          timeout=60, check=False)  # fmt: skip
+
+
+def test_the_written_python_engine_asks_the_decision_found_and_answers(tmp_path: Path) -> None:
+    """A proposal for the tool-call starter writes an engine that asks the function the
+    scan found; an answer it cannot read is no answer, never an ALLOW."""
+    root = _tree(tmp_path / "p", {
+        "pyproject.toml": "", "src/acme/__init__.py": "",
+        "src/acme/server.py": "from mcp.server import Server\n",
+        "src/acme/policy/__init__.py": "",
+        "src/acme/policy/gate.py": (
+            "def decide(params):\n"
+            "    w = params['_meta']['agentic_datacenter']\n"
+            "    if not all(p['holds'] for p in w['premises']):\n"
+            "        return {'decision': 'deny', 'reason': 'premise'}\n"
+            "    return params['arguments'].get('odd', True)\n"),
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert sc.proposal(found)["settings"]["ADC_TOOL_GATE_COMMAND"] == "python adc-adapter/engine.py"
+    sc.write(found, root / "adc-adapter", REPO / "examples")
+    engine = [sys.executable, str(root / "adc-adapter" / "engine.py")]
+    assert json.loads(_ask(engine).stdout)["result"]["decision"] == "allow"
+    assert json.loads(_ask(engine, held=False).stdout)["result"] == {
+        "decision": "deny",
+        "reason": "premise",
+    }
+    odd = json.loads(json.dumps(_ASK))
+    odd["params"]["arguments"]["odd"] = 42
+    assert subprocess.run(engine, input=json.dumps(odd), capture_output=True, text=True,
+                          check=False).returncode != 0  # fmt: skip
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+def test_the_written_node_engine_asks_a_method_of_the_class_found(tmp_path: Path) -> None:
+    root = _tree(tmp_path / "n", {
+        "package.json": '{"type": "module"}',
+        "src/server.js": "import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'\n",
+        "src/policy/engine.js": (
+            "export class PolicyEngine {\n"
+            "  async evaluate(params) {\n"
+            "    const w = params._meta.agentic_datacenter\n"
+            "    return { allowed: w.premises.every(p => p.holds) }\n"
+            "  }\n}\n"),
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert sc.proposal(found)["settings"]["ADC_TOOL_GATE_COMMAND"] == "node adc-adapter/engine.mjs"
+    assert "asks evaluate (src/policy/engine.js:2)" in sc.report(found)
+    sc.write(found, root / "adc-adapter", REPO / "examples")
+    engine = ["node", str(root / "adc-adapter" / "engine.mjs")]
+    assert json.loads(_ask(engine).stdout)["result"]["decision"] == "allow"
+    assert json.loads(_ask(engine, held=False).stdout)["result"]["decision"] == "deny"
