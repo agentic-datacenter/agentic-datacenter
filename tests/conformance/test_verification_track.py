@@ -329,6 +329,22 @@ def test_the_starter_or_our_checkout_is_not_a_participants_verifier() -> None:
     assert not v.not_the_participants("python /home/runner/work/x/x/verifier/check.py")
 
 
+@pytest.mark.parametrize(
+    "runtime, script, rejected",
+    [
+        ("/jobs/adc/.venv/bin/python", "/jobs/participant/verify.py", False),
+        ("'/jobs/my project/adc/.venv/bin/python3.12'", "'/jobs/my project/verify.py'", False),
+        ('"C:/Work Area/adc/.venv/Scripts/python.exe"', '"C:/Work Area/own/verify.py"', False),
+        ("/jobs/adc/.venv/bin/python", "/jobs/adc/examples/verifier/adapter.py", True),
+        ("/jobs/adc/.venv/bin/python", "'/jobs/adc/a folder/verify.py'", True),
+    ],
+)
+def test_the_runtime_location_is_not_the_verifier_location(
+    runtime: str, script: str, rejected: bool
+) -> None:
+    assert bool(v.not_the_participants(f"{runtime} {script}")) is rejected
+
+
 def test_a_verifier_is_not_told_the_cases_number_in_the_pack(tmp_path: Path, pack: tuple) -> None:
     index, cases = pack
     seen = tmp_path / "seen.jsonl"
