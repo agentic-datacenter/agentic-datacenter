@@ -246,3 +246,10 @@ def test_a_season_track_d_is_made_by_itself_at_the_registered_version() -> None:
     assert script.index("cp tools/track_d_gate.py") < script.index('git checkout -q "$ADC_TAG"')
     assert jobs["attest-track-d"]["needs"] == "track-d-result"
     assert result["name"] == "Track D, season ${{ needs.track-d-plan.outputs.season }}, the result"
+
+
+def test_no_step_writes_into_the_clone_of_agentic_datacenter() -> None:
+    """A file left in the clone makes its commit "+dirty" in every part's record: the
+    interface check's output once did (?? check.out, darklordVirtual/dot#16)."""
+    text = (REPO / "examples/ci/agentic-datacenter.yml").read_text(encoding="utf-8")
+    assert "tee check.out" not in text and 'tee "$RUNNER_TEMP/check.out"' in text
