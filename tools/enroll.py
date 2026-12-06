@@ -282,24 +282,28 @@ def write(entry: Mapping[str, Any], path: Path) -> None:
     path.write_text(render(entry), encoding="utf-8")
 
 
-def _proposed_already(entry_id: str, text: str) -> bool:
-    """Whether the entry's pull request is open with this very text: nothing to push again."""
+def _existing_proposal(entry_id: str, text: str) -> str | None:
+    """Return the URL of an open proposal on main that already has this exact entry."""
     import base64  # noqa: PLC0415
     import urllib.error  # noqa: PLC0415
 
     branch = f"enroll/{entry_id}"
     owner = github_api.REPOSITORY.split("/")[0]
     try:
-        if not github_api.get(
-            f"/repos/{github_api.REPOSITORY}/pulls?state=open&head={owner}:{branch}"
-        ):
-            return False
+        pulls = github_api.get(
+            f"/repos/{github_api.REPOSITORY}/pulls?state=open&head={owner}:{branch}&base=main"
+        )
+        if not pulls:
+            return None
         found = github_api.get(f"/repos/{github_api.REPOSITORY}/contents/docs/bench/participants/"
                                f"{entry_id}.yaml?ref={branch}")  # fmt: skip
         held = base64.b64decode(str((found or {}).get("content", ""))).decode("utf-8")
     except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError):
-        return False
-    return held == text
+        return None
+    number = pulls[0].get("number")
+    if held != text or type(number) is not int or number < 1:
+        return None
+    return f"https://github.com/{github_api.REPOSITORY}/pull/{number}"
 
 
 def _page(repo: Path) -> None:
@@ -431,12 +435,15 @@ def sync(
         waiting_by[author.casefold()] = number
         if not acting:
             continue
+        pull = _existing_proposal(str(made["id"]), render(made))
+        if pull:
+            # Do not re-push an unchanged branch, but recover a missing registration reply.
+            say(f"the entry {made['id']} is proposed already, as it is")
+            if not dry_run and not _told(number):
+                _tell(number, made, pull)
+            continue
         if proposed >= MAX_PROPOSALS:
             say(f"{MAX_PROPOSALS} entries proposed in this run; the rest wait for the next")
-            continue
-        if _proposed_already(str(made["id"]), render(made)):
-            # Its pull request is open as it is: an edit of the issue starts nothing (audit).
-            say(f"the entry {made['id']} is proposed already, as it is")
             continue
         proposed += 1
         write(made, repo / "docs/bench/participants" / f"{made['id']}.yaml")

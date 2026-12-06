@@ -1,0 +1,1 @@
+- If an enrolment pull request already exists but its welcome comment was not sent, a later workflow run sends the missing guidance without re-pushing the branch.
