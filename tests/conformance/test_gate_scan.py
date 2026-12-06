@@ -495,8 +495,8 @@ def test_the_engine_command_survives_spaces_in_every_path(tmp_path: Path) -> Non
     found = sc.scan(root)
     sc.write(found, root / "my adapter", REPO / "examples")
     # adc.env holds KEY=<shell-quoted value>; the adapter then splits the value itself.
-    env = {k: shlex.split(v)[0] for k, v in (
-        line.split("=", 1) for line in (root / "my adapter" / "adc.env").read_text().splitlines())}  # fmt: skip
+    lines = (root / "my adapter" / "adc.env").read_text().splitlines()
+    env = {k: shlex.split(v)[0] for k, v in (line.split("=", 1) for line in lines)}
     argv = shlex.split(env["ADC_TOOL_GATE_COMMAND"])
     assert argv[0] == "python" and argv[1].endswith("my adapter/engine.py")
     answer = _ask([sys.executable, *argv[1:]])
