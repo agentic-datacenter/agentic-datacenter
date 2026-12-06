@@ -1,4 +1,7 @@
 {
+  "standing": [
+    "orange"
+  ],
   "told": [
     {
       "code": "no_attest_job",
@@ -10,6 +13,12 @@
       "code": "not_attested",
       "comment": "https://github.com/agentic-datacenter/agentic-datacenter/issues/89#issuecomment-7401165689",
       "told": "2026-12-04T04:23:09.011908+00:00",
+      "week": "2026-W50"
+    },
+    {
+      "code": "orange",
+      "comment": "https://github.com/agentic-datacenter/agentic-datacenter/issues/89#issuecomment-7457021048",
+      "told": "2026-12-06T11:59:42.802036+00:00",
       "week": "2026-W50"
     }
   ]
