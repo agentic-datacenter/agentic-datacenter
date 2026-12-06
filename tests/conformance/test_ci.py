@@ -605,3 +605,7 @@ def test_every_commit_of_main_runs_and_a_pull_request_keeps_only_its_newest_run(
     assert group("workflow_dispatch", run="5") != group("push")
     assert group("workflow_dispatch", run="5") != group("workflow_dispatch", run="6")
     assert flow["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+    # A group is shared by every workflow of the repository: each of this one's starts "pr-".
+    for event in ("push", "workflow_dispatch", "merge_group"):
+        assert group(event).startswith("pr-"), event
+    assert group("pull_request", ref="refs/pull/7/merge").startswith("pr-")
