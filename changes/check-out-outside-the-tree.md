@@ -1,0 +1,1 @@
+- The participant workflow no longer writes the interface check's output, `check.out`, into its clone of Agentic-Datacenter. It goes to the runner's temporary folder. The file made every stable part record its commit as `+dirty`. Dot found it in the test participant's first full result, where every stable part logged `?? check.out` (darklordVirtual/dot#16).
