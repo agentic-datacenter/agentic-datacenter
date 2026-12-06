@@ -1,0 +1,1 @@
+- Pull-request CI now reads every commit of a pull request for an AI tool named as author, committer or co-author. It used to see only the one commit it checked out, which is how a documentation commit with an AI author reached main on 2026-12-03 (#202); that commit is named as the only known exception, since history is never rewritten.
