@@ -249,3 +249,19 @@ def test_every_system_page_has_the_section_on_what_a_result_can_show() -> None:
         entry = yaml.safe_load((path.parent.parent / f"{path.parent.name}.yaml").read_text())
         if any(pr.capability_coverage(entry)):
             assert "## What a result here can show of what it declares" in text, path
+
+
+def test_a_seal_is_linked_only_once_one_was_read() -> None:
+    """Before a week of it is sealed, the seal's address is text, not a link to an image
+    that is not there (the site's link check, darklordVirtual/dot#13)."""
+    entry = yaml.safe_load((REPO / "docs/bench/participants/nti.yaml").read_text(encoding="utf-8"))
+    assert isinstance(entry.get("ci"), dict), "a gate whose entry names its workflow"
+    before = pr.now(entry, [], REPO)
+    assert "](" not in before["Weekly"] and "latest.svg`" in before["Weekly"]
+    after = pr.now(entry, [], REPO, sealed=True)
+    assert "](https://" in after["Weekly"] and "latest-badge.svg)" in after["Weekly"]
+
+
+def test_every_page_links_its_edit_to_the_main_branch() -> None:
+    config = (REPO / "mkdocs.yml").read_text(encoding="utf-8")
+    assert "\nedit_uri: edit/main/docs/\n" in config
