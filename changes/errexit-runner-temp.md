@@ -1,0 +1,1 @@
+- The test of the participant workflow's interface-check step gives the step a temporary folder, as a runner does, so it passes on a workstation too. It failed outside CI after the step began writing its output there (#253).

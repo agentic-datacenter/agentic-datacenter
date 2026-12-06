@@ -229,7 +229,9 @@ def _run_step(tmp_path: Path, shell: list[str], script: str, uv_exit: int,
     (tmp_path / "step.sh").write_text(script)
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "ADC_BINDING": "nonesuch",
            "ADC_RECEIPTS_FILE": str(tmp_path / "receipts"),
-           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")}  # fmt: skip
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+           # A step writes its own files there (#253), as a runner gives it one.
+           "RUNNER_TEMP": str(tmp_path)}  # fmt: skip
     return subprocess.run([*shell, str(tmp_path / "step.sh")], cwd=tmp_path, env=env,
                           capture_output=True, check=False).returncode  # fmt: skip
 
