@@ -1,0 +1,1 @@
+- Offline verifier results no longer mistake ADC's standard virtual-environment Python for the verifier itself when it runs an explicit external script; ADC's bundled starter and scripts inside the ADC checkout are still rejected as participant results.

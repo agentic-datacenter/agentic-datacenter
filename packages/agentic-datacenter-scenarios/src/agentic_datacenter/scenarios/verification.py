@@ -38,6 +38,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shlex
 import shutil
 import stat
@@ -788,7 +789,23 @@ STARTER = "examples/verifier/adapter.py"
 
 def not_the_participants(command: str) -> str:
     """Why a verifier command is not a participant's own; empty when nothing says so."""
-    parts = command.replace("\\", "/").split()
+    normalized = command.replace("\\", "/")
+    parts = normalized.split()
+    # Only the unambiguous "Python plus script" form separates the runtime from
+    # the verifier. Other launch forms retain the existing conservative check.
+    try:
+        argv = shlex.split(normalized)
+    except ValueError:
+        argv = []
+    if (
+        len(argv) == 2
+        and re.search(
+            r"(?:^|/)adc/\.venv/(?:bin|Scripts)/python(?:3(?:\.\d+)?)?(?:\.exe)?$", argv[0]
+        )
+        and not argv[1].startswith("-")
+        and argv[1].endswith(".py")
+    ):
+        parts = argv[1:]
     if any(p.endswith(STARTER) for p in parts):
         return "the verifier is Agentic-Datacenter's starter, not the participant's own"
     if any("/adc/" in p or p.startswith("adc/") for p in parts):
