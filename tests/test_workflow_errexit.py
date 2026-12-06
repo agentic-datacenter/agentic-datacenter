@@ -189,9 +189,29 @@ def shell_of(path: Path, job: str, step: dict) -> list[str]:
     return NAMED_BASH
 
 
+def _powershell(data: dict) -> bool:  # type: ignore[type-arg]
+    """A workflow on Windows (windows.yml) runs PowerShell, held to the same rule in its
+    own words: every step of more than one command stops at the first failure, a failed
+    program included, not only at the last command's status."""
+    shells = {
+        ((job.get("defaults") or {}).get("run") or {}).get("shell") for job in data["jobs"].values()
+    }
+    if shells != {"pwsh"}:
+        return False
+    for job in data["jobs"].values():
+        for step in job.get("steps") or []:
+            run = str(step.get("run", ""))
+            if len(run.strip().splitlines()) > 1:
+                assert "$ErrorActionPreference = 'Stop'" in run, step.get("name")
+                assert "$PSNativeCommandUseErrorActionPreference = $true" in run, step.get("name")
+    return True
+
+
 @pytest.mark.parametrize("path", FILES, ids=[f.name for f in FILES])
 def test_every_workflow_runs_its_steps_with_pipefail(path: Path) -> None:
     data = yaml.safe_load(path.read_text())
+    if _powershell(data):
+        return
     assert ((data.get("defaults") or {}).get("run") or {}).get("shell") == "bash", (
         f"{path.name}: no defaults.run.shell: bash, so a pipe hides a failure"
     )

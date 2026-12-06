@@ -1,0 +1,77 @@
+# gate scan, the starters it copies and the adapter it writes, on Windows in PowerShell.
+# A participant on Windows follows this path; it runs only when that path changes, so
+# pull-request CI stays fast. uv is installed from PyPI at a fixed version, since the
+# digest-pinned uv image the other jobs use runs on Linux only.
+name: windows
+
+on:
+  pull_request:
+    paths:
+      - "packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/scan.py"
+      - "packages/agentic-datacenter-governance/src/agentic_datacenter/governance/bindings/http_gate.py"
+      - "examples/command-gate*/**"
+      - "examples/tool-call-gate/**"
+      - "examples/http-gate/**"
+      - "tests/conformance/test_gate_scan.py"
+      - ".github/workflows/windows.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/scan.py"
+      - "packages/agentic-datacenter-governance/src/agentic_datacenter/governance/bindings/http_gate.py"
+      - "examples/command-gate*/**"
+      - "examples/tool-call-gate/**"
+      - "examples/http-gate/**"
+      - "tests/conformance/test_gate_scan.py"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate-scan:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: uv, at a fixed version
+        run: python -m pip install --disable-pip-version-check uv==0.13.13
+      - run: uv sync --frozen
+      - name: The scan's tests, on Windows
+        run: uv run pytest -q -p no:cacheprovider tests/conformance/test_gate_scan.py
+      - name: A participant's way in, in PowerShell, every path with a space
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $project = Join-Path $env:RUNNER_TEMP 'my gate project'
+          $policy = Join-Path $project 'src\acme\policy'
+          New-Item -ItemType Directory -Force -Path $policy | Out-Null
+          Set-Content (Join-Path $project 'pyproject.toml') "[project]`nname = 'acme'"
+          Set-Content (Join-Path $project 'src\acme\__init__.py') ''
+          Set-Content (Join-Path $project 'src\acme\server.py') 'from mcp.server import Server'
+          Set-Content (Join-Path $policy '__init__.py') ''
+          Set-Content (Join-Path $policy 'gate.py') @'
+          def decide(params):
+              w = params["_meta"]["agentic_datacenter"]
+              if w["limit_errors"] or w["bound_errors"]:
+                  return {"decision": "deny", "reason": "outside a limit"}
+              if not all(p["holds"] for p in w["premises"]):
+                  return {"decision": "deny", "reason": "premise"}
+              return True
+          '@
+          $out = Join-Path $project 'my adapter'
+          uv run agentic-datacenter gate scan $project --write $out
+          if ($LASTEXITCODE -ne 0) { throw "gate scan failed" }
+          uv run agentic-datacenter gate scan $project --json | ConvertFrom-Json | Out-Null
+          . (Join-Path $out 'adc.ps1')
+          Write-Output "ADC_TOOL_GATE_COMMAND=$env:ADC_TOOL_GATE_COMMAND"
+          uv run agentic-datacenter gate check command_gate
+          if ($LASTEXITCODE -ne 0) { throw "gate check failed" }

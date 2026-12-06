@@ -428,7 +428,9 @@ def scan(root: Path) -> Scan:
             found.truncated = True
             break
         found.files_read += 1
-        rel = str(path.relative_to(root))
+        # POSIX on every system: an evidence path, a module name and a record read the
+        # same on Windows as on Linux.
+        rel = path.relative_to(root).as_posix()
         lang = _LANGUAGE_OF.get(path.suffix)
         if lang and not _noisy(rel):
             found.sources[lang] = found.sources.get(lang, 0) + 1
@@ -486,7 +488,7 @@ def scan(root: Path) -> Scan:
                      "go": (".go",), "rust": (".rs",)}  # fmt: skip
         counted = {lang: [e for e in found.deciders if e.path.endswith(sfx)]
                    for lang, sfx in by_suffix.items()}  # fmt: skip
-        files = {lang: sorted({str(p.relative_to(root)) for p in _files(root)
+        files = {lang: sorted({p.relative_to(root).as_posix() for p in _files(root)
                                if p.suffix in sfx})[:1]
                  for lang, sfx in by_suffix.items()}  # fmt: skip
         best = max(by_suffix, key=lambda lang: (len(counted[lang]), len(files[lang])))

@@ -16,7 +16,7 @@ WORKFLOWS = sorted((REPO / ".github/workflows").glob("*.yml"))
 PACKAGES = sorted(p.name for p in (REPO / "packages").iterdir() if p.is_dir())
 EXPECTED_WORKFLOWS = {
     "pr", "integration", "nightly", "bench", "bench-runner", "pin-bump", "release", "docs",
-    "weekly", "enroll", "results", "daily", "daily-sweep",
+    "weekly", "enroll", "results", "daily", "daily-sweep", "windows",
 }  # fmt: skip
 
 
@@ -48,7 +48,9 @@ def test_every_third_party_action_is_pinned_by_commit_sha() -> None:
 #: Jobs on the self-hosted benchmark runner run on the host, because that runner may
 #: be Linux, macOS or Windows, where a container is not available. They check
 #: nothing about a change; they make result cards (docs/guides/bench-runner.md).
-ON_THE_HOST = {("bench-runner", "bench")}
+#: Jobs that cannot run in the Linux image: the self-hosted benchmark runner, and the
+#: Windows check of gate scan (SDD-ADC-001, workflows), where no container runs.
+ON_THE_HOST = {("bench-runner", "bench"), ("windows", "gate-scan")}
 
 
 @pytest.mark.req("ADC-CI-003")
