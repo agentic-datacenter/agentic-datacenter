@@ -80,5 +80,7 @@ jobs:
       - run: uv sync --frozen
       - name: 24 simulated hours in under 60 s (ADC-KRN-004)
         run: uv run pytest -m nightly tests/scenario/test_performance.py
+      - name: The operator's report on every scenario that fits a facility (ADC-FAC-012)
+        run: uv run pytest -m nightly tests/scenario/test_adoption.py
       - name: A proven capability is proven by a useful probe
         run: uv run pytest -m nightly -n auto tests/scenario/test_capability_proofs.py
