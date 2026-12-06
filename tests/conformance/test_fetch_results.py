@@ -433,3 +433,16 @@ def test_many_runs_are_read_in_a_few_calls_and_the_choice_is_the_same(monkeypatc
     before = fetch.candidates(entry, every, None)  # the old way: a call per run
     assert len([c for c in calls if c.endswith("/artifacts")]) > 100
     assert found[0]["run"]["id"] == before[0]["run"]["id"]
+
+
+def test_every_file_the_participant_workflow_puts_beside_its_card_is_read() -> None:
+    """A file the workflow writes into the result before `bench record` is named by the
+    record; reading the artifact without it refuses the result as incomplete. That was
+    checked_with.json, missing from FILES, so every participant's result was refused
+    (found with participant-canary-2, dot#16)."""
+    import re
+
+    workflow = (REPO / "examples/ci/agentic-datacenter.yml").read_text(encoding="utf-8")
+    written = set(re.findall(r"\.\./result/bench/([A-Za-z_]+\.[a-z]+)", workflow))
+    assert "checked_with.json" in written
+    assert written <= set(fetch.FILES), written - set(fetch.FILES)

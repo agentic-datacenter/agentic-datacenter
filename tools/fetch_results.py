@@ -48,8 +48,10 @@ ARTIFACT = "agentic-datacenter-stable-result-"
 #: A verifier's monthly result on the frozen pack (ADR 0062).
 VERIFY_ARTIFACT = "agentic-datacenter-verification-result-"
 #: The files a benchmark writes beside its card: only these are read from an artifact.
+#: checked_with.json is written before the record, so the record names it (dot#16):
+#: without it here, every result the participant workflow makes is refused as incomplete.
 FILES = ("result_card.json", "provenance.json", "check.txt", "decisions.jsonl",
-         "report.html", "summary.md")  # fmt: skip
+         "report.html", "summary.md", "checked_with.json")  # fmt: skip
 #: The files a verifier's run writes: its card, the record, and a native answer per case.
 VERIFY_FILES = ("verification_card.json", "provenance.json", "report.html", "summary.md")
 NATIVE = re.compile(r"native/case-\d{3}\.json")
