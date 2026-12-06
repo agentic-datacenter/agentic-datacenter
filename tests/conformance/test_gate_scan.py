@@ -104,7 +104,8 @@ def test_it_never_runs_the_code_nor_follows_a_link(tmp_path: Path) -> None:
 def test_capabilities_are_proposed_with_evidence_and_what_would_show_them(tmp_path: Path) -> None:
     code = (
         "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey\n"
-        "def decide(r):\n    if r['delegation']:\n        return 'ABSTAIN'\n"
+        "def decide(r):\n    key.verify(signature, r['body'])\n"
+        "    if r['delegation']:\n        return 'ABSTAIN'\n"
     )
     root = _tree(tmp_path / "c", {"pyproject.toml": "", "c/g.py": code, "c/h.py": code})
     found = sc.scan(root)
@@ -404,3 +405,11 @@ def test_the_language_most_of_the_code_is_in_is_chosen(tmp_path: Path) -> None:
 def test_a_method_of_a_class_is_a_decision() -> None:
     text = "class Engine {\n  async evaluate(req: Request): Promise<Decision> {\n  }\n}\n"
     assert [m.group(1) or m.group(2) for m in sc.DECIDER[".ts"].finditer(text)] == ["evaluate"]
+
+
+def test_importing_a_key_type_is_no_sign_of_verifying() -> None:
+    pattern = sc.SIGNS["verifies_mandates"]
+    assert not pattern.search(
+        "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey"
+    )
+    assert pattern.search("public_key.verify(signature, payload)")

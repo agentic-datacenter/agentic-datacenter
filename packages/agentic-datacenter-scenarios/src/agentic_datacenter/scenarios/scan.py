@@ -162,9 +162,10 @@ DECIDER[".mjs"] = DECIDER[".ts"] = DECIDER[".js"]
 SIGNS: dict[str, re.Pattern[str]] = {
     # A signature checked, not only the word: what makes ADC_GATE_VERIFIES_MANDATES apt.
     "verifies_mandates": re.compile(
-        r"Ed25519PublicKey|ed25519\.Verify|verify_signature|"
-        r"\.verify\(\s*\w*sig|jwt\.decode|jose\.jws|"
-        r"crypto\.verify\(",
+        # a check made, not a key type imported: importing Ed25519PublicKey verifies nothing
+        r"\bed25519\.Verify\(|\bverify_signature\(|\bverify_strict\(|"
+        r"\.verify\(\s*\w*sig|\bjwt\.decode\(|\bjose\.jws|"
+        r"\bcrypto\.verify\(|\bsign\.detached\.verify\(|\bverifyAsync\(",
         re.I,
     ),
     "verifies_actions": re.compile(r"action_binding|action_authori[sz]ation|exact[_ ]step", re.I),
