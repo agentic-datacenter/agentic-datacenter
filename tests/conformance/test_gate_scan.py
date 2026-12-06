@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import shlex
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -56,7 +60,11 @@ def test_an_http_service_that_already_speaks_the_protocol_is_used_as_it_is(tmp_p
     said = sc.proposal(sc.scan(root))
     assert said["way_in"] == "existing_http" and said["starter"] == []
     assert said["settings"]["ADC_GATE"] == "http://127.0.0.1:6500"
-    assert said["settings"]["START_YOUR_SERVICE"] == f"python {root / 'gate/server.py'}"
+    # As ADC reads a command back (shlex.split), on every system: a Windows path is quoted.
+    assert shlex.split(said["settings"]["START_YOUR_SERVICE"]) == [
+        "python",
+        str(root / "gate/server.py"),
+    ]
 
 
 def test_a_verifier_goes_to_the_verification_track(tmp_path: Path) -> None:
@@ -67,7 +75,8 @@ def test_a_verifier_goes_to_the_verification_track(tmp_path: Path) -> None:
     })  # fmt: skip
     said = sc.proposal(sc.scan(root))
     assert said["way_in"] == "existing_verifier"
-    assert said["settings"] == {"ADC_VERIFIER": f"python {root / 'verify.py'}"}
+    assert set(said["settings"]) == {"ADC_VERIFIER"}
+    assert shlex.split(said["settings"]["ADC_VERIFIER"]) == ["python", str(root / "verify.py")]
     assert said["workflow"] == "examples/ci/agentic-datacenter-verifier.yml"
 
 
@@ -102,10 +111,12 @@ def test_it_never_runs_the_code_nor_follows_a_link(tmp_path: Path) -> None:
 
 
 def test_capabilities_are_proposed_with_evidence_and_what_would_show_them(tmp_path: Path) -> None:
-    root = _tree(tmp_path / "c", {"pyproject.toml": "", "c/g.py": (
+    code = (
         "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey\n"
-        "def decide(r):\n    if r['delegation']:\n        return 'ABSTAIN'\n"
-    )})  # fmt: skip
+        "def decide(r):\n    key.verify(signature, r['body'])\n"
+        "    if r['delegation']:\n        return 'ABSTAIN'\n"
+    )
+    root = _tree(tmp_path / "c", {"pyproject.toml": "", "c/g.py": code, "c/h.py": code})
     found = sc.scan(root)
     assert {"verifies_mandates", "abstains", "authority_from_record"} <= set(found.signs)
     text = sc.report(found)
@@ -120,13 +131,15 @@ def test_write_fits_the_starter_and_drafts_an_entry_without_declaring(tmp_path: 
     made = sc.write(sc.scan(root), out, REPO / "examples")
     assert (out / "command-gate/adapter.py").is_file() and (out / "mandate-verifier").is_dir()
     # The settings name the folder written, not a fixed one (review in dot#32).
-    assert (
-        f"ADC_GATE_COMMAND='python {out}/command-gate/adapter.py'" in (out / "adc.env").read_text()
-    )
+    env = dict(line.split("=", 1) for line in (out / "adc.env").read_text().splitlines())
+    assert shlex.split(shlex.split(env["ADC_GATE_COMMAND"])[0]) == [
+        "python",
+        f"{out}/command-gate/adapter.py",
+    ]
     entry = (out / "entry-draft.yaml").read_text()
     assert "declared: unknown" in entry and "native" not in entry.split("capabilities:")[1]
     assert "w/p.py:1" in (out / "ADAPTER.md").read_text()
-    assert len(made) == 5
+    assert len(made) == 6  # with adc.ps1
     with pytest.raises(FileExistsError):
         sc.write(sc.scan(root), out, REPO / "examples")
 
@@ -164,6 +177,9 @@ def test_the_drafted_entrys_connection_and_capabilities_are_ones_an_entry_may_na
             assert participants.capability_problem(value) == "", (example, value)
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="on Windows, adc.ps1 is the way in (windows.yml)"
+)
 def test_the_settings_file_can_be_read_by_a_shell(tmp_path: Path) -> None:
     import subprocess
 
@@ -196,6 +212,9 @@ def test_a_path_with_spaces_stays_one_argument_as_adc_reads_it(tmp_path: Path) -
         "python", "my adapter/command-gate/adapter.py"]  # fmt: skip
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="on Windows, adc.ps1 is the way in (windows.yml)"
+)
 def test_the_settings_and_the_guide_point_at_the_folder_written(tmp_path: Path) -> None:
     import shlex
     import subprocess
@@ -218,11 +237,13 @@ def test_the_draft_is_valid_yaml_whatever_the_folder_is_called(tmp_path: Path) -
     import yaml
 
     code = "def decide(r):\n    return 'ABSTAIN'\n"
-    root = _tree(tmp_path / "acme: gate v2", {"pyproject.toml": "", "a/g.py": code})
+    # A name YAML must quote; on Windows a folder cannot hold ':', so '#' does the same.
+    name = "acme # gate v2" if sys.platform == "win32" else "acme: gate v2"
+    root = _tree(tmp_path / name, {"pyproject.toml": "", "a/g.py": code, "a/h.py": code})
     out = tmp_path / "o"
     sc.write(sc.scan(root), out, REPO / "examples")
     draft = yaml.safe_load((out / "entry-draft.yaml").read_text(encoding="utf-8"))
-    assert draft["name"] == "acme: gate v2"
+    assert draft["name"] == name
     assert draft["capabilities"]["abstains"] == {"declared": "unknown"}
     assert all(v == {"declared": "unknown"} for v in draft["capabilities"].values())
 
@@ -289,3 +310,239 @@ def test_the_scan_fills_in_the_registration_form(tmp_path: Path) -> None:
     template = (REPO / ".github/ISSUE_TEMPLATE/gate-registration.yml").read_text(encoding="utf-8")
     for answer in sc.ATTACHED.values():
         assert f'"{answer}"' in template, answer
+
+
+def test_a_word_in_one_file_or_in_tests_is_no_capability_and_one_policy_no_way_in(
+    tmp_path: Path,
+) -> None:
+    """Words common in the field (budget, receipt) in one file, or in tests, say little; a
+    single Cedar policy beside an engine in another language is not the way in."""
+    root = _tree(tmp_path / "e", {
+        "package.json": "{}",
+        "src/engine.ts": "export function decide(r) { return r.budget }\n",
+        "src/__tests__/a.ts": "const budget = 1\n", "src/__tests__/b.ts": "const budget = 2\n",
+        "policies/one.cedar": "permit(principal, action, resource);\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert "enforces_budget" not in found.signs, "one own file, and tests, are not enough"
+    assert found.chosen == "node", "one policy file does not make it a Cedar gate"
+
+
+def test_a_sign_in_a_comment_or_a_string_is_not_read() -> None:
+    code = sc._code_only(
+        "# rate limit per budget\nx = 'the budget is spent'\ndef f():\n    return 'ABSTAIN'\n"
+    )
+    assert "rate limit" not in code and "budget is spent" not in code and "'ABSTAIN'" in code
+
+
+def test_the_decision_is_a_function_in_its_place_not_a_value_or_a_test(tmp_path: Path) -> None:
+    """A value named like a decision, a test file, or an edge (a cli) is not where a
+    system decides; its policy module is."""
+    root = _tree(tmp_path / "d", {
+        "package.json": "{}",
+        "src/api/a.ts": "export function evaluateDomain(d) { return d }\n",
+        "src/cli/run.ts": "const evaluatedAt = Date.now()\n",
+        "src/policy/engine.ts": "export function decide(r) { return 'DENY' }\n",
+        "src/policy/engine.test.ts": "function decideAll() {}\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert [e.text for e in found.deciders][:1] == ["decide"]
+    assert "evaluatedAt" not in {e.text for e in found.deciders}
+    assert sc._noisy("src/policy/engine.test.ts") and sc._noisy("pkg/x_test.go")
+
+
+def test_an_mcp_client_or_the_words_tools_call_passed_along_is_no_mcp_server(
+    tmp_path: Path,
+) -> None:
+    """A system that calls MCP tools, or names "tools/call" in a record, does not answer
+    tool calls; one that dispatches on the method does."""
+    client = _tree(tmp_path / "c", {
+        "pyproject.toml": "", "c/a.py": "from mcp.client import x\n",
+        "c/d.py": "from mcp import ClientSession, StdioServerParameters\n",
+        "c/e.py": "import mcp.client.stdio\n",
+        "c/b.py": "ref = make('agent', \"tools/call\", [])\n",
+    })  # fmt: skip
+    assert "mcp" not in sc.scan(client).ways
+    server = _tree(tmp_path / "s", {"pyproject.toml": "", "s/a.py": (
+        "def handle(method):\n    if method == \"tools/call\":\n        return 1\n")})  # fmt: skip
+    assert "mcp" in sc.scan(server).ways
+
+
+def test_each_way_an_mcp_server_is_imported_counts() -> None:
+    pattern = sc.WAYS["mcp"][1]
+    for server in (
+        "from mcp.server.fastmcp import FastMCP",
+        "from mcp.server import Server",
+        "from mcp import Server, types",
+        "import mcp.server.stdio",
+        "import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'",
+    ):
+        assert pattern.search(server), server
+    for client in (
+        "from mcp import ClientSession",
+        "from mcp import ClientSession, types",
+        "from mcp import ClientSession, StdioServerParameters",
+        "import { Client } from '@modelcontextprotocol/sdk/client/index.js'",
+    ):
+        assert not pattern.search(client), client
+
+
+def test_an_mcp_proposal_names_the_engine_command_and_a_comment_is_no_way_in(
+    tmp_path: Path,
+) -> None:
+    """The tool-call starter needs ADC_TOOL_GATE_COMMAND; a scan that proposes it says so
+    and where tools/call is handled. A server only in a comment, or only in samples, is
+    not shown as the system's own."""
+    root = _tree(tmp_path / "m", {
+        "package.json": "{}",
+        "src/gate.ts": "export function f(method) { if (method !== 'tools/call') { return 1 } }\n",
+        "src/other.ts": "// const app = express()\n",
+        "examples/x/app.py": "app = FastAPI()\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    settings = sc.proposal(found)["settings"]
+    assert "src/gate.ts" in settings["ADC_TOOL_GATE_COMMAND"]
+    text = sc.report(found)
+    assert "http (only in tests or samples)" in text and "express()" not in text
+
+
+def test_a_specification_or_contracts_get_an_honest_answer(tmp_path: Path) -> None:
+    """A folder with no gate's code is not proposed a Python command as if it had one."""
+    spec = _tree(tmp_path / "s", {"README.md": "# A spec\n", "schema.json": "{}"})
+    assert "specification" in sc.proposal(sc.scan(spec))["why"]
+    chain = _tree(tmp_path / "c", {"src/Gate.sol": "contract Gate {}\n", "README.md": "x"})
+    assert "Solidity" in sc.proposal(sc.scan(chain))["why"]
+
+
+def test_the_language_most_of_the_code_is_in_is_chosen(tmp_path: Path) -> None:
+    """A Go service with a small web dashboard is a Go service."""
+    files = {"go.mod": "module x\n", "dashboard/package.json": "{}", "dashboard/a.js": "x\n"}
+    files |= {f"pkg/f{i}.go": "package pkg\n" for i in range(5)}
+    assert sc.scan(_tree(tmp_path / "g", files)).chosen == "go"
+
+
+def test_a_method_of_a_class_is_a_decision() -> None:
+    text = "class Engine {\n  async evaluate(req: Request): Promise<Decision> {\n  }\n}\n"
+    assert [m.group(1) or m.group(2) for m in sc.DECIDER[".ts"].finditer(text)] == ["evaluate"]
+
+
+def test_importing_a_key_type_is_no_sign_of_verifying() -> None:
+    pattern = sc.SIGNS["verifies_mandates"]
+    assert not pattern.search(
+        "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey"
+    )
+    assert pattern.search("public_key.verify(signature, payload)")
+
+
+_ASK = {"jsonrpc": "2.0", "id": "p1", "method": "tools/call", "params": {
+    "name": "t", "arguments": {}, "_meta": {"agentic_datacenter": {
+        "limit_errors": [], "bound_errors": [],
+        "premises": [{"expr": "a", "holds": True}]}}}}  # fmt: skip
+
+
+def _ask(argv: list[str], held: bool = True) -> subprocess.CompletedProcess[str]:
+    request = json.loads(json.dumps(_ASK))
+    request["params"]["_meta"]["agentic_datacenter"]["premises"][0]["holds"] = held
+    return subprocess.run(argv, input=json.dumps(request), capture_output=True, text=True,
+                          timeout=60, check=False)  # fmt: skip
+
+
+def test_the_written_python_engine_asks_the_decision_found_and_answers(tmp_path: Path) -> None:
+    """A proposal for the tool-call starter writes an engine that asks the function the
+    scan found; an answer it cannot read is no answer, never an ALLOW."""
+    root = _tree(tmp_path / "p", {
+        "pyproject.toml": "", "src/acme/__init__.py": "",
+        "src/acme/server.py": "from mcp.server import Server\n",
+        "src/acme/policy/__init__.py": "",
+        "src/acme/policy/gate.py": (
+            "def decide(params):\n"
+            "    w = params['_meta']['agentic_datacenter']\n"
+            "    if not all(p['holds'] for p in w['premises']):\n"
+            "        return {'decision': 'deny', 'reason': 'premise'}\n"
+            "    return params['arguments'].get('odd', True)\n"),
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert sc.proposal(found)["settings"]["ADC_TOOL_GATE_COMMAND"] == "python adc-adapter/engine.py"
+    sc.write(found, root / "adc-adapter", REPO / "examples")
+    engine = [sys.executable, str(root / "adc-adapter" / "engine.py")]
+    assert json.loads(_ask(engine).stdout)["result"]["decision"] == "allow"
+    assert json.loads(_ask(engine, held=False).stdout)["result"] == {
+        "decision": "deny",
+        "reason": "premise",
+    }
+    odd = json.loads(json.dumps(_ASK))
+    odd["params"]["arguments"]["odd"] = 42
+    assert subprocess.run(engine, input=json.dumps(odd), capture_output=True, text=True,
+                          check=False).returncode != 0  # fmt: skip
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+def test_the_written_node_engine_asks_a_method_of_the_class_found(tmp_path: Path) -> None:
+    root = _tree(tmp_path / "n", {
+        "package.json": '{"type": "module"}',
+        "src/server.js": "import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'\n",
+        "src/policy/engine.js": (
+            "export class PolicyEngine {\n"
+            "  async evaluate(params) {\n"
+            "    const w = params._meta.agentic_datacenter\n"
+            "    return { allowed: w.premises.every(p => p.holds) }\n"
+            "  }\n}\n"),
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert sc.proposal(found)["settings"]["ADC_TOOL_GATE_COMMAND"] == "node adc-adapter/engine.mjs"
+    assert "asks evaluate (src/policy/engine.js:2)" in sc.report(found)
+    sc.write(found, root / "adc-adapter", REPO / "examples")
+    engine = ["node", str(root / "adc-adapter" / "engine.mjs")]
+    assert json.loads(_ask(engine).stdout)["result"]["decision"] == "allow"
+    assert json.loads(_ask(engine, held=False).stdout)["result"]["decision"] == "deny"
+
+
+def test_the_engine_command_survives_spaces_in_every_path(tmp_path: Path) -> None:
+    """The written command is read back as the adapter reads it (shlex.split), from a
+    project and an adapter folder whose names have spaces, and the engine answers."""
+    import shlex
+
+    root = _tree(tmp_path / "acme gate project", {
+        "pyproject.toml": "", "src/acme/__init__.py": "",
+        "src/acme/server.py": "from mcp.server import Server\n",
+        "src/acme/policy/__init__.py": "",
+        "src/acme/policy/gate.py": "def decide(params):\n    return {'decision': 'deny'}\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    sc.write(found, root / "my adapter", REPO / "examples")
+    # adc.env holds KEY=<shell-quoted value>; the adapter then splits the value itself.
+    lines = (root / "my adapter" / "adc.env").read_text().splitlines()
+    env = {k: shlex.split(v)[0] for k, v in (line.split("=", 1) for line in lines)}
+    argv = shlex.split(env["ADC_TOOL_GATE_COMMAND"])
+    assert argv[0] == "python" and argv[1].endswith("my adapter/engine.py")
+    answer = _ask([sys.executable, *argv[1:]])
+    assert answer.returncode == 0, answer.stderr
+    assert json.loads(answer.stdout)["result"]["decision"] == "deny"
+
+
+def test_json_output_is_json_alone_and_powershell_gets_its_own_settings(tmp_path: Path) -> None:
+    """With --json, standard output parses whole, --write included; adc.ps1 holds the
+    settings single-quoted for PowerShell, a quote doubled, a space kept."""
+    import re
+
+    root = _tree(
+        tmp_path / "it's a project",
+        {"pyproject.toml": "", "a/g.py": "def decide(r):\n    return 1\n"},
+    )
+    out = root / "my adapter"
+    done = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, pathlib; from agentic_datacenter.scenarios import scan; "
+         "sys.exit(scan.main(sys.argv[1:2], as_json=True, out=sys.argv[2], "
+         "examples=pathlib.Path(sys.argv[3])))",
+         str(root), str(out), str(REPO / "examples")],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    json.loads(done.stdout)
+    assert "wrote" in done.stderr and "wrote" not in done.stdout
+    env = (out / "adc.env").read_text().splitlines()
+    settings = {k: shlex.split(v)[0] for k, v in (line.split("=", 1) for line in env)}
+    lines = (out / "adc.ps1").read_text().splitlines()
+    parsed = dict(re.fullmatch(r"\$env:(\w+) = '((?:[^']|'')*)'", line).groups() for line in lines)
+    assert {k: v.replace("''", "'") for k, v in parsed.items()} == settings

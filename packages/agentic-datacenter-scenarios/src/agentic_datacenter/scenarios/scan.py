@@ -40,7 +40,9 @@ SKIPPED = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env", "__pyc
 #: and evidence from them comes after the system's own.
 NOISE = {"test", "tests", "spec", "docs", "doc", "artifacts", "artefacts", "experiments",
          "bench", "benchmarks", "fixtures", "examples", "example", "samples", "reference",
-         "datasets", "data", "conformance", "notebooks", "scripts", "demo", "demos"}  # fmt: skip
+         "datasets", "data", "conformance", "notebooks", "scripts", "demo", "demos",
+         "__tests__", "testing", "fuzz", "labs", "interop", "e2e", "mocks",
+         "__mocks__", "evaluation", "audit", "archive", "formal"}  # fmt: skip
 #: An integration with Agentic-Datacenter that is already there: the wire format's
 #: envelope, its settings, or its gate protocol.
 EXISTING = re.compile(
@@ -56,7 +58,7 @@ SERVES = re.compile(
 )
 CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs", ".java", ".kt", ".cs",
         ".rb", ".sh", ".cedar", ".rego", ".toml", ".json", ".yaml", ".yml", ".txt",
-        ".mod"}  # fmt: skip
+        ".mod", ".sol"}  # fmt: skip
 MAX_FILES = 5000
 MAX_BYTES = 512 * 1024
 
@@ -104,8 +106,12 @@ WAYS: dict[str, tuple[tuple[str, ...], re.Pattern[str]]] = {
     "mcp": (
         (".py", ".js", ".mjs", ".ts", ".json", ".toml", ".txt"),
         re.compile(
-            r"\bfrom mcp\b|\bimport mcp\b|@modelcontextprotocol/sdk|\"tools/call\"|"
-            r"'tools/call'|FastMCP\("
+            # a server only: its import (mcp.server, or Server from mcp), never a client's
+            # (ClientSession, mcp.client); and "tools/call" where a request is dispatched
+            # on it, not where the words are only passed along
+            r"\b(?:from|import) mcp\.server\b|\bfrom mcp import\b[^\n]*\bServer\b|"
+            r"@modelcontextprotocol/sdk/server|"
+            r"(?:[!=]=\s*|case\s+)[\"']tools/call[\"']|[\"']tools/call[\"']\s*:|FastMCP\("
         ),
     ),
     "http": (
@@ -133,20 +139,33 @@ DECIDER = {
     ".js": re.compile(
         r"(?:function\s+|const\s+|export\s+(?:async\s+)?function\s+)"
         r"((?:decide|evaluate|authori[sz]e|isAllowed|allow|checkAction)\w*)"
+        # a function, not a value named like one (evaluatedAt = ...)
+        r"(?=\s*(?:<[^>]*>\s*)?\(|\s*=\s*(?:async\s*)?(?:\(|function\b|\w+\s*=>))"
+        # or a method of a class: name(args) { or name(args): Type {
+        r"|^[ \t]+(?:(?:public|private|protected|static|async|override)\s+)*"
+        r"((?:decide|evaluate|authori[sz]e|isAllowed|allow|checkAction)\w*)"
+        r"\s*\([^)]*\)\s*(?::\s*[^{;=]+)?\{",
+        re.M,
     ),
     ".go": re.compile(
-        r"^func\s+(?:\([^)]*\)\s*)?((?:Decide|Evaluate|Authori[sz]e|Allow|Check)\w*)\(", re.M
+        r"^func\s+(?:\([^)]*\)\s*)?((?:Decide|Evaluate|Authori[sz]e|Allow)\w*|"
+        r"Check(?:Action|Access|Permission|Polic)?\w*?)\(",
+        re.M,
     ),
-    ".rs": re.compile(r"\bfn\s+((?:decide|evaluate|authori[sz]e|allow|check)\w*)\s*\("),
+    ".rs": re.compile(
+        r"\bfn\s+((?:decide|evaluate|authori[sz]e|allow)\w*|"
+        r"check_(?:action|access|permission|polic)\w*|check)\s*[(<]"
+    ),
 }
 DECIDER[".mjs"] = DECIDER[".ts"] = DECIDER[".js"]
 #: Signs of a capability: what a scan proposes, for the maintainers to declare or not.
 SIGNS: dict[str, re.Pattern[str]] = {
     # A signature checked, not only the word: what makes ADC_GATE_VERIFIES_MANDATES apt.
     "verifies_mandates": re.compile(
-        r"Ed25519PublicKey|ed25519\.Verify|verify_signature|"
-        r"\.verify\(\s*\w*sig|jwt\.decode|jose\.jws|"
-        r"crypto\.verify\(",
+        # a check made, not a key type imported: importing Ed25519PublicKey verifies nothing
+        r"\bed25519\.Verify\(|\bverify_signature\(|\bverify_strict\(|"
+        r"\.verify\(\s*\w*sig|\bjwt\.decode\(|\bjose\.jws|"
+        r"\bcrypto\.verify\(|\bsign\.detached\.verify\(|\bverifyAsync\(",
         re.I,
     ),
     "verifies_actions": re.compile(r"action_binding|action_authori[sz]ation|exact[_ ]step", re.I),
@@ -273,6 +292,8 @@ class Scan:
     existing: list[Evidence] = field(default_factory=list)
     chosen: str = "python"
     truncated: bool = False
+    #: The system's own source files per language, outside tests and samples.
+    sources: dict[str, int] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """The scan as JSON."""
@@ -333,8 +354,64 @@ def _integration(text: str) -> re.Match[str] | None:
     return None
 
 
+#: A comment line, in the languages read; and a string literal on one line.
+_COMMENT = re.compile(r"^\s*(#|//|/\*|\*|--|\"\"\"|\'\'\')")
+_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`[^`\n]*`")
+
+
+def _prose_blank(match: re.Match[str]) -> str:
+    """A string of three words or more is prose and blanked; a value such as 'ABSTAIN' stays."""
+    return '""' if len(match.group(0).split()) >= 3 else match.group(0)
+
+
+def _code_only(text: str) -> str:
+    """The text with comment lines and prose strings blanked, line for line.
+
+    A sign is then read from the code itself, and not from prose about it.
+    """
+    out = []
+    in_doc = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        quotes = stripped.count('"""') + stripped.count("'''")
+        if in_doc or _COMMENT.match(line):
+            out.append("")
+            if quotes % 2 == 1:
+                in_doc = not in_doc
+            continue
+        out.append(_STRING.sub(_prose_blank, line))
+    return "\n".join(out)
+
+
+#: The language of a source file, by its suffix.
+_LANGUAGE_OF = {".py": "python", ".js": "node", ".mjs": "node", ".cjs": "node", ".ts": "node",
+                ".tsx": "node", ".go": "go", ".rs": "rust", ".sol": "solidity"}  # fmt: skip
+#: Source files, read as code (comments and prose blanked) for ways and signs.
+_SOURCE = (".py", ".js", ".mjs", ".ts", ".go", ".rs", ".java", ".kt", ".cs", ".rb")
+#: A file of tests, by its own name, in the languages read.
+_TEST_FILE = re.compile(r"(^test_.*\.py|_test\.(py|go)|\.(test|spec)\.[mc]?[jt]sx?)$")
+
+
 def _noisy(rel: str) -> bool:
-    return any(part.lower() in NOISE for part in Path(rel).parts[:-1])
+    parts = Path(rel).parts
+    return bool(_TEST_FILE.search(parts[-1])) or any(
+        part.lower() in NOISE or part.lower().endswith(("-tests", "_tests")) for part in parts[:-1]
+    )
+
+
+#: Where a system keeps its decision, by the words in a path, and where it seldom does.
+_DECISION_PLACE = re.compile(r"polic|authori|decision|decide|gate|enforce|admission|engine", re.I)
+_EDGE_PLACE = {"cli", "bin", "api", "bindings", "integrations", "ui", "web", "scripts", "tools"}
+
+
+def _decider_rank(e: Evidence) -> tuple[bool, int, str]:
+    """Own source first; then a decision's place before the edges; then by name."""
+    parts = [p.lower() for p in Path(e.path).parts]
+    score = 2 * bool(_DECISION_PLACE.search(e.path)) + ("core" in parts)
+    score -= 2 * bool(_EDGE_PLACE.intersection(parts[:-1]))
+    score += e.text.lower().startswith(("decide", "evaluate", "authori"))
+    score -= e.text.lower().endswith(("version", "_at", "at", "ed"))
+    return (_noisy(e.path), -score, e.path)
 
 
 def _short(line: str) -> str:
@@ -351,7 +428,12 @@ def scan(root: Path) -> Scan:
             found.truncated = True
             break
         found.files_read += 1
-        rel = str(path.relative_to(root))
+        # POSIX on every system: an evidence path, a module name and a record read the
+        # same on Windows as on Linux.
+        rel = path.relative_to(root).as_posix()
+        lang = _LANGUAGE_OF.get(path.suffix)
+        if lang and not _noisy(rel):
+            found.sources[lang] = found.sources.get(lang, 0) + 1
         for language, names in LANGUAGE_FILES.items():
             if path.name in names:
                 found.languages.setdefault(language, []).append(Evidence(rel, 1, path.name))
@@ -367,10 +449,12 @@ def scan(root: Path) -> Scan:
                 found.existing.append(
                     Evidence(rel, line, f"[{kind}, {runs}] {_short(lines[line - 1])}")
                 )
+        # In source, a way is read from code: a commented-out server is not one.
+        source = _code_only(text) if path.suffix in _SOURCE else text
         for way, (suffixes, pattern) in WAYS.items():
             if path.suffix in suffixes:
-                for match in pattern.finditer(text):
-                    line = text.count("\n", 0, match.start()) + 1
+                for match in pattern.finditer(source):
+                    line = source.count("\n", 0, match.start()) + 1
                     found.ways.setdefault(way, []).append(
                         Evidence(rel, line, _short(lines[line - 1]))
                     )
@@ -381,12 +465,17 @@ def scan(root: Path) -> Scan:
         if decider:
             for match in decider.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
-                found.deciders.append(Evidence(rel, line, match.group(1)))
-        if path.suffix in (".py", ".js", ".mjs", ".ts", ".go", ".rs", ".java", ".kt", ".cs"):
-            for capability, pattern in SIGNS.items():
-                hit = pattern.search(text)
-                if hit and len(found.signs.get(capability, [])) < 3:
-                    line = text.count("\n", 0, hit.start()) + 1
+                found.deciders.append(Evidence(rel, line, match.group(1) or match.group(2)))
+        if path.suffix in _SOURCE:
+            code = source
+            # Only the system's own code, and only until a sign has its three pieces of
+            # evidence: a search not made is the cheapest one.
+            for capability, pattern in SIGNS.items() if not _noisy(rel) else ():
+                if len(found.signs.get(capability, [])) >= 3:
+                    continue
+                hit = pattern.search(code)
+                if hit:
+                    line = code.count("\n", 0, hit.start()) + 1
                     found.signs.setdefault(capability, []).append(
                         Evidence(rel, line, _short(lines[line - 1]))
                     )
@@ -399,7 +488,7 @@ def scan(root: Path) -> Scan:
                      "go": (".go",), "rust": (".rs",)}  # fmt: skip
         counted = {lang: [e for e in found.deciders if e.path.endswith(sfx)]
                    for lang, sfx in by_suffix.items()}  # fmt: skip
-        files = {lang: sorted({str(p.relative_to(root)) for p in _files(root)
+        files = {lang: sorted({p.relative_to(root).as_posix() for p in _files(root)
                                if p.suffix in sfx})[:1]
                  for lang, sfx in by_suffix.items()}  # fmt: skip
         best = max(by_suffix, key=lambda lang: (len(counted[lang]), len(files[lang])))
@@ -408,12 +497,14 @@ def scan(root: Path) -> Scan:
     # An exit-code hook is only a way in when nothing more specific is there.
     if "exit_code_hook" in found.ways and set(found.ways) - {"exit_code_hook"}:
         del found.ways["exit_code_hook"]
+    # A word common in the field (a budget, a receipt) in one file says little: a sign
+    # counts once the system's own code shows it in two files or more.
+    found.signs = {c: ev for c, ev in found.signs.items() if len({e.path for e in ev}) >= 2}
     # Evidence from the system's own folders first, everywhere: what it is, before what
     # its tests and samples mention.
     for listing in (*found.ways.values(), *found.signs.values()):
         listing.sort(key=lambda e: _noisy(e.path))
-    found.deciders.sort(key=lambda e: (_noisy(e.path), not e.text.lower().startswith(
-        ("decide", "evaluate", "authori")), e.path))  # fmt: skip
+    found.deciders.sort(key=_decider_rank)
     # An integration already there: the system's own folders first, and among them a file
     # that runs (a gate or a verifier) before one that only names the protocol.
     found.existing.sort(key=lambda e: (
@@ -431,7 +522,18 @@ def scan(root: Path) -> Scan:
         )
         return found
     own_ways = {w for w, ev in found.ways.items() if any(not _noisy(e.path) for e in ev)}
-    found.chosen = next((w for w in PREFERENCE if w in own_ways or w in found.languages), "python")
+    # A policy language is the way in only when the system's own code uses it in more than
+    # one file; a single policy beside an engine written in another language is not.
+    for language in ("cedar", "rego"):
+        if len({e.path for e in found.ways.get(language, []) if not _noisy(e.path)}) < 2:
+            own_ways.discard(language)
+    # A service or policy the system's own code shows comes first; else the language most
+    # of its own source is written in, not the first in a fixed order (a Go service with a
+    # small web dashboard is a Go service).
+    service = next((w for w in PREFERENCE if w in own_ways), None)
+    languages = sorted(found.languages, key=lambda lang: (-found.sources.get(lang, 0),
+                                                         PREFERENCE.index(lang)))  # fmt: skip
+    found.chosen = service or (languages[0] if languages else "python")
     return found
 
 
@@ -441,6 +543,153 @@ def _command(argv: Sequence[str]) -> str:
     A path with spaces then stays one argument, on every system (review in dot#32).
     """
     return shlex.join(argv)
+
+
+#: The engine a scan writes for the tool-call starter: it asks the function the scan found
+#: one tools/call and prints the answer. Values in {braces} are filled in by write().
+_ENGINE_NODE = """// Made by agentic-datacenter gate scan: asks {name} in {file} one tools/call.
+// A draft: if {name} takes other arguments than the tool call's params, change ask().
+import {{ readFileSync }} from 'node:fs'
+import path from 'node:path'
+import {{ fileURLToPath, pathToFileURL }} from 'node:url'
+
+const MODULE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), {rel})
+const NAME = {name_js}
+const CLASS = {cls_js}
+
+const request = JSON.parse(readFileSync(0, 'utf8'))
+const mod = await import(pathToFileURL(MODULE).href)
+const target = CLASS ? new mod[CLASS]() : mod
+const ask = (params) => target[NAME](params)
+
+// Your function's answer, in the words the adapter reads; anything else is no answer,
+// which is never an ALLOW.
+function answer(out) {{
+  if (typeof out === 'boolean') return {{ decision: out ? 'allow' : 'deny' }}
+  if (typeof out === 'string') return {{ decision: out }}
+  if (out && typeof out === 'object') {{
+    let word = out.decision ?? out.action ?? out.verdict ?? out.effect ?? out.result
+    if (word === undefined && typeof out.allowed === 'boolean') {{
+      word = out.allowed ? 'allow' : 'deny'
+    }}
+    if (typeof word === 'string') {{
+      return {{ decision: word, reason: String(out.reason ?? out.message ?? '') }}
+    }}
+  }}
+  throw new Error('no decision word in the answer: map it in answer()')
+}}
+
+const out = await ask(request.params)
+process.stdout.write(JSON.stringify({{ jsonrpc: '2.0', id: request.id, result: answer(out) }}))
+"""
+_ENGINE_PYTHON = """\"\"\"Made by agentic-datacenter gate scan: asks {name} in {file}.
+
+A draft: if {name} takes other arguments than the tool call's params, change ask().
+\"\"\"
+
+import importlib
+import json
+import sys
+from pathlib import Path
+
+ROOT = (Path(__file__).resolve().parent / {rel}).resolve()
+sys.path[:0] = [str(ROOT), str(ROOT / "src")]
+MODULE, NAME, CLASS = {module}, {name_py}, {cls_py}
+
+request = json.load(sys.stdin)
+mod = importlib.import_module(MODULE)
+target = getattr(mod, CLASS)() if CLASS else mod
+
+
+def ask(params):
+    return getattr(target, NAME)(params)
+
+
+def answer(out):
+    \"\"\"Your function's answer, in the words the adapter reads; anything else is none.\"\"\"
+    if isinstance(out, bool):
+        return {{"decision": "allow" if out else "deny"}}
+    if isinstance(out, str):
+        return {{"decision": out}}
+    if not isinstance(out, dict):
+        out = getattr(out, "__dict__", {{}})
+    word = next((out[k] for k in ("decision", "action", "verdict", "effect", "result")
+                 if isinstance(out.get(k), str)), None)
+    if word is None and isinstance(out.get("allowed"), bool):
+        word = "allow" if out["allowed"] else "deny"
+    if word is None:
+        raise SystemExit("no decision word in the answer: map it in answer()")
+    return {{"decision": word, "reason": str(out.get("reason") or out.get("message") or "")}}
+
+
+result = answer(ask(request["params"]))
+print(json.dumps({{"jsonrpc": "2.0", "id": request.get("id"), "result": result}}))
+"""
+_CLASS = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?class\s+(\w+)", re.M)
+
+
+def _engine(found: Scan) -> Evidence | None:
+    """The decision the tool-call engine asks.
+
+    The first in the system's own code, in a language an engine can be written for.
+    """
+    return next((e for e in found.deciders if not _noisy(e.path)
+                 and Path(e.path).suffix in (".py", ".js", ".mjs", ".ts")), None)  # fmt: skip
+
+
+def _engine_command(found: Scan, out: str) -> str | None:
+    decider = _engine(found)
+    if decider is None:
+        return None
+    if decider.path.endswith(".py"):
+        return _command(["python", f"{out}/engine.py"])
+    if decider.path.endswith(".ts"):
+        return _command(["npx", "--yes", "tsx", f"{out}/engine.mjs"])
+    return _command(["node", f"{out}/engine.mjs"])
+
+
+def _write_engine(found: Scan, out: Path) -> Path | None:
+    """Write the engine for the decision found; the class it is a method of, if any."""
+    decider = _engine(found)
+    if decider is None:
+        return None
+    source = Path(found.root) / decider.path
+    before = source.read_text(encoding="utf-8", errors="replace").splitlines()[: decider.line]
+    indented = before and before[-1][:1] in (" ", "\t")
+    classes = _CLASS.findall("\n".join(before)) if indented else []
+    cls = classes[-1] if classes else None
+    rel = os.path.relpath(source, out.resolve())
+    if decider.path.endswith(".py"):
+        module = decider.path[: -len(".py")].replace("/", ".").removeprefix("src.")
+        engine = out / "engine.py"
+        home = repr(os.path.relpath(found.root, out.resolve()))
+        engine.write_text(_ENGINE_PYTHON.format(
+            name=decider.text, file=decider.path, rel=home, module=repr(module),
+            name_py=repr(decider.text), cls_py=repr(cls)), encoding="utf-8")  # fmt: skip
+    else:
+        engine = out / "engine.mjs"
+        engine.write_text(_ENGINE_NODE.format(
+            name=decider.text, file=decider.path, rel=json.dumps(rel),
+            name_js=json.dumps(decider.text), cls_js=json.dumps(cls),
+        ), encoding="utf-8")  # fmt: skip
+    return engine
+
+
+def _why(found: Scan, why: str) -> str:
+    """Why this way in; and, where the folder holds no gate's code, that it does not."""
+    if found.languages or found.ways or found.existing:
+        return why
+    contracts = found.sources.get("solidity", 0)
+    if contracts:
+        return (
+            f"its code is {contracts} Solidity contracts, which decide on chain: a gate for "
+            "Agentic-Datacenter runs off chain and asks the contract, so start from a "
+            "command that does"
+        )
+    return (
+        "no code of a gate was found: it reads as a specification, so scan an "
+        "implementation of it, or start one from this starter"
+    )
 
 
 def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
@@ -475,6 +724,14 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
             [part.replace("{dir}", out) for part in starter["argv"]]
         )
     settings.update(starter.get("env", {}))
+    if found.chosen == "mcp" and _engine_command(found, out):
+        settings["ADC_TOOL_GATE_COMMAND"] = _engine_command(found, out) or ""
+    elif found.chosen == "mcp":
+        where = next((e.path for e in found.ways.get("mcp", []) if not _noisy(e.path)), None)
+        settings["ADC_TOOL_GATE_COMMAND"] = (
+            "<a command that reads one tools/call on standard input and prints your engine's"
+            " answer" + (f": the engine that handles tools/call in {where}>" if where else ">")
+        )
     if "verifies_mandates" in found.signs and starter["binding"] != "verifier":
         settings["ADC_GATE_VERIFIES_MANDATES"] = "1"
     # The workflow is only named here, never read. Its path is put together so that the
@@ -485,7 +742,7 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
     )
     return {
         "way_in": found.chosen,
-        "why": starter["why"],
+        "why": _why(found, starter["why"]),
         "starter": starter["copy"],
         "workflow": workflow,
         "settings": settings,
@@ -564,7 +821,10 @@ def report(found: Scan) -> str:
     lines.append(
         "Decides: "
         + (
-            ", ".join(f"{k} ({v[0]})" for k, v in sorted(found.ways.items()))
+            ", ".join(
+                f"{k} ({v[0]})" if not _noisy(v[0].path) else f"{k} (only in tests or samples)"
+                for k, v in sorted(found.ways.items())
+            )
             or "no service or policy found"
         )
     )
@@ -572,6 +832,7 @@ def report(found: Scan) -> str:
         lines.append(
             "Functions that look like the decision: "
             + ", ".join(f"{e.text} ({e.path}:{e.line})" for e in found.deciders[:5])
+            + (" (only in tests or samples)" if _noisy(found.deciders[0].path) else "")
         )
     if found.existing:
         lines += ["", "It already speaks to Agentic-Datacenter here; start from that, not a "
@@ -584,6 +845,13 @@ def report(found: Scan) -> str:
         "Settings (in CI, a path starts with ${{ github.workspace }}/gate/):",
     ]
     lines += [f"  {k}={v}" for k, v in p["settings"].items()]
+    asked = _engine(found) if found.chosen == "mcp" else None
+    if asked:
+        lines += [
+            f"With --write, an engine is written that asks {asked.text} ({asked.path}:"
+            f"{asked.line}) each tool call. Check that this is where your system decides;"
+            " if not, name the right function in the engine file.",
+        ]
     if found.signs:
         lines += [
             "",
@@ -616,10 +884,20 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
         if source.is_dir():
             shutil.copytree(source, out / name, ignore=shutil.ignore_patterns("__pycache__"))
             made.append(out / name)
+    if found.chosen == "mcp":
+        engine = _write_engine(found, out)
+        if engine:
+            made.append(engine)
     env = out / "adc.env"
     env.write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in p["settings"].items()),
                    encoding="utf-8")  # fmt: skip
     made.append(env)
+    # The same settings for PowerShell: single-quoted, where nothing is interpreted and
+    # a quote is written twice, so a path with spaces or $ stays as it is.
+    ps1 = out / "adc.ps1"
+    ps1.write_text("".join(f"$env:{k} = '{v.replace(chr(39), chr(39) * 2)}'\n"
+                           for k, v in p["settings"].items()), encoding="utf-8")  # fmt: skip
+    made.append(ps1)
     entry = out / "entry-draft.yaml"
     draft = {
         "name": Path(found.root).name,
@@ -655,6 +933,9 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
         "**Settings** are in `adc.env`:\n\n```sh\n"
         f"set -a; . {shlex.quote(str(out / 'adc.env'))}; set +a\n"
         f"uv run agentic-datacenter gate check {binding}\n"
+        "```\n\nIn PowerShell, the same settings are in `adc.ps1`:\n\n```powershell\n"
+        f". '{str(out / 'adc.ps1').replace(chr(39), chr(39) * 2)}'\n"
+        f"uv run agentic-datacenter gate check {binding}\n"
         "```\n\n`entry-draft.yaml` proposes the capabilities your code suggests. Declare "
         "only what your system does.\n",
         encoding="utf-8",
@@ -665,13 +946,22 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
 
 def main(paths: Sequence[str], as_json: bool = False, out: str | None = None,
          examples: Path | None = None) -> int:  # fmt: skip
-    """Scan one folder, print what it shows, and write the adapter if asked."""
+    """Scan one folder, print what it shows, and write the adapter if asked.
+
+    With ``as_json``, standard output is the JSON alone, so all of it parses; what
+    else is said goes to standard error.
+    """
+    import sys
+
+    status = sys.stderr if as_json else sys.stdout
     root = Path(paths[0])
     if not root.is_dir():
-        print(f"not a folder: {root}")
+        print(f"not a folder: {root}", file=status)
         return 2
     found = scan(root)
     print(json.dumps(found.as_dict(), indent=2, default=str) if as_json else report(found), end="")
+    if as_json:
+        print()
     if out:
         # The starters are in the repository's examples/, beside packages/ (scan.py is
         # packages/<package>/src/agentic_datacenter/scenarios/scan.py); else from here.
@@ -681,9 +971,10 @@ def main(paths: Sequence[str], as_json: bool = False, out: str | None = None,
         if not (examples / "command-gate").is_dir():
             print(
                 "the starters (examples/) were not found: run this from a clone of "
-                "agentic-datacenter, or give its path"
+                "agentic-datacenter, or give its path",
+                file=status,
             )
             return 2
         for path in write(found, Path(out), examples):
-            print(f"wrote {path}")
+            print(f"wrote {path}", file=status)
     return 0
