@@ -40,7 +40,9 @@ SKIPPED = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env", "__pyc
 #: and evidence from them comes after the system's own.
 NOISE = {"test", "tests", "spec", "docs", "doc", "artifacts", "artefacts", "experiments",
          "bench", "benchmarks", "fixtures", "examples", "example", "samples", "reference",
-         "datasets", "data", "conformance", "notebooks", "scripts", "demo", "demos"}  # fmt: skip
+         "datasets", "data", "conformance", "notebooks", "scripts", "demo", "demos",
+         "__tests__", "testing", "fuzz", "labs", "interop", "e2e", "mocks",
+         "__mocks__"}  # fmt: skip
 #: An integration with Agentic-Datacenter that is already there: the wire format's
 #: envelope, its settings, or its gate protocol.
 EXISTING = re.compile(
@@ -385,7 +387,7 @@ def scan(root: Path) -> Scan:
         if path.suffix in (".py", ".js", ".mjs", ".ts", ".go", ".rs", ".java", ".kt", ".cs"):
             for capability, pattern in SIGNS.items():
                 hit = pattern.search(text)
-                if hit and len(found.signs.get(capability, [])) < 3:
+                if hit and not _noisy(rel) and len(found.signs.get(capability, [])) < 3:
                     line = text.count("\n", 0, hit.start()) + 1
                     found.signs.setdefault(capability, []).append(
                         Evidence(rel, line, _short(lines[line - 1]))
@@ -408,6 +410,9 @@ def scan(root: Path) -> Scan:
     # An exit-code hook is only a way in when nothing more specific is there.
     if "exit_code_hook" in found.ways and set(found.ways) - {"exit_code_hook"}:
         del found.ways["exit_code_hook"]
+    # A word common in the field (a budget, a receipt) in one file says little: a sign
+    # counts once the system's own code shows it in two files or more.
+    found.signs = {c: ev for c, ev in found.signs.items() if len({e.path for e in ev}) >= 2}
     # Evidence from the system's own folders first, everywhere: what it is, before what
     # its tests and samples mention.
     for listing in (*found.ways.values(), *found.signs.values()):
@@ -431,6 +436,11 @@ def scan(root: Path) -> Scan:
         )
         return found
     own_ways = {w for w, ev in found.ways.items() if any(not _noisy(e.path) for e in ev)}
+    # A policy language is the way in only when the system's own code uses it in more than
+    # one file; a single policy beside an engine written in another language is not.
+    for language in ("cedar", "rego"):
+        if len({e.path for e in found.ways.get(language, []) if not _noisy(e.path)}) < 2:
+            own_ways.discard(language)
     found.chosen = next((w for w in PREFERENCE if w in own_ways or w in found.languages), "python")
     return found
 

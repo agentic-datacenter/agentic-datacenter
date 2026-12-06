@@ -102,10 +102,11 @@ def test_it_never_runs_the_code_nor_follows_a_link(tmp_path: Path) -> None:
 
 
 def test_capabilities_are_proposed_with_evidence_and_what_would_show_them(tmp_path: Path) -> None:
-    root = _tree(tmp_path / "c", {"pyproject.toml": "", "c/g.py": (
+    code = (
         "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey\n"
         "def decide(r):\n    if r['delegation']:\n        return 'ABSTAIN'\n"
-    )})  # fmt: skip
+    )
+    root = _tree(tmp_path / "c", {"pyproject.toml": "", "c/g.py": code, "c/h.py": code})
     found = sc.scan(root)
     assert {"verifies_mandates", "abstains", "authority_from_record"} <= set(found.signs)
     text = sc.report(found)
@@ -218,7 +219,7 @@ def test_the_draft_is_valid_yaml_whatever_the_folder_is_called(tmp_path: Path) -
     import yaml
 
     code = "def decide(r):\n    return 'ABSTAIN'\n"
-    root = _tree(tmp_path / "acme: gate v2", {"pyproject.toml": "", "a/g.py": code})
+    root = _tree(tmp_path / "acme: gate v2", {"pyproject.toml": "", "a/g.py": code, "a/h.py": code})
     out = tmp_path / "o"
     sc.write(sc.scan(root), out, REPO / "examples")
     draft = yaml.safe_load((out / "entry-draft.yaml").read_text(encoding="utf-8"))
@@ -289,3 +290,19 @@ def test_the_scan_fills_in_the_registration_form(tmp_path: Path) -> None:
     template = (REPO / ".github/ISSUE_TEMPLATE/gate-registration.yml").read_text(encoding="utf-8")
     for answer in sc.ATTACHED.values():
         assert f'"{answer}"' in template, answer
+
+
+def test_a_word_in_one_file_or_in_tests_is_no_capability_and_one_policy_no_way_in(
+    tmp_path: Path,
+) -> None:
+    """Words common in the field (budget, receipt) in one file, or in tests, say little; a
+    single Cedar policy beside an engine in another language is not the way in."""
+    root = _tree(tmp_path / "e", {
+        "package.json": "{}",
+        "src/engine.ts": "export function decide(r) { return r.budget }\n",
+        "src/__tests__/a.ts": "const budget = 1\n", "src/__tests__/b.ts": "const budget = 2\n",
+        "policies/one.cedar": "permit(principal, action, resource);\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert "enforces_budget" not in found.signs, "one own file, and tests, are not enough"
+    assert found.chosen == "node", "one policy file does not make it a Cedar gate"
