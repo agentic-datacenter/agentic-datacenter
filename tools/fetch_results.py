@@ -167,9 +167,32 @@ def _all_runs(repository: str, workflow: str) -> list[dict[str, Any]]:
         )
         batch = [r for r in (found or {}).get("workflow_runs", []) if isinstance(r, dict)]
         runs += batch
-        if len(batch) < 100:
+        # Newest first: once a page reaches before RESULTS_FROM, it holds the newest run
+        # before every month that can count, which is all the check of deleted runs needs.
+        if len(batch) < 100 or any(str(r.get("created_at", "")) < RESULTS_FROM for r in batch):
             break
     return runs
+
+
+def _repo_artifacts(repository: str) -> dict[int, dict[str, Any]]:
+    """Each run's result artifact, by run id, from one listing of the repository's artifacts.
+
+    One call per page for a whole repository, where asking each run is one call per run:
+    the difference that lets many systems be read within GitHub's limit of calls.
+    """
+    found: dict[int, dict[str, Any]] = {}
+    for page in range(1, MAX_PAGES + 1):
+        listed = github_api.get(f"/repos/{repository}/actions/artifacts?per_page=100&page={page}")
+        batch = [a for a in (listed or {}).get("artifacts", []) if isinstance(a, dict)]
+        for artifact in batch:
+            run = (artifact.get("workflow_run") or {}).get("id")
+            if isinstance(run, int) and str(artifact.get("name", "")).startswith(
+                (ARTIFACT, VERIFY_ARTIFACT)
+            ):  # fmt: skip
+                found.setdefault(run, dict(artifact))
+        if len(batch) < 100:
+            break
+    return found
 
 
 def _result_artifact(repository: str, run: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -181,12 +204,19 @@ def _result_artifact(repository: str, run: Mapping[str, Any]) -> dict[str, Any] 
 
 
 Artifacts = dict[int, "dict[str, Any] | None"]
+#: The key in Artifacts that says the repository's listing has been read.
+LISTED = -1
 
 
 def _artifact_of(repository: str, run: Mapping[str, Any], seen: Artifacts | None) -> Any:
     """A run's result artifact, read once per snapshot when *seen* is given."""
     if seen is None:
         return _result_artifact(repository, run)
+    if LISTED not in seen:
+        # The repository's artifacts once per snapshot; a run not in the listing is asked
+        # by itself, so nothing is missed when the listing is cut short.
+        seen.update(_repo_artifacts(repository))
+        seen[LISTED] = None
     key = int(run["id"])
     if key not in seen:
         seen[key] = _result_artifact(repository, run)
