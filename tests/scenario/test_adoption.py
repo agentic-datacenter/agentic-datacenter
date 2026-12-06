@@ -24,6 +24,11 @@ def test_facility_init_starts_a_bundle_from_the_example(tmp_path: Path) -> None:
     assert facility_cli(["init", str(target)]) == 1  # not into a directory with files
 
 
+# Every scenario that fits, at full length, three runs each: 943 s on a hosted runner, the
+# floor of a pull request's run on its own. It runs every night (nightly.yml); a pull
+# request has the same report on chosen scenarios below (ADC-FAC-012), and ADC-AGT-002 is
+# also verified by test_llm_agent.
+@pytest.mark.nightly
 @pytest.mark.req("ADC-FAC-012")
 @pytest.mark.req("ADC-AGT-002")
 def test_facility_report_gives_an_operator_one_page(
