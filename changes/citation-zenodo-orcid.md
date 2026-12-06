@@ -1,0 +1,1 @@
+- Agentic-Datacenter can be cited, and archived by Zenodo: `CITATION.cff` and `.zenodo.json` name the author with an ORCID iD, so a release archived by Zenodo gets a DOI and appears on the author's ORCID record.

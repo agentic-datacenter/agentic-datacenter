@@ -1,0 +1,27 @@
+{
+  "title": "Agentic-Datacenter: a benchmark for governed autonomous operations",
+  "description": "<p>Agentic-Datacenter tests autonomous operations before they reach production: it simulates datacenter infrastructure, puts an agent's proposed actions through a governance gate, and measures the consequences. Results are recorded with their provenance and can be checked by anyone.</p><p>The software is source-available under BUSL-1.1.</p>",
+  "upload_type": "software",
+  "license": "BUSL-1.1",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Skogbrott, Stian",
+      "orcid": "0009-0007-0632-0100"
+    }
+  ],
+  "keywords": [
+    "AI governance",
+    "autonomous agents",
+    "benchmark",
+    "datacenter operations",
+    "execution assurance"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/agentic-datacenter/agentic-datacenter",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}
