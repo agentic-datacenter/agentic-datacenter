@@ -135,11 +135,21 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
+    permissions:
+      contents: read
+      actions: read # the times of the run at the base commit
     steps:
       # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The test files' times, from the run of this pull request's base or this commit's parent
+        # Every part of this run takes the same times, the runners' own, so the parts stay
+        # even as tests grow; without that run, tests/durations.json as committed.
+        run: python3 tools/ci_select.py --times tests/durations.json --base "${BASE:-}"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
       - run: uv sync --frozen --all-groups
       # It is also the suite's part for tests/conformance, with REMORA, and records which
       # requirement each test verifies; the part "rest" leaves these tests to it.
@@ -184,11 +194,21 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    permissions:
+      contents: read
+      actions: read # the times of the run at the base commit
     steps:
       # Node.js, Go and Rust for the starters in those languages (examples/).
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs golang-go rustc && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The test files' times, from the run of this pull request's base or this commit's parent
+        # Every part of this run takes the same times, the runners' own, so the parts stay
+        # even as tests grow; without that run, tests/durations.json as committed.
+        run: python3 tools/ci_select.py --times tests/durations.json --base "${BASE:-}"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies
         run: |

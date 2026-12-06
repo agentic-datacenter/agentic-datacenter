@@ -570,3 +570,62 @@ def test_a_part_starts_its_longest_files_first() -> None:
         "tests/b.py", "tests/c.py", "tests/c.py", "tests/d.py", "tests/a.py", "tests/a.py",
     ]  # fmt: skip
     assert order.index(3) < order.index(4) and order.index(0) < order.index(1)
+
+
+def test_each_part_takes_the_times_of_the_run_at_its_base(tmp_path: Path) -> None:
+    """Every part of a run reads the same run's junit reports; a file they do not name keeps
+    its committed time; and with no such run the committed times stand."""
+    import io
+    import zipfile
+
+    base = "c" * 40
+    out = tmp_path / "durations.json"
+    out.write_text(json.dumps({"tests/scenario/test_kept.py": 7,
+                               "tests/scenario/test_demo.py": 285}))  # fmt: skip
+    report = (
+        '<testsuites><testsuite><testcase classname="tests.scenario.test_demo" name="a" '
+        'time="400.2"/><testcase classname="tests.scenario.test_demo" name="b" time="234.0"/>'
+        "</testsuite></testsuites>"
+    )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("junit-suite-1.xml", report)
+    asked: list[str] = []
+
+    def get(url: str, token: str) -> object:
+        asked.append(url)
+        if "/workflows/pr.yml/runs" in url:
+            return {"workflow_runs": [
+                {"id": 9, "head_sha": base, "conclusion": "cancelled"},
+                {"id": 11, "head_sha": base, "conclusion": "failure"}]}  # fmt: skip
+        junit = {"id": 3, "name": "junit-suite-1", "archive_download_url": "zip-3"}
+        other = {"id": 4, "name": "requirements-suite-1", "archive_download_url": "zip-4"}
+        return {"artifacts": [junit, other]}
+
+    def download(url: str, token: str) -> bytes:
+        assert url == "zip-3", "only the junit reports"
+        return archive.getvalue()
+
+    ci_select = _ci_select()
+    run = ci_select.times("o/r", "t", base, out, get=get, download=download)
+    assert run == "11", "a cancelled run has no times; a failed one still has"
+    said = json.loads(out.read_text())
+    assert said == {"tests/scenario/test_demo.py": 635, "tests/scenario/test_kept.py": 7}
+    assert f"head_sha={base}" in asked[0]
+    assert not list(tmp_path.glob(".junit-*")), "the report it read is not left behind"
+
+    none = tmp_path / "none.json"
+    none.write_text('{"x": 1}')
+    assert ci_select.times("o/r", "t", base, none, get=lambda u, t: {"workflow_runs": []}) == ""
+    assert none.read_text() == '{"x": 1}'
+
+
+def test_every_sharded_job_takes_fresh_times_before_it_runs() -> None:
+    flow = yaml.safe_load((REPO / ".github/workflows/pr.yml").read_text(encoding="utf-8"))
+    for name in ("conformance-part", "suite"):
+        job = flow["jobs"][name]
+        runs = [str(s.get("run", "")) for s in job["steps"]]
+        fresh = next(i for i, r in enumerate(runs) if "ci_select.py --times" in r)
+        tested = next(i for i, r in enumerate(runs) if "pytest" in r and "--shard" in r)
+        assert fresh < tested, name
+        assert job["permissions"]["actions"] == "read", name
