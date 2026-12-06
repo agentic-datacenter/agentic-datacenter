@@ -259,3 +259,33 @@ def test_an_adapter_in_a_sibling_clone_runs_from_the_clone_of_adc(tmp_path: Path
     argv = shlex.split(said["settings"]["ADC_GATE_COMMAND"])
     assert said["way_in"] == "existing_command" and said["starter"] == []
     assert Path(argv[1]).is_absolute() and Path(argv[1]).is_file()
+
+
+def test_the_scan_fills_in_the_registration_form(tmp_path: Path) -> None:
+    """From scan to registration in one step: name, exact version, way in, project URL."""
+    import subprocess
+    import urllib.parse
+
+    root = _tree(
+        tmp_path / "acme-gate", {"pyproject.toml": "", "a/p.py": "def decide(r):\n    pass\n"}
+    )
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "remote", "add", "origin", "https://github.com/acme/acme-gate.git"],
+                   check=True)  # fmt: skip
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()  # fmt: skip
+    url = sc.registration(sc.scan(root))
+    asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+    assert url.startswith("https://github.com/agentic-datacenter/agentic-datacenter/issues/new?")
+    assert asked == {"template": "gate-registration.yml", "title": "Gate registration: acme-gate",
+                     "gate": "acme-gate", "version": head,
+                     "attached": "Command per decision (command_gate)",
+                     "project_url": "https://github.com/acme/acme-gate"}  # fmt: skip
+    (root / "a/p.py").write_text("changed\n")
+    assert "version=" not in sc.registration(sc.scan(root)), "no version from a changed tree"
+    template = (REPO / ".github/ISSUE_TEMPLATE/gate-registration.yml").read_text(encoding="utf-8")
+    for answer in sc.ATTACHED.values():
+        assert f'"{answer}"' in template, answer

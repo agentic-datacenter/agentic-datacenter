@@ -21,6 +21,8 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
+import urllib.parse
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -489,6 +491,7 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
         "settings": settings,
         "decides_in": [str(e) for e in found.deciders[:5]],
         "already_integrated": [str(e) for e in found.existing[:5]],
+        "register": registration(found),
         "capabilities": {k: [str(e) for e in v] for k, v in sorted(found.signs.items())},
     }
 
@@ -499,6 +502,48 @@ def _shown_by(capability: str) -> list[str]:
     except ImportError:  # pragma: no cover - the map is part of this package
         return []
     return sorted(sid for sid, c in cm.DISTINGUISHES if c == capability)
+
+
+#: The registration form's answer for each way in (.github/ISSUE_TEMPLATE/gate-registration.yml).
+ATTACHED = {
+    "http": "HTTP service (http_gate)",
+    "package": "Python package (entry point)",
+    "command": "Command per decision (command_gate)",
+    "verifier": "Offline verification (no live gate): it checks evidence bundles",
+}
+REGISTER = "https://github.com/agentic-datacenter/agentic-datacenter/issues/new"
+
+
+def _git(root: Path, *args: str) -> str:
+    """One git answer about the scanned clone; git runs no hook for these. Empty if none."""
+    try:
+        done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                              timeout=10, check=False)  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def registration(found: Scan) -> str:
+    """The registration form, filled in from the scan: name, exact version, way in, URL.
+
+    The version is the clone's commit, and only when its tree is clean, since the form
+    asks for a fixed version; else it is left for the maintainers to give.
+    """
+    root = Path(found.root)
+    commit = _git(root, "rev-parse", "HEAD")
+    clean = commit and not _git(root, "status", "--porcelain")
+    remote = _git(root, "remote", "get-url", "origin")
+    url = remote.removesuffix(".git") if remote.startswith("https://github.com/") else ""
+    fields = {
+        "template": "gate-registration.yml",
+        "title": f"Gate registration: {root.name}",
+        "gate": root.name,
+        "version": commit if clean else "",
+        "attached": ATTACHED.get(STARTERS[found.chosen]["binding"], ""),
+        "project_url": url,
+    }
+    return REGISTER + "?" + urllib.parse.urlencode({k: v for k, v in fields.items() if v})
 
 
 def report(found: Scan) -> str:
@@ -549,6 +594,8 @@ def report(found: Scan) -> str:
             told = (f"a result here shows it in {', '.join(shown)}" if shown
                     else "no scenario tells it apart yet")  # fmt: skip
             lines.append(f"  {capability}: {evidence[0]}  [{told}]")
+    lines += ["", "Register it, the form filled in from this scan (check it before you send):",
+              f"  {registration(found)}"]  # fmt: skip
     lines += [
         "",
         "Next: agentic-datacenter gate scan PATH --write adc-adapter, then "

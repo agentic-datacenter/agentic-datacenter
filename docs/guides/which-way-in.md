@@ -13,7 +13,7 @@ uv run agentic-datacenter gate scan ../your-project --write adc-adapter
 
 It reads the files and runs none of them: no import, no build, no network. It says what your project is written in and how it decides: a function, an HTTP service, Cedar or Rego policies, a tool-call (MCP) server, a hook that answers by exit status, or a package gate. Each finding names its file and line. If your project already speaks to Agentic-Datacenter (a gate adapter or a verifier), the scan says so and proposes running that.
 
-It then picks one way in, the starter in `examples/` to begin from, and the settings. With `--write`, the starter is copied into a new folder with what fits your code: `adc.env` with the settings, `ADAPTER.md` naming the functions that look like the decision, and `entry-draft.yaml`. In the draft, each capability your code suggests is marked `declared: unknown`, since only you can say what your system does. The scan also says which scenarios would show each capability. Then:
+It then picks one way in, the starter in `examples/` to begin from, and the settings. It also gives a link to the registration form, filled in from the scan: the name, the exact commit (only when your clone has no uncommitted changes), how it connects and the project's URL. Check it and send it, and the entry is proposed for you. With `--write`, the starter is copied into a new folder with what fits your code: `adc.env` with the settings, `ADAPTER.md` naming the functions that look like the decision, and `entry-draft.yaml`. In the draft, each capability your code suggests is marked `declared: unknown`, since only you can say what your system does. The scan also says which scenarios would show each capability. Then:
 
 ```bash
 set -a; . adc-adapter/adc.env; set +a
