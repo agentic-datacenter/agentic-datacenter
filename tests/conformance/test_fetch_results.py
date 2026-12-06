@@ -87,6 +87,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         if "/workflows/" in url:
             page = int(url.split("&page=")[1].split("&")[0]) if "&page=" in url else 1
             return {"workflow_runs": seen["runs"] if page == 1 else []}
+        if "/actions/artifacts?" in url:
+            return {"artifacts": []}  # the listing: each run is then asked by itself
         if url.endswith("/artifacts"):
             run = int(url.rsplit("/", 2)[1])
             name = f"agentic-datacenter-stable-result-{run}"
@@ -394,3 +396,40 @@ def test_selection_and_explanation_read_each_artifact_list_once(
     (said,) = fetch.sync(world["root"])
     assert len(asked) == 1, asked
     assert "none with a result artifact" in said
+
+
+def test_many_runs_are_read_in_a_few_calls_and_the_choice_is_the_same(monkeypatch) -> None:
+    """At scale: pages stop once before RESULTS_FROM, and artifacts come from a listing of
+    the repository, not one call per run; the run chosen is the one chosen before."""
+    runs = []
+    for i in range(400):
+        day = "2026-11-20" if i >= 300 else f"2026-12-{28 - i // 20:02d}"
+        runs.append({"id": 5000 - i, "run_number": 400 - i, "head_branch": "main",
+                     "event": "schedule", "status": "completed",
+                     "created_at": f"{day}T05:00:00Z"})  # fmt: skip
+    artifacts = [{"name": f"agentic-datacenter-stable-result-{r['id']}",
+                  "workflow_run": {"id": r["id"]}} for r in runs[:300]]  # fmt: skip
+    calls: list[str] = []
+
+    def get(url: str) -> Any:
+        calls.append(url)
+        page = int(url.split("&page=")[1]) if "&page=" in url else 1
+        if "/workflows/" in url:
+            return {"workflow_runs": runs[(page - 1) * 100 : page * 100]}
+        if "/actions/artifacts?" in url:
+            return {"artifacts": artifacts[(page - 1) * 100 : page * 100]}
+        run = int(url.rsplit("/", 2)[1])
+        return {"artifacts": [a for a in artifacts if a["workflow_run"]["id"] == run]}
+
+    monkeypatch.setattr(fetch.github_api, "get", get)
+    entry = {"id": "acme", "ci": {"repository": "acme/gate", "workflow": "w.yml"}, "results": []}
+    every = fetch._all_runs("acme/gate", "w.yml")
+    found = fetch.candidates(entry, every, {})
+    assert len([c for c in calls if "/workflows/" in c]) == 4, "stops at the page before"
+    per_run = [c for c in calls if c.endswith("/artifacts")]
+    listing = [c for c in calls if "/actions/artifacts?" in c]
+    assert not per_run and len(listing) == 4, (len(per_run), len(listing))
+    calls.clear()
+    before = fetch.candidates(entry, every, None)  # the old way: a call per run
+    assert len([c for c in calls if c.endswith("/artifacts")]) > 100
+    assert found[0]["run"]["id"] == before[0]["run"]["id"]
