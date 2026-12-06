@@ -106,9 +106,11 @@ WAYS: dict[str, tuple[tuple[str, ...], re.Pattern[str]]] = {
     "mcp": (
         (".py", ".js", ".mjs", ".ts", ".json", ".toml", ".txt"),
         re.compile(
-            # a server: not the client (from mcp.client), and "tools/call" where a request
-            # is dispatched on it, not where the words are only passed along
-            r"\bfrom mcp\b(?!\.client)|\bimport mcp\b(?!\.client)|@modelcontextprotocol/sdk/server|"
+            # a server only: its import (mcp.server, or Server from mcp), never a client's
+            # (ClientSession, mcp.client); and "tools/call" where a request is dispatched
+            # on it, not where the words are only passed along
+            r"\b(?:from|import) mcp\.server\b|\bfrom mcp import\b[^\n]*\bServer\b|"
+            r"@modelcontextprotocol/sdk/server|"
             r"(?:[!=]=\s*|case\s+)[\"']tools/call[\"']|[\"']tools/call[\"']\s*:|FastMCP\("
         ),
     ),

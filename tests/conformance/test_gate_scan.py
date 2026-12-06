@@ -338,9 +338,30 @@ def test_an_mcp_client_or_the_words_tools_call_passed_along_is_no_mcp_server(
     tool calls; one that dispatches on the method does."""
     client = _tree(tmp_path / "c", {
         "pyproject.toml": "", "c/a.py": "from mcp.client import x\n",
+        "c/d.py": "from mcp import ClientSession, StdioServerParameters\n",
+        "c/e.py": "import mcp.client.stdio\n",
         "c/b.py": "ref = make('agent', \"tools/call\", [])\n",
     })  # fmt: skip
     assert "mcp" not in sc.scan(client).ways
     server = _tree(tmp_path / "s", {"pyproject.toml": "", "s/a.py": (
         "def handle(method):\n    if method == \"tools/call\":\n        return 1\n")})  # fmt: skip
     assert "mcp" in sc.scan(server).ways
+
+
+def test_each_way_an_mcp_server_is_imported_counts() -> None:
+    pattern = sc.WAYS["mcp"][1]
+    for server in (
+        "from mcp.server.fastmcp import FastMCP",
+        "from mcp.server import Server",
+        "from mcp import Server, types",
+        "import mcp.server.stdio",
+        "import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'",
+    ):
+        assert pattern.search(server), server
+    for client in (
+        "from mcp import ClientSession",
+        "from mcp import ClientSession, types",
+        "from mcp import ClientSession, StdioServerParameters",
+        "import { Client } from '@modelcontextprotocol/sdk/client/index.js'",
+    ):
+        assert not pattern.search(client), client
