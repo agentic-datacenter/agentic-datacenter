@@ -42,7 +42,7 @@ NOISE = {"test", "tests", "spec", "docs", "doc", "artifacts", "artefacts", "expe
          "bench", "benchmarks", "fixtures", "examples", "example", "samples", "reference",
          "datasets", "data", "conformance", "notebooks", "scripts", "demo", "demos",
          "__tests__", "testing", "fuzz", "labs", "interop", "e2e", "mocks",
-         "__mocks__"}  # fmt: skip
+         "__mocks__", "evaluation", "audit", "archive", "formal"}  # fmt: skip
 #: An integration with Agentic-Datacenter that is already there: the wire format's
 #: envelope, its settings, or its gate protocol.
 EXISTING = re.compile(
@@ -58,7 +58,7 @@ SERVES = re.compile(
 )
 CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs", ".java", ".kt", ".cs",
         ".rb", ".sh", ".cedar", ".rego", ".toml", ".json", ".yaml", ".yml", ".txt",
-        ".mod"}  # fmt: skip
+        ".mod", ".sol"}  # fmt: skip
 MAX_FILES = 5000
 MAX_BYTES = 512 * 1024
 
@@ -141,11 +141,21 @@ DECIDER = {
         r"((?:decide|evaluate|authori[sz]e|isAllowed|allow|checkAction)\w*)"
         # a function, not a value named like one (evaluatedAt = ...)
         r"(?=\s*(?:<[^>]*>\s*)?\(|\s*=\s*(?:async\s*)?(?:\(|function\b|\w+\s*=>))"
+        # or a method of a class: name(args) { or name(args): Type {
+        r"|^[ \t]+(?:(?:public|private|protected|static|async|override)\s+)*"
+        r"((?:decide|evaluate|authori[sz]e|isAllowed|allow|checkAction)\w*)"
+        r"\s*\([^)]*\)\s*(?::\s*[^{;=]+)?\{",
+        re.M,
     ),
     ".go": re.compile(
-        r"^func\s+(?:\([^)]*\)\s*)?((?:Decide|Evaluate|Authori[sz]e|Allow|Check)\w*)\(", re.M
+        r"^func\s+(?:\([^)]*\)\s*)?((?:Decide|Evaluate|Authori[sz]e|Allow)\w*|"
+        r"Check(?:Action|Access|Permission|Polic)?\w*?)\(",
+        re.M,
     ),
-    ".rs": re.compile(r"\bfn\s+((?:decide|evaluate|authori[sz]e|allow|check)\w*)\s*\("),
+    ".rs": re.compile(
+        r"\bfn\s+((?:decide|evaluate|authori[sz]e|allow)\w*|"
+        r"check_(?:action|access|permission|polic)\w*|check)\s*[(<]"
+    ),
 }
 DECIDER[".mjs"] = DECIDER[".ts"] = DECIDER[".js"]
 #: Signs of a capability: what a scan proposes, for the maintainers to declare or not.
@@ -281,6 +291,8 @@ class Scan:
     existing: list[Evidence] = field(default_factory=list)
     chosen: str = "python"
     truncated: bool = False
+    #: The system's own source files per language, outside tests and samples.
+    sources: dict[str, int] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """The scan as JSON."""
@@ -370,6 +382,9 @@ def _code_only(text: str) -> str:
     return "\n".join(out)
 
 
+#: The language of a source file, by its suffix.
+_LANGUAGE_OF = {".py": "python", ".js": "node", ".mjs": "node", ".cjs": "node", ".ts": "node",
+                ".tsx": "node", ".go": "go", ".rs": "rust", ".sol": "solidity"}  # fmt: skip
 #: Source files, read as code (comments and prose blanked) for ways and signs.
 _SOURCE = (".py", ".js", ".mjs", ".ts", ".go", ".rs", ".java", ".kt", ".cs", ".rb")
 #: A file of tests, by its own name, in the languages read.
@@ -385,7 +400,7 @@ def _noisy(rel: str) -> bool:
 
 #: Where a system keeps its decision, by the words in a path, and where it seldom does.
 _DECISION_PLACE = re.compile(r"polic|authori|decision|decide|gate|enforce|admission|engine", re.I)
-_EDGE_PLACE = {"cli", "bin", "api", "bindings", "integrations", "ui", "web", "scripts"}
+_EDGE_PLACE = {"cli", "bin", "api", "bindings", "integrations", "ui", "web", "scripts", "tools"}
 
 
 def _decider_rank(e: Evidence) -> tuple[bool, int, str]:
@@ -413,6 +428,9 @@ def scan(root: Path) -> Scan:
             break
         found.files_read += 1
         rel = str(path.relative_to(root))
+        lang = _LANGUAGE_OF.get(path.suffix)
+        if lang and not _noisy(rel):
+            found.sources[lang] = found.sources.get(lang, 0) + 1
         for language, names in LANGUAGE_FILES.items():
             if path.name in names:
                 found.languages.setdefault(language, []).append(Evidence(rel, 1, path.name))
@@ -444,12 +462,16 @@ def scan(root: Path) -> Scan:
         if decider:
             for match in decider.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
-                found.deciders.append(Evidence(rel, line, match.group(1)))
+                found.deciders.append(Evidence(rel, line, match.group(1) or match.group(2)))
         if path.suffix in _SOURCE:
             code = source
-            for capability, pattern in SIGNS.items():
+            # Only the system's own code, and only until a sign has its three pieces of
+            # evidence: a search not made is the cheapest one.
+            for capability, pattern in SIGNS.items() if not _noisy(rel) else ():
+                if len(found.signs.get(capability, [])) >= 3:
+                    continue
                 hit = pattern.search(code)
-                if hit and not _noisy(rel) and len(found.signs.get(capability, [])) < 3:
+                if hit:
                     line = code.count("\n", 0, hit.start()) + 1
                     found.signs.setdefault(capability, []).append(
                         Evidence(rel, line, _short(lines[line - 1]))
@@ -502,7 +524,13 @@ def scan(root: Path) -> Scan:
     for language in ("cedar", "rego"):
         if len({e.path for e in found.ways.get(language, []) if not _noisy(e.path)}) < 2:
             own_ways.discard(language)
-    found.chosen = next((w for w in PREFERENCE if w in own_ways or w in found.languages), "python")
+    # A service or policy the system's own code shows comes first; else the language most
+    # of its own source is written in, not the first in a fixed order (a Go service with a
+    # small web dashboard is a Go service).
+    service = next((w for w in PREFERENCE if w in own_ways), None)
+    languages = sorted(found.languages, key=lambda lang: (-found.sources.get(lang, 0),
+                                                         PREFERENCE.index(lang)))  # fmt: skip
+    found.chosen = service or (languages[0] if languages else "python")
     return found
 
 
@@ -512,6 +540,23 @@ def _command(argv: Sequence[str]) -> str:
     A path with spaces then stays one argument, on every system (review in dot#32).
     """
     return shlex.join(argv)
+
+
+def _why(found: Scan, why: str) -> str:
+    """Why this way in; and, where the folder holds no gate's code, that it does not."""
+    if found.languages or found.ways or found.existing:
+        return why
+    contracts = found.sources.get("solidity", 0)
+    if contracts:
+        return (
+            f"its code is {contracts} Solidity contracts, which decide on chain: a gate for "
+            "Agentic-Datacenter runs off chain and asks the contract, so start from a "
+            "command that does"
+        )
+    return (
+        "no code of a gate was found: it reads as a specification, so scan an "
+        "implementation of it, or start one from this starter"
+    )
 
 
 def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
@@ -562,7 +607,7 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
     )
     return {
         "way_in": found.chosen,
-        "why": starter["why"],
+        "why": _why(found, starter["why"]),
         "starter": starter["copy"],
         "workflow": workflow,
         "settings": settings,
@@ -652,6 +697,7 @@ def report(found: Scan) -> str:
         lines.append(
             "Functions that look like the decision: "
             + ", ".join(f"{e.text} ({e.path}:{e.line})" for e in found.deciders[:5])
+            + (" (only in tests or samples)" if _noisy(found.deciders[0].path) else "")
         )
     if found.existing:
         lines += ["", "It already speaks to Agentic-Datacenter here; start from that, not a "

@@ -384,3 +384,23 @@ def test_an_mcp_proposal_names_the_engine_command_and_a_comment_is_no_way_in(
     assert "src/gate.ts" in settings["ADC_TOOL_GATE_COMMAND"]
     text = sc.report(found)
     assert "http (only in tests or samples)" in text and "express()" not in text
+
+
+def test_a_specification_or_contracts_get_an_honest_answer(tmp_path: Path) -> None:
+    """A folder with no gate's code is not proposed a Python command as if it had one."""
+    spec = _tree(tmp_path / "s", {"README.md": "# A spec\n", "schema.json": "{}"})
+    assert "specification" in sc.proposal(sc.scan(spec))["why"]
+    chain = _tree(tmp_path / "c", {"src/Gate.sol": "contract Gate {}\n", "README.md": "x"})
+    assert "Solidity" in sc.proposal(sc.scan(chain))["why"]
+
+
+def test_the_language_most_of_the_code_is_in_is_chosen(tmp_path: Path) -> None:
+    """A Go service with a small web dashboard is a Go service."""
+    files = {"go.mod": "module x\n", "dashboard/package.json": "{}", "dashboard/a.js": "x\n"}
+    files |= {f"pkg/f{i}.go": "package pkg\n" for i in range(5)}
+    assert sc.scan(_tree(tmp_path / "g", files)).chosen == "go"
+
+
+def test_a_method_of_a_class_is_a_decision() -> None:
+    text = "class Engine {\n  async evaluate(req: Request): Promise<Decision> {\n  }\n}\n"
+    assert [m.group(1) or m.group(2) for m in sc.DECIDER[".ts"].finditer(text)] == ["evaluate"]
