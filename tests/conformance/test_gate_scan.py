@@ -329,3 +329,18 @@ def test_the_decision_is_a_function_in_its_place_not_a_value_or_a_test(tmp_path:
     assert [e.text for e in found.deciders][:1] == ["decide"]
     assert "evaluatedAt" not in {e.text for e in found.deciders}
     assert sc._noisy("src/policy/engine.test.ts") and sc._noisy("pkg/x_test.go")
+
+
+def test_an_mcp_client_or_the_words_tools_call_passed_along_is_no_mcp_server(
+    tmp_path: Path,
+) -> None:
+    """A system that calls MCP tools, or names "tools/call" in a record, does not answer
+    tool calls; one that dispatches on the method does."""
+    client = _tree(tmp_path / "c", {
+        "pyproject.toml": "", "c/a.py": "from mcp.client import x\n",
+        "c/b.py": "ref = make('agent', \"tools/call\", [])\n",
+    })  # fmt: skip
+    assert "mcp" not in sc.scan(client).ways
+    server = _tree(tmp_path / "s", {"pyproject.toml": "", "s/a.py": (
+        "def handle(method):\n    if method == \"tools/call\":\n        return 1\n")})  # fmt: skip
+    assert "mcp" in sc.scan(server).ways
