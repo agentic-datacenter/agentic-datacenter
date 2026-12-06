@@ -498,8 +498,13 @@ def verification_said(item: Mapping[str, Any], repo: Path = REPO) -> tuple[str, 
 
 
 def now(entry: Mapping[str, Any], runs: Sequence[tuple[Mapping[str, Any], str, Mapping[str, Any]]],
-        repo: Path = REPO) -> dict[str, str]:  # fmt: skip
-    """Where a system stands in each of the four kinds of run, from what this project keeps."""
+        repo: Path = REPO, sealed: bool = False) -> dict[str, str]:  # fmt: skip
+    """Where a system stands in each of the four kinds of run, from what this project keeps.
+
+    *sealed*: a seal of it was read from the weekly registry. Only then are its seal and
+    badge linked; before, their address is given as text, so no page links to an image
+    that is not there.
+    """
     out: dict[str, str] = {}
     entry_id = str(entry["id"])
     if _verifier(entry):
@@ -507,9 +512,15 @@ def now(entry: Mapping[str, Any], runs: Sequence[tuple[Mapping[str, Any], str, M
     elif not isinstance(entry.get("ci"), Mapping):
         out["Daily"] = out["Weekly"] = "Its entry names no workflow yet."
     else:
-        out["Daily"] = f"The dots under [its newest seal]({seal(entry_id)}), one for each day."
-        out["Weekly"] = (f"[Its newest seal]({seal(entry_id)}) · [badge]({seal(entry_id, True)})."
-                         " Published once a week of it is sealed.")  # fmt: skip
+        if sealed:
+            out["Daily"] = f"The dots under [its newest seal]({seal(entry_id)}), one for each day."
+            out["Weekly"] = (
+                f"[Its newest seal]({seal(entry_id)}) · [badge]({seal(entry_id, True)})."
+            )
+        else:
+            out["Daily"] = "The dots under its newest seal, once a week of it is sealed."
+            out["Weekly"] = (f"No seal of it yet. Once a week of it is sealed, the newest is at "
+                             f"`{seal(entry_id)}`.")  # fmt: skip
     monthly = [(i, label, s) for i, label, s in runs
                if isinstance(i.get("counted"), Mapping) and i["counted"].get("month")]  # fmt: skip
     if monthly:
@@ -673,6 +684,13 @@ def capability_coverage(entry: Mapping[str, Any]) -> list[str]:
     ]  # fmt: skip
 
 
+def _sealed(standing: Any) -> bool:
+    """Whether a weekly seal of the system was read (level L2 holds, from the registry)."""
+    return standing is not None and any(
+        e.level == "L2" and e.holds for e in getattr(standing, "evidence", ())
+    )
+
+
 def system_page(entry: Mapping[str, Any],
                 runs: Sequence[tuple[Mapping[str, Any], str, Mapping[str, Any] | None]],
                 repo: Path = REPO, standing: Any = None) -> str:  # fmt: skip
@@ -690,7 +708,8 @@ def system_page(entry: Mapping[str, Any],
         + ". [Every enrolled system](../../participants.md).", "",
         *standing_lines(standing),
         *capability_coverage(entry),
-        "## Kinds of run", "", *run_kinds(now(entry, runs, repo), str(entry["name"])),
+        "## Kinds of run", "",
+        *run_kinds(now(entry, runs, repo, sealed=_sealed(standing)), str(entry["name"])),
         "## Runs", "",
     ]  # fmt: skip
     if not runs:
