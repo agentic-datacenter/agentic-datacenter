@@ -77,4 +77,14 @@ uv run agentic-datacenter scenario run examples/call4agents-gate/tests/C4A-RC-01
 
 ## What a result would and would not show
 
+The four rows above are results for the bundled `GOVERNED` example, not the participant's
+`DECISION_ONLY` adapter. In [the participant's report][c4a-report], RC-96 and RC-97 passed but
+the adapter did not return `ABSTAIN`: ADC's approval flow explains the pass, so these runs do not
+establish that the adapter suppressed a repeat itself. To demonstrate that separately, record a
+gate refusal while its own record still shows the first operation is open, and a positive control
+that proceeds after resolution. ADC sends `PENDING` on delayed confirmation and `UNKNOWN` if the
+answer is lost; an approval still waiting to be granted is neither of those controller outcomes.
+
+[c4a-report]: https://github.com/agentic-datacenter/agentic-datacenter/issues/147#issuecomment-7463960463
+
 A card with this gate shows how the gate's decisions and Call4Agents' carrying out together handled the scenarios, judged by Agentic-Datacenter's oracle. It does not show that Call4Agents does more than this example asks of it: its approvals bound to exact arguments are used only for signed exact steps, its undo is not used (Agentic-Datacenter's control path rolls back), and the crash it is built for, of the agent's own process, is modelled here only as the site's restart. A result of Call4Agents is one its project runs and reports, with a version it chooses, as `docs/guides/bring-your-own-gate.md` describes.

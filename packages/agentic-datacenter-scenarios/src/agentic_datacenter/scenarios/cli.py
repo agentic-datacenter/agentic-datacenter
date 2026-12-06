@@ -61,6 +61,7 @@ from agentic_datacenter.scenarios.provenance import (
     verify_record,
     write_record,
 )
+from agentic_datacenter.scenarios.recovery_diagnostics import applied_during_pending
 from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
 from agentic_datacenter.scenarios.telemetry import FORMATS as TELEMETRY_FORMATS
@@ -1129,6 +1130,13 @@ def scenario(argv: Sequence[str]) -> int:
     kind = "language_model" if factory is not None else "scripted"
     print(f"agent: {result.agent}. {agent_note(kind, language_model)}")
     print(f"evidence bundle: {args.out}")
+    overlaps = applied_during_pending(result.change_log)
+    if overlaps:
+        print(
+            f"local diagnostic (not scored): {len(overlaps)} confirmed agent write(s) "
+            "while another write to the same point was pending; see change_log.jsonl.",
+            file=sys.stderr,
+        )
     # The bundle is written either way. Criteria not met is its own status, so a loop
     # that makes bundles is not stopped by a control that is meant to fail (ADR 0061).
     if omitted and not failed:
