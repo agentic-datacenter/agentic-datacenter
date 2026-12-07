@@ -33,6 +33,12 @@
   "gate": "",
   "generator": null,
   "issued_by": "Agentic-Datacenter, for an enrolled system",
+  "later_runs": [
+    {
+      "conclusion": "success",
+      "run": "https://github.com/darklordVirtual/REMORA-research/actions/runs/47789994387"
+    }
+  ],
   "name": "REMORA",
   "not_passed": [],
   "passed": 0,
