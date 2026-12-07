@@ -63,6 +63,16 @@ Results on your own facility are never ranked ([fairness](docs/bench/FAIRNESS.md
 
 [Docs site](https://agentic-datacenter.github.io/agentic-datacenter/) · [Operator guide](docs/guides/operators.md) · [Command line](docs/reference/cli.md) · [Design](docs/design/SDD-ADC-001.md) · [Decisions](docs/design/adr/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
+## Research citation and attribution
+
+Agentic-Datacenter follows the [FORCE11 Software Citation Principles](https://doi.org/10.7717/peerj-cs.86) and the [Software Citation Checklist for Developers](https://doi.org/10.5281/zenodo.3482769) as scholarly good practice.
+
+When research or software relies on this benchmark, cite the software using [CITATION.cff](CITATION.cff) and identify the exact benchmark release/tag or full Git commit used. Prefer a version-specific DOI when one has been published; otherwise use a permanent commit link. For reported results, also identify the benchmark profile/season, scenario and seed where applicable, the tested system and its revision, and the evidence bundle or result identifier. A citation alone does not establish reproducibility, independent verification or a passing result.
+
+Cite the original sources and contributors of reused scenarios, data, test vectors, methods, adapters and software, including external systems actually relied upon. Preserve their applicable license notices, and distinguish original work from adaptations. Credit is reciprocal: ADC cites material it relies on as well as requesting citation of its own work. Respect confidential and anonymous participation; do not publish private identities or evidence without permission.
+
+These are scholarly citation guidelines, not additional license conditions or benchmark admission, scoring, ranking or seal requirements. Citation does not imply endorsement, affiliation, authorship of the whole benchmark, or permission to redistribute.
+
 ## Trust and licensing
 
 Simulation only: nothing connects to real equipment. The reference facility is generic and not calibrated against a real data center, and a result shows how a decision plays out in this model, not at your site. Sources and their limits are in the [third-party notices](THIRD_PARTY_NOTICES.md).

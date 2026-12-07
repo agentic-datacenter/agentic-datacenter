@@ -104,6 +104,10 @@ The workflow file of a release is the one in the tagged commit. The check theref
 
 A gate from another project is not added to this repository. It is loaded through its own `agentic_datacenter.gates` entry point or served over HTTP to the `http_gate` binding; see `docs/guides/bring-your-own-gate.md`. Changes to Agentic-Datacenter that a gate author needs are welcome as issues or pull requests like any other. A result is shared through the "Gate result" issue form, not by pull request.
 
+## Research citation and source attribution
+
+Follow the [research citation and attribution guidance](README.md#research-citation-and-attribution) for research, results and contributions. For reused material, identify the original source and exact version where available, explain modifications, preserve applicable notices, and disclose any unresolved permission or attribution questions before incorporating material. Do not invent missing authors, DOI values or rights. This guidance does not change the contribution licences below or the benchmark rules.
+
 ## Licence of contributions
 
 An equipment entry a maker submits for `equipment/` is under CC-BY-4.0 (ADR 0034), with the attribution its source names. The terms below do not apply to it. The same holds for a scenario file someone outside this project proposes for the library: it is under CC-BY-4.0, with its proposer named in the file's header (ADR 0042).
