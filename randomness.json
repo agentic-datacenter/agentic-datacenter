@@ -8,6 +8,14 @@
         "https://api2.drand.sh"
       ],
       "signature": "aff3505d6c538124cd20335584706fe7d247adaf13a6e12f2d1d79b213613cc3efce8979caa19ee416c68ba70093870f"
+    },
+    "34599412": {
+      "randomness": "768fd4179d5c89e1383e5aaafe93c69d66061202dd7c2a838c08911e05e6b6b0",
+      "relays": [
+        "https://api.drand.sh",
+        "https://api2.drand.sh"
+      ],
+      "signature": "93065149cb1011bf70ce4e6ee8c05f250349619ce27c1beb81327d6bf0c626fb5ba521d7f545ba26bf1d58c5e724d345"
     }
   },
   "schema": "agentic_datacenter.beacon-rounds/1"

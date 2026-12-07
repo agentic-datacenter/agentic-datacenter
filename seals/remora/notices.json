@@ -1,5 +1,7 @@
 {
-  "standing": [],
+  "standing": [
+    "no_report"
+  ],
   "told": [
     {
       "code": "orange",
@@ -12,6 +14,12 @@
       "comment": "https://github.com/agentic-datacenter/agentic-datacenter/issues/67#issuecomment-7401166287",
       "told": "2026-12-04T04:23:09.011908+00:00",
       "week": "2026-W50"
+    },
+    {
+      "code": "no_report",
+      "comment": "https://github.com/agentic-datacenter/agentic-datacenter/issues/67#issuecomment-7477612449",
+      "told": "2026-12-07T09:26:11.983900+00:00",
+      "week": "2026-W51"
     }
   ]
 }
