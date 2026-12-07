@@ -785,3 +785,72 @@ def test_no_seal_is_issued_for_a_week_before_the_first(world: dict[str, Path]) -
 
     tuesday = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
     assert tool.target_week(world["registry"] / "seals" / "nti", tuesday) == tool.SEALS_FROM
+
+
+@pytest.mark.parametrize("participant", ["another-gate", "benchmark-authors-gate"])
+@pytest.mark.parametrize(
+    "case", ["valid", "unsigned", "orange", "later", "original_report", "rerun", "wrong_revision"]
+)
+def test_one_infrastructure_recovery_for_any_enrolled_gate(
+    world: dict[str, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    participant: str,
+    case: str,
+) -> None:
+    tool = _tool()
+    monkeypatch.setattr(tool, "_over", lambda week: False)
+    listing = world["people"] / "nti.yaml"
+    entry = yaml.safe_load(listing.read_text())
+    entry["id"] = participant
+    entry["relation"] = "independent" if participant == "another-gate" else "benchmark_authors"
+    listing.write_text(yaml.safe_dump(entry))
+    recoveries = tmp_path / "recoveries.json"
+    monkeypatch.setattr(tool, "RECOVERIES", recoveries)
+    original = run_of(7)
+    replacement = run_of(8)
+    original_body = _report(executed=1) if case == "original_report" else None
+    original_runs = Runs([(original, original_body)])
+    (before,) = tool.issue(world["registry"], WEEK, original_runs, world["people"], verified())
+    assert before["status"] == ("ORANGE" if original_body else "GREY")
+    seals = world["registry"] / "seals" / participant
+    path = seals / f"{WEEK}.json"
+    if original_body:
+        # Exercise the original artifact guard even without an already issued verdict.
+        path.unlink()
+    previous = path.read_bytes() if path.exists() else None
+    record = {
+        "participant": participant,
+        "week": WEEK,
+        "repository": "someone/nti",
+        "workflow": "agentic-datacenter.yml",
+        "branch": "main",
+        "original_run": 7,
+        "replacement_run": 9 if case == "later" else 8,
+        "replacement_sha": replacement["head_sha"],
+        "incident": "https://github.com/a/b/issues/1",
+    }
+    recoveries.write_text(json.dumps([record]))
+    if case == "rerun":
+        replacement["run_attempt"] = 2
+    if case == "wrong_revision":
+        replacement["head_sha"] = "a" * 40
+    body = _report(executed=1 if case == "orange" else 0)
+    get = Runs([(original, original_body), (replacement, body), (run_of(9), _report())])
+    signer = verified(run=7 if case == "original_report" else record["replacement_run"])
+    result = tool.issue(world["registry"], WEEK, get, world["people"],
+                        none if case == "unsigned" else signer)  # fmt: skip
+    archive = seals / "recovery-history" / f"{WEEK}-original.json"
+    if case in {"valid", "orange"}:
+        (after,) = result
+        assert after["status"] == ("GREEN" if case == "valid" else "ORANGE")
+        assert archive.read_bytes() == previous
+        assert after["evidence"]["recovery_of"].endswith("/7")
+        assert after["evidence"]["run"].endswith("/8")
+    elif case == "original_report":
+        (after,) = result
+        assert after["status"] == "ORANGE" and "recovery_of" not in after["evidence"]
+        assert not archive.exists()
+    else:
+        assert result == [] and path.read_bytes() == previous and not archive.exists()
+    assert json.loads((seals / "first-runs" / f"{WEEK}.json").read_text())["run"] == 7

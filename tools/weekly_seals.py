@@ -242,6 +242,67 @@ def _listing(get: Get, repository: str, workflow: str, query: str) -> list[dict[
     return _all(get, url, "workflow_runs")
 
 
+RECOVERIES = REPO / "docs/bench/seal-recoveries.json"
+
+
+def recovery_for(entry: Mapping[str, Any], week: str) -> dict[str, Any] | None:
+    """Return the single public, reviewed recovery record for a participant-week."""
+    if not RECOVERIES.is_file():
+        return None
+    records = json.loads(RECOVERIES.read_text(encoding="utf-8"))
+    found = [record for record in records if record["participant"] == entry["id"]
+             and record["week"] == week]  # fmt: skip
+    if len(found) > 1:
+        raise ValueError("more than one recovery named for a participant-week")
+    if not found:
+        return None
+    (record,) = found
+    ci = entry["ci"]
+    if (
+        record["repository"] != ci["repository"]
+        or record["workflow"] != ci["workflow"]
+        or record["branch"] != branch(entry)
+    ):
+        raise ValueError("recovery source is not the registered workflow and branch")
+    return dict(record)
+
+
+def original_has_weekly_report(entry: Mapping[str, Any], run: Mapping[str, Any], get: Get) -> bool:
+    """A missing/unreadable artifact is not interchangeable with a report that is absent."""
+    repository = entry["ci"]["repository"]
+    url = f"{API}/repos/{repository}/actions/runs/{run['id']}/artifacts?"
+    for artifact in _all(get, url, "artifacts", limit=5):
+        if not str(artifact.get("name", "")).startswith(ARTIFACT_PREFIX):
+            continue
+        if artifact.get("expired") or int(artifact["size_in_bytes"]) > MAX_ARTIFACT:
+            raise ValueError("cannot establish that the original has no weekly report")
+        data = get(artifact["archive_download_url"])
+        if len(data) > MAX_ARTIFACT:
+            raise ValueError("original canary archive exceeds the size limit")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            if REPORT in archive.namelist():
+                return True
+    return False
+
+
+def can_recover_grey(
+    recovery: Mapping[str, Any] | None, seals: Path, week: str, previous: bytes
+) -> bool:
+    """Only supersede a grey no-report record tied to the kept original run."""
+    if recovery is None:
+        return False
+    first = seals / "first-runs" / f"{week}.json"
+    if not first.is_file() or json.loads(first.read_text()).get("run") != recovery["original_run"]:
+        return False
+    kept = json.loads(previous)
+    why = kept.get("why_grey", "")
+    return (
+        kept.get("status") == "GREY" and "evidence" not in kept
+        and why.startswith(f"the run of {week} does not count: the run that counts (")
+        and why.endswith(f") gives no report of {week}")
+    )  # fmt: skip
+
+
 def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
                 ) -> tuple[dict[str, Any] | None, str, list[dict[str, Any]]]:  # fmt: skip
     """The run that counts for *week*, why there is none yet, and the week's later runs.
@@ -298,6 +359,21 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
         return None, f"the run that counts for {week} has not finished", later
     if run.get("run_attempt", 1) != 1:
         raise Final("the run that counts was run again: only its first attempt counts")
+    recovery = recovery_for(entry, week)
+    if recovery is not None and run["id"] == recovery["original_run"]:
+        if not later:
+            return None, "the designated infrastructure recovery has not been listed", later
+        retry = later[0]
+        if retry["id"] != recovery["replacement_run"] or (
+            retry.get("head_sha") != recovery["replacement_sha"]
+        ):
+            raise Final("the first later run does not match the designated infrastructure recovery")
+        if retry.get("status") != "completed":
+            return None, "the designated infrastructure recovery has not finished", later
+        if retry.get("run_attempt") != 1:
+            raise Final("the designated infrastructure recovery was run again")
+        if not original_has_weekly_report(entry, run, get):
+            return retry, "", later[1:]
     return run, "", later
 
 
@@ -524,8 +600,15 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
         took_part_before = seals.is_dir() and any(seals.glob("*-W*.json"))
         repository = entry["ci"]["repository"]
         kept_path = seals / f"{week}.json"
-        if kept_path.is_file():
-            # A seal of the week, judged or grey, is final: later runs are listed only.
+        try:
+            recovery = recovery_for(entry, week)
+        except (KeyError, OSError, ValueError) as exc:
+            print(f"{entry['id']}: invalid infrastructure recovery record: {exc}")
+            continue
+        previous = kept_path.read_bytes() if kept_path.is_file() else None
+        recover_grey = previous is not None and can_recover_grey(recovery, seals, week, previous)
+        if previous is not None and not recover_grey:
+            # An issued verdict is final; only a documented no-report incident can recover.
             kept = json.loads(kept_path.read_text())
             try:
                 _, _, later = counted_run(entry, week, get, seals)
@@ -572,6 +655,12 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
                         "report_sha256": hashlib.sha256(body).hexdigest(),
                         "attested": True,
                     }
+                    if recovery is not None and run["id"] == recovery["replacement_run"]:
+                        original_id = recovery["original_run"]
+                        seal["evidence"]["recovery_of"] = (
+                            f"https://github.com/{repository}/actions/runs/{original_id}"
+                        )
+                        seal["evidence"]["recovery_incident"] = recovery["incident"]
                     if later:
                         seal["later_runs"] = [
                             {"run": f"https://github.com/{repository}/actions/runs/{r['id']}",
@@ -581,6 +670,15 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
             final = str(exc)
         except Exception as exc:  # noqa: BLE001 - one system's trouble stops no other's seal
             seal, why = None, f"its runs could not be read: {type(exc).__name__}"
+        if recover_grey:
+            if seal is None or "recovery_of" not in seal["evidence"]:
+                print(f"{entry['id']}: keeps the original grey record: {final or why}")
+                continue
+            assert previous is not None
+            archive = seals / "recovery-history" / f"{week}-original.json"
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            if not archive.exists():
+                archive.write_bytes(previous)
         if final:
             # The week's run does not count, and no later one will: grey, for good, with
             # why (audit round 2: not "no seal yet" every day).

@@ -1,0 +1,1 @@
+- Enrolled gates can use one publicly reviewed recovery for documented ADC infrastructure failures that prevented a weekly report, without changing attestations or scoring.

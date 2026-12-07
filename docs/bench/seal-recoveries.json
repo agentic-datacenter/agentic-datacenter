@@ -1,0 +1,16 @@
+[
+  {
+    "participant": "remora",
+    "week": "2026-W50",
+    "repository": "darklordVirtual/REMORA-research",
+    "workflow": "agentic-datacenter.yml",
+    "branch": "dev",
+    "original_run": 47749168856,
+    "replacement_run": 47789994387,
+    "replacement_sha": "103851529aefcbc94f5e86ca36fe9859e6e4310f",
+    "incident": "https://github.com/agentic-datacenter/agentic-datacenter/issues/267",
+    "designation": "https://github.com/agentic-datacenter/agentic-datacenter/pull/265",
+    "correction": "https://github.com/darklordVirtual/REMORA-research/pull/1293",
+    "cause": "The OP-03 canary window ended immediately before ADC's required cooling-loss event; weekly reporting and attestation were skipped."
+  }
+]
