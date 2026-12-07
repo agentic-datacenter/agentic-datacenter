@@ -65,6 +65,8 @@ Results on your own facility are never ranked ([fairness](docs/bench/FAIRNESS.md
 
 ## Trust and licensing
 
+For research use, see [FORCE11 citation guidance](CONTRIBUTING.md#research-citation-and-attribution) and [CITATION.cff](CITATION.cff).
+
 Simulation only: nothing connects to real equipment. The reference facility is generic and not calibrated against a real data center, and a result shows how a decision plays out in this model, not at your site. Sources and their limits are in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Source-available under the [Business Source License 1.1](LICENSE): development, testing, evaluation, demonstration and research are free. Production use needs a [commercial licence](COMMERCIAL_LICENSING.md), which also says what is offered under agreement. The examples are MIT, and so are the wire format, the rule for signed mandates and its test vectors ([what is free to copy](docs/reference/LICENSE)). A scenario someone outside proposes is CC-BY-4.0. The IEC 61850 package is GPLv3, and each registry entry keeps the terms of its source. Commercial agreements never buy a benchmark result.
