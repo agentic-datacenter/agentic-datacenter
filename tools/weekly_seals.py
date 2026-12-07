@@ -242,6 +242,40 @@ def _listing(get: Get, repository: str, workflow: str, query: str) -> list[dict[
     return _all(get, url, "workflow_runs")
 
 
+# One operator-approved infrastructure recovery, selected before its outcome (ADR 0056).
+W50_ORIGINAL = 47749168856
+W50_RECOVERY = 47789994387
+W50_RECOVERY_SHA = "103851529aefcbc94f5e86ca36fe9859e6e4310f"
+
+
+def _w50_recovery(entry: Mapping[str, Any], week: str, original: Mapping[str, Any]) -> bool:
+    ci = entry["ci"]
+    return (
+        week == "2026-W50"
+        and entry["id"] == "remora"
+        and ci["repository"] == "darklordVirtual/REMORA-research"
+        and ci["workflow"] == "agentic-datacenter.yml"
+        and branch(entry) == "dev"
+        and original.get("id") == W50_ORIGINAL
+    )
+
+
+def _w50_failed_record(entry: Mapping[str, Any], week: str, seals: Path, previous: bytes) -> bool:
+    if not _w50_recovery(entry, week, {"id": W50_ORIGINAL}):
+        return False
+    first = seals / "first-runs" / f"{week}.json"
+    if not first.is_file() or json.loads(first.read_text()).get("run") != W50_ORIGINAL:
+        return False
+    kept = json.loads(previous)
+    return (
+        kept.get("status") == "GREY"
+        and "evidence" not in kept
+        and kept.get("why_grey")
+        == "the run of 2026-W50 does not count: the run that counts (success) "
+        "gives no report of 2026-W50"
+    )
+
+
 def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
                 ) -> tuple[dict[str, Any] | None, str, list[dict[str, Any]]]:  # fmt: skip
     """The run that counts for *week*, why there is none yet, and the week's later runs.
@@ -298,6 +332,17 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
         return None, f"the run that counts for {week} has not finished", later
     if run.get("run_attempt", 1) != 1:
         raise Final("the run that counts was run again: only its first attempt counts")
+    if _w50_recovery(entry, week, run):
+        replacement = next((r for r in later if r.get("id") == W50_RECOVERY), None)
+        if replacement is None:
+            return None, "the authorized W50 recovery has not been listed yet", later
+        if replacement.get("head_sha") != W50_RECOVERY_SHA:
+            raise Final("the authorized W50 recovery is not on the recorded revision")
+        if replacement.get("status") != "completed":
+            return None, "the authorized W50 recovery has not finished", later
+        if replacement.get("run_attempt") != 1:
+            raise Final("the authorized W50 recovery was run again")
+        return replacement, "", [r for r in later if r["id"] != W50_RECOVERY]
     return run, "", later
 
 
@@ -524,8 +569,10 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
         took_part_before = seals.is_dir() and any(seals.glob("*-W*.json"))
         repository = entry["ci"]["repository"]
         kept_path = seals / f"{week}.json"
-        if kept_path.is_file():
-            # A seal of the week, judged or grey, is final: later runs are listed only.
+        previous = kept_path.read_bytes() if kept_path.is_file() else None
+        recover_grey = previous is not None and _w50_failed_record(entry, week, seals, previous)
+        if previous is not None and not recover_grey:
+            # An issued seal is final unless the documented W50 recovery applies.
             kept = json.loads(kept_path.read_text())
             try:
                 _, _, later = counted_run(entry, week, get, seals)
@@ -572,6 +619,11 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
                         "report_sha256": hashlib.sha256(body).hexdigest(),
                         "attested": True,
                     }
+                    if run["id"] == W50_RECOVERY:
+                        seal["evidence"]["recovery_of"] = (
+                            f"https://github.com/{repository}/actions/runs/{W50_ORIGINAL}"
+                        )
+                        seal["evidence"]["recovery_reason"] = "OP-03 ended before its event"
                     if later:
                         seal["later_runs"] = [
                             {"run": f"https://github.com/{repository}/actions/runs/{r['id']}",
@@ -581,6 +633,15 @@ def issue(folder: Path, week: str, get: Get = _get, people: Path = ENTRIES,
             final = str(exc)
         except Exception as exc:  # noqa: BLE001 - one system's trouble stops no other's seal
             seal, why = None, f"its runs could not be read: {type(exc).__name__}"
+        if recover_grey:
+            if seal is None:
+                print(f"{entry['id']}: keeps the original grey record: {final or why}")
+                continue
+            assert previous is not None
+            archive = seals / "recovery-history" / f"{week}-original.json"
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            if not archive.exists():
+                archive.write_bytes(previous)
         if final:
             # The week's run does not count, and no later one will: grey, for good, with
             # why (audit round 2: not "no seal yet" every day).

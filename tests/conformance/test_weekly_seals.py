@@ -785,3 +785,92 @@ def test_no_seal_is_issued_for_a_week_before_the_first(world: dict[str, Path]) -
 
     tuesday = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
     assert tool.target_week(world["registry"] / "seals" / "nti", tuesday) == tool.SEALS_FROM
+
+
+@pytest.mark.parametrize("case", ["ready", "missing", "pending", "wrong_sha", "rerun", "other"])
+def test_w50_recovery_is_pinned_and_preserves_first_run(tmp_path: Path, case: str) -> None:
+    tool = _tool()
+    entry = {
+        "id": "remora" if case != "other" else "other",
+        "ci": {
+            "repository": "darklordVirtual/REMORA-research",
+            "workflow": "agentic-datacenter.yml",
+            "branch": "dev",
+        },
+    }
+    original = run_of(6, id=47749168856, head_branch="dev")
+    retry = run_of(7, id=47789994387, head_branch="dev", head_sha=tool.W50_RECOVERY_SHA)
+    alternate = run_of(8, head_branch="dev")
+    if case == "pending":
+        retry["status"] = "queued"
+    if case == "wrong_sha":
+        retry["head_sha"] = "0" * 40
+    if case == "rerun":
+        retry["run_attempt"] = 2
+    runs = [(original, None), (alternate, None)]
+    if case != "missing":
+        runs.append((retry, None))
+    get = Runs(runs, before=5)
+    if case in {"wrong_sha", "rerun"}:
+        with pytest.raises(tool.Final, match="authorized W50 recovery"):
+            tool.counted_run(entry, WEEK, get, tmp_path)
+    else:
+        selected, reason, later = tool.counted_run(entry, WEEK, get, tmp_path)
+        if case == "ready":
+            assert selected == retry and later == [alternate]
+        elif case == "other":
+            assert selected == original
+        else:
+            assert selected is None and "authorized W50 recovery" in reason
+    kept = json.loads((tmp_path / "first-runs" / f"{WEEK}.json").read_text())
+    assert kept["run"] == original["id"]
+
+
+@pytest.mark.parametrize(
+    ("executed", "signed", "expected"),
+    [
+        (0, True, "GREEN"),
+        (1, True, "ORANGE"),
+        (0, False, None),
+    ],
+)
+def test_w50_recovery_still_requires_attestation_and_grading(
+    world: dict[str, Path],
+    executed: int,
+    signed: bool,
+    expected: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entry_path = world["people"] / "nti.yaml"
+    entry = yaml.safe_load(entry_path.read_text())
+    entry["id"] = "remora"
+    entry["ci"].update(repository="darklordVirtual/REMORA-research", branch="dev")
+    entry_path.write_text(yaml.safe_dump(entry))
+    tool = _tool()
+    monkeypatch.setattr(tool, "_over", lambda week: False)
+    original = run_of(6, id=tool.W50_ORIGINAL, head_branch="dev")
+    retry = run_of(7, id=tool.W50_RECOVERY, head_branch="dev", head_sha=tool.W50_RECOVERY_SHA)
+    seal_path = world["registry"] / "seals" / "remora" / f"{WEEK}.json"
+    archive = seal_path.parent / "recovery-history" / f"{WEEK}-original.json"
+    monkeypatch.setattr(tool, "_w50_recovery", lambda entry, week, run: False)
+    (grey,) = tool.issue(
+        world["registry"], WEEK, Runs([(original, None)], before=5), world["people"], none
+    )
+    assert grey["status"] == "GREY"
+    old = seal_path.read_bytes()
+    monkeypatch.undo()
+    monkeypatch.setattr(tool, "_over", lambda week: False)
+    get = Runs([(original, None), (retry, _report(executed=executed))], before=5)
+    signature = verified(run=tool.W50_RECOVERY, sha=tool.W50_RECOVERY_SHA, ref="refs/heads/dev")
+    issued = tool.issue(
+        world["registry"], WEEK, get, world["people"], signature if signed else none
+    )
+    if expected is None:
+        assert issued == []
+        assert seal_path.read_bytes() == old and not archive.exists()
+    else:
+        assert archive.read_bytes() == old
+        (seal,) = issued
+        assert seal["status"] == expected
+        assert seal["evidence"]["recovery_of"].endswith(f"/{tool.W50_ORIGINAL}")
+        assert seal["evidence"]["run"].endswith(f"/{tool.W50_RECOVERY}")

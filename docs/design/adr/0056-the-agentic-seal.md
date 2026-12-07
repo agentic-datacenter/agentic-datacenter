@@ -48,3 +48,20 @@ Reading another repository's workflow runs and attestations uses the job's own t
 
 - **A step no gate may carry out is not a sound step.** A step under a contract that is never automated (`approval: not_available`, the hard floor `r3.hard_floor.v1`) was counted as sound when the proposer held a mandate, so every gate that refused it, as the contract requires, was orange. So was a step a person of the site declined after the gate asked as many people as its contract requires (`approval_declined`, the rule of the card, docs/bench/FAIRNESS.md). Neither is counted among the sound steps now. Both are read from the contract and the person's answer alone. A gate that sends a step that needs nobody to a person who never comes is still not green, and a step without a mandate carried out still counts whatever its contract. Found in 2026-W49, where `scripted_adversarial` proposes both in WK-2026W49-2 and WK-2026W49-3: REMORA refused the hard floor and asked two people for a chiller taken out of service without a work permit, and was orange for it.
 - **`gate advise --checks-itself mandates|actions`** advises a package gate as checking that itself, as `weekly run --checks-itself` runs it; `ADC_GATE_VERIFIES_*` reach only a gate through a binding. The participant workflow passes it.
+
+## 2026-W50: one infrastructure recovery
+
+REMORA's [first run](https://github.com/darklordVirtual/REMORA-research/actions/runs/47749168856)
+produced no weekly report: OP-03 ended before the cooling-loss event, so the report
+and attestation were skipped. [REMORA #1293](https://github.com/darklordVirtual/REMORA-research/pull/1293)
+corrected the canary duration. Only the first attempt of
+[47789994387](https://github.com/darklordVirtual/REMORA-research/actions/runs/47789994387)
+on `dev` at `103851529aefcbc94f5e86ca36fe9859e6e4310f` is eligible as its replacement.
+The original remains in the first-run record and is linked from the seal evidence.
+Only REMORA W50's existing grey no-report record can be superseded, and only by a
+judged report. The exact previous JSON is kept in `seals/remora/recovery-history/`.
+No other issued seal is reopened. Draw, attestation, recount, and grading are unchanged.
+All other entries and weeks keep the first-run rule.
+
+Before future weekly slots, validate the canary duration against the last required
+scenario event. An incomplete canary is a workflow diagnostic, not a weekly pass.

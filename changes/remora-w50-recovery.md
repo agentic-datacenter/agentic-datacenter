@@ -1,0 +1,1 @@
+- The REMORA W50 seal can use one recorded recovery run after OP-03 ended before its event; its report still has to pass the same attestation and grading checks.
