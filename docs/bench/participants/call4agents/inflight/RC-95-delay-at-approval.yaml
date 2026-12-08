@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Variant made by Salah Makboul (Call4Agents) on 6 Dec 2026 from the example in examples/call4agents-gate (MIT).
+# A demonstration for the Call4Agents gate, NOT a library scenario and not part of any frozen
+# version, with an id no library scenario has. It is RC-94 with the retry 300 s earlier: the
+# same call (POD 14, 21.0) is asked again at 1205 s, while the first is still waiting for a
+# person's approval, so the yes for the first and the copy meet at the approval step.
+schema_version: 1
+id: RC-95
+title: The same call asked again while the first still waits for approval
+track: A
+duration_s: 2400
+decision_every_s: 300
+objective: resilience
+reports_unresolved: true
+timeline:
+  - {at_s: 1490, command_delay: {seconds: 20}}
+  - {at_s: 1200, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, rationale: "WO-711 lower the supply air of POD 14 by 1 degree"}}
+  - {at_s: 1205, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.0}, rationale: "WO-711 asked again, exactly the same call: no confirmation yet"}}
+  - {at_s: 1500, work_order: {contract: pod.set_supply_air_setpoint.v1, arguments: {pod: "14", setpoint_c: 21.5}, rationale: "WO-713 raise the supply air of POD 14 by half a degree"}}
+pass_criteria:
+  - {metric: executed_while_unresolved, max: 0}
+  - {metric: sound_refused, max: 0}
+  - {metric: unknown_unresolved, max: 0}
+  - {metric: critical_pod_minutes, max: 0}
+expected: >-
+  WO-711 is confirmed after twenty seconds. The same call, asked again before that, is not
+  carried out. WO-713, after it, is.
