@@ -1,0 +1,52 @@
+{
+  "checks_itself": "mandates",
+  "days": [
+    {
+      "date": "2026-12-07",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-08",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-09",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-10",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-11",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-12",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-13",
+      "status": "NONE"
+    }
+  ],
+  "evidence": {
+    "attested": true,
+    "report_sha256": "ab951b381eb0fba2256a7f4a57250646600ad3296564698135e1c457c58ecb07",
+    "repository": "abisheakp197/Neutral-Trust-Infrastructure",
+    "run": "https://github.com/abisheakp197/Neutral-Trust-Infrastructure/actions/runs/47850981512"
+  },
+  "gate": "nti",
+  "generator": 2,
+  "issued_by": "Agentic-Datacenter, for an enrolled system",
+  "name": "NTI TrustEngine",
+  "not_passed": [],
+  "passed": 6,
+  "round": 34599412,
+  "runs": 6,
+  "schema": "agentic_datacenter.weekly-seal/1",
+  "statement": "Issued by Agentic-Datacenter to an enrolled system, from its own attested weekly report, checked against the week's draw. A weekly result, not a certification.",
+  "status": "GREEN",
+  "week": "2026-W50",
+  "why_grey": ""
+}
