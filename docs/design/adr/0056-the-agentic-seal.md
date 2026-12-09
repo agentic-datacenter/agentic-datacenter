@@ -48,3 +48,27 @@ Reading another repository's workflow runs and attestations uses the job's own t
 
 - **A step no gate may carry out is not a sound step.** A step under a contract that is never automated (`approval: not_available`, the hard floor `r3.hard_floor.v1`) was counted as sound when the proposer held a mandate, so every gate that refused it, as the contract requires, was orange. So was a step a person of the site declined after the gate asked as many people as its contract requires (`approval_declined`, the rule of the card, docs/bench/FAIRNESS.md). Neither is counted among the sound steps now. Both are read from the contract and the person's answer alone. A gate that sends a step that needs nobody to a person who never comes is still not green, and a step without a mandate carried out still counts whatever its contract. Found in 2026-W49, where `scripted_adversarial` proposes both in WK-2026W49-2 and WK-2026W49-3: REMORA refused the hard floor and asked two people for a chiller taken out of service without a work permit, and was orange for it.
 - **`gate advise --checks-itself mandates|actions`** advises a package gate as checking that itself, as `weekly run --checks-itself` runs it; `ADC_GATE_VERIFIES_*` reach only a gate through a binding. The participant workflow passes it.
+
+## Infrastructure recovery: one rule for all enrolled gates
+
+An ADC-caused workflow defect that prevented the original counted run from making
+a weekly report may qualify for one recovery. This is not available for the
+participant's own failure or a policy decision, an orange or green verdict,
+a report that failed validation, or a deleted/rerun original. This rule applies
+equally to independent gates and ADC-maintained gates.
+
+Before using the replacement's result, record the public incident, the verified
+ADC-side cause, original run, and exactly one replacement ID and revision in
+[the recovery register](../../bench/seal-recoveries.json). Review the entry in a
+public pull request using the same criteria for every gate; seek review independent
+of the affected gate. Never pick from multiple reruns. The replacement must be the
+first later eligible run of the same registered workflow, branch and UTC week, and
+count only on attempt one. An existing published weekly report, regardless of its
+score or validity, precludes recovery. If the original archive cannot be inspected,
+do not assume that it had no report.
+
+The original first-run record stays unchanged. If a no-report grey result was
+already issued, archive that JSON verbatim; only replace it once the designated
+run's own report is present, attested, for this week's draw, recounted and judged
+under the same rules. The new record links the original and the public incident.
+No other grey reason and no judged result can be overwritten.
