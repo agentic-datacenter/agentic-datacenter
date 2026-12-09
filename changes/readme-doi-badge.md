@@ -1,0 +1,1 @@
+- The README shows the Zenodo DOI badge under the one-line purpose, so the archived release is easy to find and cite.
