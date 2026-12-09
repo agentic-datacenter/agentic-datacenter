@@ -1,1 +1,1 @@
-- The daily generator's sixth plan, from 2026-12-08, covers OP-23 in the catalogue and the Dependabot updates of 2026-12-05 (#229) to its locked runtime dependencies. Both change what the generator reads, so they take effect together from a day that has not begun (ADR 0065).
+- The daily generator's sixth plan, from 2026-12-10, covers OP-23 in the catalogue and the Dependabot updates of 2026-12-05 (#229) to its locked runtime dependencies. Both change what the generator reads, so they take effect together from a day that has not begun (ADR 0065).
