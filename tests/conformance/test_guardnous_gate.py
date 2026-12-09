@@ -3,6 +3,7 @@
 GuardNous is not vendored: a stand-in policy with the same interface
 (``evaluate``, ``DEFAULT_RULES``, ``REVIEW``) is written to a temporary folder.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -13,7 +14,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 SERVER = REPO / "examples/guardnous-gate/server.py"
 
-STAND_IN = '''
+STAND_IN = """
 AUTO, REVIEW, TWO_PERSON = "auto", "review", "two_person"
 APPROVALS = {AUTO: 0, REVIEW: 1, TWO_PERSON: 2}
 DEFAULT_RULES = [{"name": "Pumps", "tier": TWO_PERSON, "paths": ["plant/pumps.*"]},
@@ -22,11 +23,13 @@ def evaluate(files, rules, default_tier, *, complete=True):
     order = [AUTO, REVIEW, TWO_PERSON]
     tiers = []
     for f in files:
-        hit = [r["tier"] for r in rules if any(f["path"].startswith(p.rstrip("*")) for p in r["paths"])]
+        hit = [r["tier"] for r in rules
+               if any(f["path"].startswith(p.rstrip("*")) for p in r["paths"])]
         tiers.append(max(hit, key=order.index) if hit else default_tier)
-    tier = max(tiers, key=order.index) if tiers else max(default_tier, REVIEW, key=order.index)
-    return {"tier": tier, "required_approvals": APPROVALS[tier], "reasons": ["stand-in"], "files": files}
-'''
+    tier = max(tiers, key=order.index) if tiers else REVIEW
+    return {"tier": tier, "required_approvals": APPROVALS[tier], "reasons": ["stand-in"],
+            "files": files}
+"""
 
 
 def load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, safety: str = "1"):
@@ -43,8 +46,14 @@ def load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, safety: str = "1"):
 
 
 def request(tags, **premises):
-    base = {"contract_known": True, "schema_errors": [], "bound_errors": [], "limit_errors": [],
-            "premises": [], "writes": [{"tag": t, "value": 1, "previous": 0} for t in tags]}
+    base = {
+        "contract_known": True,
+        "schema_errors": [],
+        "bound_errors": [],
+        "limit_errors": [],
+        "premises": [],
+        "writes": [{"tag": t, "value": 1, "previous": 0} for t in tags],
+    }
     return {"premises": {**base, **premises}}
 
 

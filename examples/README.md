@@ -20,6 +20,7 @@ Small gate examples and a facility to start your own from, and a recorded run of
 | `verifier/adapter.py` | A starter verifier (MIT, standard library only) that answers one case of the verification track. |
 | `python-gate/` | A gate as a Python package, found by Agentic-Datacenter through an entry point. |
 | `call4agents-gate/` | A Python gate that carries each allowed step out through [Call4Agents](https://github.com/salahmakboul/call4agents), an enrolled system: a step on a point whose last step has no known outcome is not carried out, and a signed exact step is carried out once. Needs `call4agents==0.8.0`. |
+| `guardnous-gate/` | An HTTP gate that asks [GuardNous](https://github.com/guardnous/guardnous)' change-gate policy how many people must approve a step. Loads that policy from a checkout named by `GUARDNOUS_SRC`; nothing of it is copied here. |
 | `byodc/` | A facility bundle: six PODs of three kinds on the generic plant (ADR 0033). Start your own facility from it. |
 | `llm-agent/` | The transcript of a run of a language-model agent, made by a scripted stand-in, that replays with no key (ADR 0035). |
 
