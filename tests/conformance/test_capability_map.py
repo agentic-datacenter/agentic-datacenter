@@ -80,7 +80,7 @@ def test_a_selection_runs_the_baseline_and_the_declared_and_says_why_the_rest_is
     assert "AD-11" not in chosen and "verifies_mandates" in left["AD-11"]
     assert sorted(chosen + list(left)) == sorted(ids), "every scenario is run or explained"
     only, rest = cm.select(ids, ["verifies_readings"], MAP)
-    assert only == ["OP-18"] and rest["OP-03"].startswith("baseline")
+    assert only == ["OP-18", "OP-23"] and rest["OP-03"].startswith("baseline")
 
 
 @pytest.mark.parametrize("sid", sorted(MAP))

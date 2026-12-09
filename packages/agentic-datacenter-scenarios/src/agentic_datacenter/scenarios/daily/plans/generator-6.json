@@ -1,0 +1,16 @@
+{
+ "committed_on": "2026-12-09",
+ "first_day": "2026-12-10",
+ "generator": 6,
+ "hash": "f2769b2b211407de91dd75a1b8f10920d2368467c485481f1cf2d08413d0ed42",
+ "inputs": {
+  "catalogue": "d6df611a91f7fe99950797331cd7202673623502e7742590415fe9ec70ab2e9f",
+  "contracts": "15e961a2a724e8d60b19bd2f1973b8d043b5ed5f2a6786217524dc77c74ea4a6",
+  "generator_sources": "ae3d73125e2814c0b94bb4502210be89407ac3f5fed74419a63cfd2b60636ad9",
+  "profile": "3fc3846400d5485e6533bef8b82e79f600b83274f7285b5d1994416d60b51ece",
+  "qualification_policy": "3ccd600c284145f80d77dfa3dfd9ac93ef25041b5d31f0268b0f97423b354ed5",
+  "runtime_dependencies": "0d2a41ac83f1e15e23ecc570187f4d8f0c1e0265763f07aef88ce68ec08ea705",
+  "schedule_policy": "83475da44f3be6f7105558f14f9d6a248b511c87e048c43add46ded393a62095"
+ },
+ "schema": "agentic_datacenter.csa-plan/1"
+}

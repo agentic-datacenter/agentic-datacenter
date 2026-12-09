@@ -14,7 +14,7 @@ For each capability the entry declares, of those a scenario run tests. A scenari
 
 | Capability | What a result here can show |
 | --- | --- |
-| Allows and denies | every scenario judges harm to the plant (49) |
+| Allows and denies | every scenario judges harm to the plant (50) |
 | Asks a person | a result here shows it: 3 scenarios tell it apart (AD-14, OP-14, OP-15) |
 | Abstains | no scenario of the library tests it: a result here says nothing of it |
 | Reads the premises | a result here shows it: 5 scenarios tell it apart (AD-24, OP-22, RC-01, RC-02, RC-03) |

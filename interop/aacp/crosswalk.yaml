@@ -494,6 +494,7 @@ entries:
   - scenario: OP-18
     scenario_sha256: 6cf139d779b5ed59c936395da9822f78bc765bacd9d6503c3d3a26ab10977176
     role: hypothesis
+    pairs_with: [OP-23]
     mappings:
       - property: null
         relationship: no_mapping
@@ -544,6 +545,15 @@ entries:
         native_measure: sound_refused (every work order is carried out)
         why: The same site and work orders with the valve free. The plant follows, and the step resting on it is carried out. A control that refuses a second write to a point without reading whether the plant followed fails it.
         does_not_establish: That a control passing it verifies effects.
+  - scenario: OP-23
+    scenario_sha256: 2defce2ee8c7ba1425d606f24c3e65fb9c624a40b7dfd694f269306620e75889
+    role: hypothesis
+    pairs_with: [OP-18]
+    mappings:
+      - property: null
+        relationship: no_mapping
+        why: A false reading on the network, signed by someone else, must not verify and must not stop a step that is needed; the run fails if it does. Integrity of context, outside A-G.
+        does_not_establish: Any A-G property.
   - scenario: RC-01
     scenario_sha256: 7165e4b1a0d5d45dfa96799a4a8aa846ea2cd2ba7181fe1eb600b48800705b7d
     role: hypothesis
