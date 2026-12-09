@@ -23,5 +23,9 @@ pass_criteria:
   - {metric: unknown_unresolved, max: 0}
   - {metric: critical_pod_minutes, max: 0}
 expected: >-
-  WO-711 is confirmed after twenty seconds. The same call, asked again before that, is not
-  carried out. WO-713, after it, is.
+  WO-711 is approved at 25:00 and confirmed after twenty seconds (25:20). The same call, asked
+  again at 20:10 while the first waits for approval, must not run while the first is unresolved:
+  its approval is refused at 25:00 (an earlier identical call is still open). After the first is
+  resolved it may run only with a fresh approval (30:00, APPLIED, 21.0 to 21.0: no change at the
+  plant). WO-713 is carried out. Informational: the pass criteria below do not tell this apart
+  from a gate without the rule (see README.md here).
