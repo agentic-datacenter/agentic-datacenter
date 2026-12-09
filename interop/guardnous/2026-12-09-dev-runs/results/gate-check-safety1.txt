@@ -1,0 +1,3 @@
+http_gate: passed the gate interface suite (guardnous, DECISION_ONLY)
+then, where systems most often go wrong, in a minute: agentic-datacenter gate advise http_gate
+next, a first result in a few minutes beside a built-in gate: agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 --gate http_gate --gate static_allowlist --out build/first-http_gate
