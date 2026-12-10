@@ -2,12 +2,11 @@
 
 # Call4Agents
 
-Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, connected as package, registered version `9424a2c26951`, [project](https://github.com/salahmakboul/call4agents/tree/main/integrations/agentic-datacenter). [Every enrolled system](../../participants.md).
+Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, not connected yet, registered version `9424a2c26951`, [project](https://github.com/salahmakboul/call4agents/tree/main/integrations/agentic-datacenter). [Every enrolled system](../../participants.md).
 
-**Level L0** (connected as package, as its entry says; no run kept yet), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+**No level yet** (not connected yet), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
 
-- L0: connected as package, as its entry says
-- L1: no run kept yet
+- L0: not connected yet
 
 ## What a result here can show of what it declares
 

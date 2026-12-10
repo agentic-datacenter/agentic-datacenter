@@ -10,13 +10,15 @@
 # `agentic-datacenter gate check call4agents`. "integrated: yes" below means that adapter
 # answers it; no result card measured any of it yet. Local runs of the in-flight variants
 # are kept in call4agents/inflight/ for information only: they are not a benchmark result.
+# Not connected yet: no participant workflow (agentic-datacenter.yml) runs this package in
+# the Call4Agents repository today, so the entry says not_yet until one does.
 # The example in examples/call4agents-gate is this project's, runs as call4agents_example,
 # and is not a result of Call4Agents.
 id: call4agents
 name: Call4Agents
 gate: call4agents
 version: 9424a2c26951db1a132f3e857a3dae3be8eabd1f
-connection: package
+connection: not_yet
 relation: independent
 provides:
 - decisions
