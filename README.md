@@ -4,6 +4,8 @@
 
 Simulate infrastructure. Evaluate decisions. Measure consequences.
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24954553.svg)](https://doi.org/10.5281/zenodo.24954553)
+
 <p align="center">
   <a href="docs/demo/result-report.md"><img src="docs/media/buttons/demo.svg" alt="Explore the demo: view a simulated result" width="320" height="52"></a>
 </p>
