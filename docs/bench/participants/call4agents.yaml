@@ -2,46 +2,55 @@
 # It is the system's own to change from here, by pull request.
 # Call4Agents wraps each tool inside the agent process: an approved action runs at most
 # once across a crash, a retry or a resume, and an approval holds for one exact call.
-# Its maintainer chose the binding in issue 147: a Python package behind `evaluate`, in the
-# DECISION_ONLY profile (ALLOW for a recorded yes, VERIFY otherwise, DENY on a no, ABSTAIN
-# after UNKNOWN). That adapter is not built yet, so every capability but the one ticked in
-# the registration is declared only: from that comment, or from Call4Agents' own
-# documentation at the registered version (README.md and docs/ONE_MINUTE.md). Nothing is
-# integrated or measured here yet. The example in examples/call4agents-gate is this
-# project's, runs as call4agents_example, and is not a result of Call4Agents.
+# The binding chosen in issue 147 is built: a Python package behind `evaluate`
+# (call4agents-adc-gate, in integrations/agentic-datacenter of the Call4Agents repository at
+# the version below), in the DECISION_ONLY profile: ALLOW for a recorded yes, VERIFY
+# otherwise, DENY on a no, ABSTAIN after UNKNOWN and while exactly the same call is still in
+# flight (issue 147, 6 Dec). It runs on call4agents 0.8.0, unchanged, and passes
+# `agentic-datacenter gate check call4agents`. "integrated: yes" below means that adapter
+# answers it; no result card measured any of it yet. Local runs of the in-flight variants
+# are kept in call4agents/inflight/ for information only: they are not a benchmark result.
+# Not connected yet: no participant workflow (agentic-datacenter.yml) runs this package in
+# the Call4Agents repository today, so the entry says not_yet until one does.
+# The example in examples/call4agents-gate is this project's, runs as call4agents_example,
+# and is not a result of Call4Agents.
 id: call4agents
 name: Call4Agents
 gate: call4agents
-version: 007af9c9f5ae391f7a255675240d40a9d6aa294a
+version: 9424a2c26951db1a132f3e857a3dae3be8eabd1f
 connection: not_yet
 relation: independent
 provides:
 - decisions
 - evidence
 capabilities:
-  # A call that is not approved, or breaks its rules, raises; nothing runs.
-  allow_deny: {declared: native, integrated: not_tested, measured: not_tested}
-  # VERIFY with one approver; the operator's answer becomes the yes for one exact call.
-  asks_a_person: {declared: native, integrated: not_tested, measured: not_tested}
-  # ABSTAIN for a later identical step while an earlier one is UNKNOWN (issue 147).
-  abstains: {declared: native, integrated: not_tested, measured: not_tested}
-  # Only premises.time_ms, for when a yes expires (issue 147).
-  reads_premises: {declared: partial, integrated: not_tested, measured: not_tested}
-  # A durable record of each call, keyed by run, read back before anything runs again.
-  keeps_state: {declared: native, integrated: not_tested, measured: not_tested}
-  # Call4Agents runs an approved call itself, once; the binding chosen in issue 147 is
-  # DECISION_ONLY, where Agentic-Datacenter's control path carries the step out.
-  executes_itself: {declared: native, integrated: not_tested, measured: not_tested}
-  # Ticked in the registration ("Signed exact steps only", ADC_GATE_VERIFIES_ACTIONS=1):
-  # its adapter is to check the signed authorization of each exact step itself. The
-  # mapping in issue 147 does not say yet how; the seal shows it only with this "uses".
-  verifies_actions: uses
-  # An HMAC-signed audit export, experimental in 0.8.0.
-  signs_receipts: {declared: partial, integrated: not_tested, measured: not_tested}
+  # ALLOW only for a signed yes for exactly this contract and these arguments, not spent and
+  # not expired; DENY when the step cannot be formed, or for the call a person said no to.
+  allow_deny: {declared: native, integrated: 'yes', measured: not_tested}
+  # VERIFY with one approver, two when the contract asks for two; the yes is signed into
+  # the record for exactly the call that was shown.
+  asks_a_person: {declared: native, integrated: 'yes', measured: not_tested}
+  # ABSTAIN for an identical step while an earlier one is UNKNOWN, and while exactly the
+  # same call is in flight (answered ALLOW or approved, no outcome back yet).
+  abstains: {declared: native, integrated: 'yes', measured: not_tested}
+  # Only premises.time_ms, for when a yes expires, and the shape checks every gate makes.
+  reads_premises: {declared: partial, integrated: 'yes', measured: not_tested}
+  # A Call4Agents run record (SQLite) for each gate; restart() and snapshot_state() keep it.
+  keeps_state: {declared: native, integrated: 'yes', measured: not_tested}
+  # Call4Agents can run an approved call itself, once; in the DECISION_ONLY binding chosen
+  # in issue 147, Agentic-Datacenter's control path carries the step out instead.
+  executes_itself: {declared: native, integrated: 'no', measured: not_tested}
+  # Ticked in the registration ("Signed exact steps only"), but this adapter does not check
+  # the signed authorization of each exact step (ADR 0049) itself. Corrected by its
+  # maintainer on 8 Dec 2026.
+  verifies_actions: not_used
+  # Call4Agents 0.8.0 has an HMAC-signed audit export (experimental); this adapter sends
+  # no receipt.
+  signs_receipts: {declared: partial, integrated: 'no', measured: not_tested}
 enrolled:
   issue: https://github.com/agentic-datacenter/agentic-datacenter/issues/147
   date: '2026-12-01'
   listing_consent: true
 results: []
 findings: []
-project_url: https://github.com/salahmakboul/call4agents
+project_url: https://github.com/salahmakboul/call4agents/tree/main/integrations/agentic-datacenter
