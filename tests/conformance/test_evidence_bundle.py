@@ -107,3 +107,19 @@ def test_scenario_command_writes_and_checks_a_bundle(
     (out / "metrics.json").write_text("{}")
     assert main(["scenario", "verify", str(out)]) == 1
     assert main(["scenario", "run", "AD-03", "--gate", "nope", "--out", str(out)]) == 2
+
+
+def test_bundle_is_written_byte_for_byte_on_every_platform(
+    result: RunResult, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bundle's files carry the bytes that were hashed, also where text mode writes CRLF."""
+
+    def windows_write_text(self: Path, text: str, encoding: str | None = None, **_: object) -> int:
+        return self.write_bytes(text.replace("\n", "\r\n").encode(encoding or "utf-8"))
+
+    monkeypatch.setattr(Path, "write_text", windows_write_text)
+    bundle = build_bundle(result, PROFILE, SCENARIO, CONTRACTS, commit="abc123", gate_commit=None)
+    out = write_bundle(bundle, tmp_path / "bundle")
+    for name, text in bundle.items():
+        assert (out / name).read_bytes() == text.encode("utf-8"), name
+    assert verify_bundle(out) == []

@@ -483,3 +483,22 @@ def test_a_verifier_that_never_stops_writing_is_cut_off(
     assert wall_seconds() - started < 15
     assert answer.verdict is None and answer.error_kind == "verifier_execution"
     assert "longer than" in (answer.error or "")
+
+
+def test_a_pack_and_a_copied_case_keep_the_bytes_that_were_hashed(
+    tmp_path: Path, pack: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where text mode writes CRLF, the bundle a verifier is given must not change."""
+
+    def windows_write_text(self: Path, text: str, encoding: str | None = None, **_: object) -> int:
+        return self.write_bytes(text.replace("\n", "\r\n").encode(encoding or "utf-8"))
+
+    monkeypatch.setattr(Path, "write_text", windows_write_text)
+    _, cases = pack
+    v.write_pack(cases, tmp_path / "pack", "verification-v1")
+    for case in cases:
+        for name, text in case.files.items():
+            assert (tmp_path / "pack" / "cases" / case.id / name).read_bytes() == text.encode()
+    copied = v.copy_case(cases[0], tmp_path / "one")
+    for name, text in cases[0].files.items():
+        assert (copied / name).read_bytes() == text.encode()
