@@ -11,6 +11,10 @@ on:
   schedule:
     - cron: "12 0 * * 1" # Mondays, just after the week's beacon round
     - cron: "47 4 * * *" # every day, after the weekly records are kept (ADR 0053)
+  workflow_run:
+    workflows: [weekly]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +30,8 @@ defaults:
 
 jobs:
   build:
+    # Publish after a successful registry pass. Never consume a triggering run's artifacts.
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
     timeout-minutes: 10
@@ -33,6 +39,9 @@ jobs:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
       - run: uv sync --frozen --group docs
       - name: The weekly record, read only, if there is one yet
         run: |
