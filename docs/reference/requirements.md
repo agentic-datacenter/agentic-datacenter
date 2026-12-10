@@ -215,7 +215,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-UX-008` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
 | `ADC-UX-009` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
 | `ADC-UX-010` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
-| `ADC-UX-011` | 14 | no | none | `tests/conformance/test_readme_experience.py`<br>`tests/scenario/test_report_evidence.py` |
+| `ADC-UX-011` | 14 | no | none | `tests/conformance/test_readme_experience.py`<br>`tests/scenario/test_executive_replay_coverage.py`<br>`tests/scenario/test_report_evidence.py` |
 | `ADC-UX-012` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
 | `ADC-UX-013` | 14 | no | none | none |
 | `ADC-UX-014` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
