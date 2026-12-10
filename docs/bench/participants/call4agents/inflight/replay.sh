@@ -6,7 +6,7 @@ set -euo pipefail
 unset VIRTUAL_ENV
 export LC_ALL=C
 
-ADC_CODE=37feb2eab9be2d0f3a062b7fe9fc8e6129dbba18
+ADC_CODE=3b6636f069fd77e6d3ed03cc1ba6bafde79db476
 BEFORE=2ce8a40422a305ad6f3e24b3ef1af49a639a4ba3
 AFTER=c0feb51c94fe4c7e9b16579533c1f00eb66fc363
 REPO=https://github.com/salahmakboul/call4agents
