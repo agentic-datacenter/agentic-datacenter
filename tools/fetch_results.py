@@ -232,7 +232,9 @@ def _earlier_unfinished(
     month = str(chosen.get("created_at", ""))[:7]
     chosen_order = (_number(chosen), int(chosen["id"]))
     pending = [
-        r for r in same_scope if str(r.get("created_at", ""))[:7] == month
+        r
+        for r in same_scope
+        if str(r.get("created_at", ""))[:7] == month
         and r.get("status") in UNDER_WAY
         and (_number(r), int(r["id"])) < chosen_order
     ]
@@ -343,7 +345,10 @@ def why_none(
     if _listed(entry, run_id):
         return f"the newest month's result is listed already (run {run_id})"
     if (pending := _earlier_unfinished(counted, chosen)) is not None:
-        link = pending.get("html_url") or f"https://github.com/{repository}/actions/runs/{pending['id']}"
+        link = (
+            pending.get("html_url")
+            or f"https://github.com/{repository}/actions/runs/{pending['id']}"
+        )
         return (f"an earlier run on {on} is under way ({pending.get('status')}): {link}. "
                 f"Waiting before reading run {run_id}; no other run is needed")  # fmt: skip
     return (f"run {run_id} has a result that is not listed yet; it is read on the next "

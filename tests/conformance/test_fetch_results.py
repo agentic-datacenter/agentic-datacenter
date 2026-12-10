@@ -469,9 +469,11 @@ def test_an_earlier_completed_run_without_report_does_not_block(world: dict) -> 
     earlier = _run(RUN - 1, 7, "2026-12-03T09:00:00Z", "workflow_dispatch")
     later = _run(RUN, 8, "2026-12-03T09:02:00Z", "workflow_dispatch")
     entry = yaml.safe_load(world["entry"].read_text())
-    [candidate] = fetch.candidates(entry, [later, earlier], {
-        fetch.LISTED: None, earlier["id"]: None, later["id"]: {"name": "a report"}
-    })
+    [candidate] = fetch.candidates(
+        entry,
+        [later, earlier],
+        {fetch.LISTED: None, earlier["id"]: None, later["id"]: {"name": "a report"}},
+    )
     assert candidate["run"]["id"] == later["id"]
 
 
