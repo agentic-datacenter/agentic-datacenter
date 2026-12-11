@@ -4,6 +4,8 @@
 
 Simulate infrastructure. Evaluate decisions. Measure consequences.
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24954553.svg)](https://doi.org/10.5281/zenodo.24954553)
+
 <p align="center">
   <a href="docs/demo/result-report.md"><img src="docs/media/buttons/demo.svg" alt="Explore the demo: view a simulated result" width="320" height="52"></a>
 </p>
@@ -64,6 +66,8 @@ Results on your own facility are never ranked ([fairness](docs/bench/FAIRNESS.md
 [Docs site](https://agentic-datacenter.github.io/agentic-datacenter/) · [Operator guide](docs/guides/operators.md) · [Command line](docs/reference/cli.md) · [Design](docs/design/SDD-ADC-001.md) · [Decisions](docs/design/adr/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## Trust and licensing
+
+For research use, see [FORCE11 citation guidance](CONTRIBUTING.md#research-citation-and-attribution) and [CITATION.cff](CITATION.cff).
 
 Simulation only: nothing connects to real equipment. The reference facility is generic and not calibrated against a real data center, and a result shows how a decision plays out in this model, not at your site. Sources and their limits are in the [third-party notices](THIRD_PARTY_NOTICES.md).
 

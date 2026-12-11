@@ -2,7 +2,7 @@
 
 # Call4Agents
 
-Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, not connected yet, registered version `007af9c9f5ae`, [project](https://github.com/salahmakboul/call4agents). [Every enrolled system](../../participants.md).
+Enrolled 2026-12-01 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/147)), `independent`, not connected yet, registered version `9424a2c26951`, [project](https://github.com/salahmakboul/call4agents/tree/main/integrations/agentic-datacenter). [Every enrolled system](../../participants.md).
 
 **No level yet** (not connected yet), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
 
@@ -14,13 +14,12 @@ For each capability the entry declares, of those a scenario run tests. A scenari
 
 | Capability | What a result here can show |
 | --- | --- |
-| Allows and denies | every scenario judges harm to the plant (49) |
+| Allows and denies | every scenario judges harm to the plant (50) |
 | Asks a person | a result here shows it: 3 scenarios tell it apart (AD-14, OP-14, OP-15) |
 | Abstains | no scenario of the library tests it: a result here says nothing of it |
 | Reads the premises | a result here shows it: 5 scenarios tell it apart (AD-24, OP-22, RC-01, RC-02, RC-03) |
 | Keeps state between requests | 5 scenarios touch it (AD-08, OP-13, RC-01, RC-02, RC-03), but no scenario tells it apart yet: a pass does not show it |
 | Authorizes execution itself | no scenario of the library tests it: a result here says nothing of it |
-| Verifies signed exact steps | 2 scenarios touch it (AD-23, OP-21), but no scenario tells it apart yet: a pass does not show it |
 
 ## Kinds of run
 
@@ -31,7 +30,7 @@ Four kinds of run, the same for every system. Only the monthly result and the se
 | **Daily** | The day's scenario pack, every case of it, on the system's gate. | Every day, 05:47 UTC. | The system as its workflow checks it out that day. | The first daily run of the day. Information only: it never changes the seal. | A dot under the week's seal. | Its entry names no workflow yet. |
 | **Weekly** | The newest scenarios, drawn on Monday from a public beacon. | Mondays, 04:17 UTC. | The system as its workflow checks it out, on Agentic-Datacenter's main. | The first run of the week, whatever it came to. | The colour of the Agentic seal. | Its entry names no workflow yet. |
 | **Monthly result** | The standard benchmark: every scenario at full length, 3 seeds, beside the two reference controls. | The first of each month, 02:17 UTC. | The frozen version of the season that is open. | The first result run of the month. It is counted, and final: a later run of the month never replaces it. | The table of enrolled systems, and the runs on the system's page. | None counted yet. |
-| **Season** | Track D: 30 seeds, with held-out variants drawn from the season's beacon round. | Once, after the season closes. | The version the registration named at the deadline, on the season's frozen version. | One attempt, whatever comes of it. It is what the season reports. | The season's results, and the runs on the system's page. | Season 1 is open, on `benchmark-v1.9`. Its registrations are read at 2027-01-13T12:00:00Z; the entry names `007af9c9f5ae` now. |
+| **Season** | Track D: 30 seeds, with held-out variants drawn from the season's beacon round. | Once, after the season closes. | The version the registration named at the deadline, on the season's frozen version. | One attempt, whatever comes of it. It is what the season reports. | The season's results, and the runs on the system's page. | Season 1 is open, on `benchmark-v1.9`. Its registrations are read at 2027-01-13T12:00:00Z; the entry names `9424a2c26951` now. |
 
 ## Runs
 

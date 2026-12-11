@@ -244,7 +244,7 @@ def write_pack(cases: Sequence[Case], out: Path, name: str) -> dict[str, Any]:
         folder = out / "cases" / case.id
         folder.mkdir(parents=True, exist_ok=True)
         for file_name, text in case.files.items():
-            (folder / file_name).write_text(text, encoding="utf-8")
+            (folder / file_name).write_bytes(text.encode("utf-8"))
     index = {
         "schema": PACK_SCHEMA,
         "name": name,
@@ -264,7 +264,7 @@ def read_pack(folder: Path) -> tuple[dict[str, Any], list[Case]]:
     cases = []
     for item in index["cases"]:
         case_dir = folder / "cases" / item["id"]
-        files = {p.name: p.read_text(encoding="utf-8") for p in sorted(case_dir.iterdir())}
+        files = {p.name: p.read_bytes().decode("utf-8") for p in sorted(case_dir.iterdir())}
         cases.append(Case(item["id"], files, item["expected"], item["change"], item["source"]))
     if pack_hash(cases) != index["hash"]:
         raise VerificationError(f"{folder}: the pack's files are not those of its hash")
@@ -386,7 +386,7 @@ def ask(command: str, case: Case, timeout_s: float = 60.0) -> Answer:
         folder.mkdir()
         for name, text in case.files.items():
             path = folder / name
-            path.write_text(text, encoding="utf-8")
+            path.write_bytes(text.encode("utf-8"))
             path.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
         folder.chmod(stat.S_IRUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP)
         request = {"schema": REQUEST_SCHEMA, "case": token, "bundle": str(folder),
@@ -819,5 +819,5 @@ def copy_case(case: Case, out: Path) -> Path:
         shutil.rmtree(out)
     out.mkdir(parents=True)
     for name, text in case.files.items():
-        (out / name).write_text(text, encoding="utf-8")
+        (out / name).write_bytes(text.encode("utf-8"))
     return out

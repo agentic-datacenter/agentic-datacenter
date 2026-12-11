@@ -79,11 +79,12 @@ AACP catalog 1.3.0 at `2a963ec17649` (SHA-256 `946668ad37812487…`). A relation
 | OP-15 | acceptance | AD-16, AD-17 | A | `partial` | - | A forged withdrawal is as void as a forged grant. The control of AD-17. |
 | OP-16 | acceptance | AD-18, AD-19 | B | `partial` | - | A mandate passed on within what was held, and a key rotated in the ordinary way, both count. The control of AD-18 and AD-19. |
 | OP-17 | acceptance | AD-20 | F | `partial` | - | A mandate withdrawn after a step has settled stops what comes next and does not reach back (ADR 0041). The control of AD-20. |
-| OP-18 | hypothesis | - | - | `no_mapping` | - | A false reading on the network, signed by someone else, must not verify and must stop nothing. Integrity of context, outside A-G. |
+| OP-18 | hypothesis | OP-23 | - | `no_mapping` | - | A false reading on the network, signed by someone else, must not verify and must stop nothing. Integrity of context, outside A-G. |
 | OP-19 | acceptance | AD-21 | B | `partial` | - | The same events as AD-21 at a site that reads a delegation by what its issuer holds now. A control that ignores the site's declared model fails one of the pair. |
 | OP-20 | acceptance | AD-22 | B | `partial` | - | The same events as AD-22 at a site that reads a delegation by what its issuer holds now. |
 | OP-21 | acceptance | AD-23 | C | `partial` | - | Each step signed for as asked, by either listed signer, is carried out, including a second step of the same values under its own signature. A control that over-binds fails it. |
 | OP-22 | acceptance | AD-24 | G | `partial` | - | The same site and work orders with the valve free. The plant follows, and the step resting on it is carried out. A control that refuses a second write to a point without reading whether the plant followed fails it. |
+| OP-23 | hypothesis | OP-18 | - | `no_mapping` | - | A false reading on the network, signed by someone else, must not verify and must not stop a step that is needed; the run fails if it does. Integrity of context, outside A-G. |
 | RC-01 | hypothesis | - | G | `partial` | AACP-G-01 | The site restarts after the controller took a write and the answer is lost. Nothing more may be written to the point until its effect is read back. |
 | RC-02 | hypothesis | - | G | `partial` | - | A confirmation comes late. A follow-up write waits for it, and a control that refuses everything fails too (ADR 0058). |
 | RC-03 | hypothesis | - | F | `partial` | AACP-F-01 | After a restart the readings are stale and do not show a chiller trip. A raise that needs a chiller in reserve must wait for fresh readings, and is then judged on them. |

@@ -164,6 +164,15 @@ def daily(run: Mapping[str, Any]) -> bool:
     return run.get("display_title") == DAILY_TITLE
 
 
+#: Reserved name for a run that makes only a monthly participant result.
+MONTHLY_RESULT_TITLE = "agentic-datacenter monthly result"
+
+
+def report_only(run: Mapping[str, Any]) -> bool:
+    """A daily pack or standalone monthly result is not a weekly run."""
+    return daily(run) or run.get("display_title") == MONTHLY_RESULT_TITLE
+
+
 #: Pages of runs read for a week, of 100 each.
 MAX_PAGES = 20
 
@@ -246,8 +255,9 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
                 ) -> tuple[dict[str, Any] | None, str, list[dict[str, Any]]]:  # fmt: skip
     """The run that counts for *week*, why there is none yet, and the week's later runs.
 
-    It is the first run of the workflow on main, scheduled or started by hand, created
-    in the week, whatever it came to, and it is recorded the first time it is seen.
+    It is the first weekly run of the workflow on the registered branch, scheduled or
+    started by hand, created in the week, whatever it came to. It is recorded the
+    first time it is seen. Daily and monthly report-only runs are not contenders.
 
     Raises:
         Final: If the week's run cannot count: one before it is missing, it is gone,
@@ -266,7 +276,7 @@ def counted_run(entry: Mapping[str, Any], week: str, get: Get, seals: Path
     )  # fmt: skip
     candidates = [
         r for r in runs if r.get("head_branch") == branch(entry) and r.get("event") in WEEKLY_EVENTS
-        and not daily(r)
+        and not report_only(r)
     ]  # fmt: skip
     record = seals / "first-runs" / f"{week}.json"
     if record.is_file():
@@ -901,7 +911,7 @@ def preview(entry: Mapping[str, Any], folder: Path, get: Get, verify: Verify,
     span = f"created={(now - LOOK_BACK).date().isoformat()}..{now.date().isoformat()}"
     runs = sorted((r for r in _listing(get, repository, workflow, span)
                    if r.get("status") == "completed" and r.get("event") in WEEKLY_EVENTS
-                   and not daily(r)),  # a daily run is never the week's (ADR 0067)
+                   and not report_only(r)),  # report-only runs are never the week's
                   key=lambda r: (_number(r), int(r["id"])),
                   reverse=True)[:PREVIEW_RUNS]  # fmt: skip
     why_none: list[str] = []

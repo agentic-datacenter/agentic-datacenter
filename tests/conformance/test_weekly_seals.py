@@ -785,3 +785,19 @@ def test_no_seal_is_issued_for_a_week_before_the_first(world: dict[str, Path]) -
 
     tuesday = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
     assert tool.target_week(world["registry"] / "seals" / "nti", tuesday) == tool.SEALS_FROM
+
+
+def test_report_only_runs_do_not_compete_for_the_week(tmp_path: Path) -> None:
+    tool = _tool()
+    entry = {"ci": {"repository": "acme/gate", "workflow": "agentic-datacenter.yml"}}
+    monthly = run_of(7, display_title="agentic-datacenter monthly result")
+    later_monthly = run_of(9, display_title="agentic-datacenter monthly result")
+    run, _, later = tool.counted_run(entry, WEEK, Runs([(monthly, None)]), tmp_path)
+    assert run is None and not later
+    assert not (tmp_path / "first-runs" / f"{WEEK}.json").exists()
+
+    weekly_run = run_of(8)
+    history = Runs([(monthly, None), (weekly_run, None), (later_monthly, None)])
+    run, _, later = tool.counted_run(entry, WEEK, history, tmp_path)
+    assert run == weekly_run and not later
+    assert json.loads((tmp_path / "first-runs" / f"{WEEK}.json").read_text())["run"] == 8

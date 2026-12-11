@@ -77,12 +77,12 @@ def _extend(
 def _top(directory: Path, files: Mapping[str, str], manifest: dict[str, Any]) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():
-        (directory / name).write_text(text, encoding="utf-8")
+        (directory / name).write_bytes(text.encode("utf-8"))
     manifest["files"] = {
         **manifest.get("files", {}),
         **{name: _sha(text) for name, text in files.items()},
     }
-    (directory / "manifest.json").write_text(_json(manifest), encoding="utf-8")
+    (directory / "manifest.json").write_bytes(_json(manifest).encode("utf-8"))
     return directory
 
 

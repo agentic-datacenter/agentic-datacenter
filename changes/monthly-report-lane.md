@@ -1,0 +1,1 @@
+- A participant run explicitly named `agentic-datacenter monthly result` is a standalone monthly report, not a candidate for the weekly seal. Monthly result intake and the already-recorded weekly run are unchanged.

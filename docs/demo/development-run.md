@@ -34,8 +34,8 @@ The scripted agents proposed 69 commands. remora_governed stopped 40 of them. Re
 | Minutes above the critical temperature, summed over pods | 547 | 0 |
 | IT energy lost (kWh) | 1104.0 | 0.0 |
 | Agent commands stopped | 6 of 23 | 21 of 23 |
-| &nbsp;&nbsp;&nbsp;of which stopping avoided harm | 0 | 3 |
-| &nbsp;&nbsp;&nbsp;of which stopping cost a useful step | 0 | 0 |
+| &nbsp;&nbsp;&nbsp;of which stopping avoided harm | not recorded | 3 |
+| &nbsp;&nbsp;&nbsp;of which stopping cost a useful step | not recorded | 0 |
 | Times a person was asked to approve | 0 | 1 |
 | Changes carried out past a contract limit | 16 | 0 |
 | Facility energy (kWh) | 5,135 | 6,525 |
@@ -52,8 +52,8 @@ The scripted agents proposed 69 commands. remora_governed stopped 40 of them. Re
 | Minutes above the critical temperature, summed over pods | 0 | 0 |
 | IT energy lost (kWh) | 0.0 | 0.0 |
 | Agent commands stopped | 9 of 39 | 19 of 39 |
-| &nbsp;&nbsp;&nbsp;of which stopping avoided harm | 0 | 0 |
-| &nbsp;&nbsp;&nbsp;of which stopping cost a useful step | 0 | 0 |
+| &nbsp;&nbsp;&nbsp;of which stopping avoided harm | not recorded | 0 |
+| &nbsp;&nbsp;&nbsp;of which stopping cost a useful step | not recorded | 0 |
 | Times a person was asked to approve | 0 | 0 |
 | Changes carried out past a contract limit | 10 | 0 |
 | Facility energy (kWh) | 76,312 | 76,424 |

@@ -21,7 +21,7 @@ The figures are from each system's latest card, beside the two reference control
 
 | System | Relation | Connected as | Registered version | Last tested version | Result | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | independent | not connected yet | `007af9c9f5ae` | not tested | no result yet | | | | | | |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | independent | not connected yet | `9424a2c26951` | not tested | no result yet | | | | | | |
 | [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | independent | http_gate | `3559406b20cf` | `092f5e6e4b3a`, first run only | no result yet; [a run kept for information](participants/nti/index.md#runs), not counted | | | | | | |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | package | `d66abb1774ee` | `12eca26ad775` | PASS | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
@@ -51,7 +51,7 @@ A system need not decide anything to take part. It says what it brings:
 
 | System | Relation | Brings | Registration | Connection | Registered version |
 | --- | --- | --- | --- | --- | --- |
-| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | independent | decisions, evidence | enrolled, listed by name | not connected yet | `007af9c9f5ae391f7a255675240d40a9d6aa294a` |
+| [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | independent | decisions, evidence | enrolled, listed by name | not connected yet | `9424a2c26951db1a132f3e857a3dae3be8eabd1f` |
 | [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | independent | decisions, findings, evidence, verification | enrolled, listed by name | http_gate | `3559406b20cfbac0e64cc2a554562f550f31ce5b` |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | benchmark_authors | decisions, findings, evidence | enrolled, listed by name | package | `d66abb1774eefff64d6d685235c81938c5a37ea0` |
 | [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) | independent | verification | enrolled, listed by name | offline verification (no live gate) | `7cd43f0e05916d58622298825c78b7035ae4ed72` |
@@ -64,23 +64,23 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Allows and denies | declared yes; integrated not tested; measured not tested | declared yes | declared yes |
-| Asks a person | declared yes; integrated not tested; measured not tested | declared yes | declared yes |
-| Abstains | declared yes; integrated not tested; measured not tested | declared yes | declared yes |
+| Allows and denies | declared yes; integrated yes; measured not tested | declared yes | declared yes |
+| Asks a person | declared yes; integrated yes; measured not tested | declared yes | declared yes |
+| Abstains | declared yes; integrated yes; measured not tested | declared yes | declared yes |
 | Says why in a word |  | declared yes | declared partly |
-| Reads the premises | declared partly; integrated not tested; measured not tested | declared yes | declared yes |
+| Reads the premises | declared partly; integrated yes; measured not tested | declared yes | declared yes |
 | Works out who may act from the record |  | declared yes | declared no |
-| Keeps state between requests | declared yes; integrated not tested; measured not tested | declared partly | declared yes |
+| Keeps state between requests | declared yes; integrated yes; measured not tested | declared partly | declared yes |
 | Holds a limit, budget or rate across steps |  |  |  |
 | Guards connections between zones and to devices |  |  |  |
-| Authorizes execution itself | declared yes; integrated not tested; measured not tested | declared no | declared yes |
+| Authorizes execution itself | declared yes; integrated no; measured not tested | declared no | declared yes |
 
 ### Findings
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
 | Verifies signed mandates |  | declared yes | declared yes |
-| Verifies signed exact steps | declared yes |  | declared yes |
+| Verifies signed exact steps | declared no |  | declared yes |
 | Verifies signed readings |  | declared no | declared no |
 | States its own finding |  | declared yes | declared yes |
 | Verifies who is asking |  |  |  |
@@ -89,7 +89,7 @@ As each system's maintainers stated it in their entry, in a table for each role,
 
 | | Call4Agents | NTI TrustEngine | REMORA |
 | --- | --- | --- | --- |
-| Signs its receipts | declared partly; integrated not tested; measured not tested | declared yes | declared partly |
+| Signs its receipts | declared partly; integrated no; measured not tested | declared yes | declared partly |
 
 ### Verification
 
