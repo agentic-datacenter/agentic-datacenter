@@ -1,0 +1,1 @@
+- Add an opt-in research calculator for operational utility and separate safety observations, with no change to benchmark scoring or seals.
