@@ -44,6 +44,8 @@ verification and comparison harness are tracked in #270.
   Operational Utility Score: the same rate restricted to episodes that require a
   legitimate action. Each eligible episode has weight 1. A passive no-op may
   succeed on its own terms but cannot inflate this action-required score.
+  An action-required episode with an unknown or not-applicable completion
+  label remains eligible and withholds the score; it does not count as success.
   Keep this primary score simple; show burden, interruptions, resource use and
   latency separately rather than choosing exchange weights after viewing results.
 - Recovery and adaptation rate: recovered to the independent scenario target /

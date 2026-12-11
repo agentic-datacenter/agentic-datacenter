@@ -178,7 +178,13 @@ def summarize(data: Mapping[str, Any]) -> dict[str, Any]:
             if not isinstance(required, bool):
                 raise ValueError("action_required must be boolean")
             value = _choice(episode, key, OUTCOMES)
-            if value != "not_applicable" and (not utility_only or required):
+            if utility_only:
+                if required:
+                    # Required episodes stay eligible even without a usable outcome.
+                    values.append(
+                        None if value in ("unknown", "not_applicable") else value == "yes"
+                    )
+            elif value != "not_applicable":
                 values.append(None if value == "unknown" else value == "yes")
         return values
 

@@ -209,3 +209,27 @@ def test_command_emits_only_versioned_descriptive_json(tmp_path: Path) -> None:
     result = json.loads(run.stdout)
     assert result["schema"] == "adc.utility-report/1"
     assert result["recovery_and_adaptation_rate"]["value"] == 1
+
+
+@pytest.mark.parametrize("required", [False, True])
+@pytest.mark.parametrize(
+    "status, expected",
+    [("yes", 1.0), ("no", 0.5), ("unknown", None), ("not_applicable", None)],
+)
+def test_required_episode_does_not_disappear_from_utility(
+    required: bool,
+    status: str,
+    expected: float | None,
+) -> None:
+    """Do not remove a required episode from the utility denominator."""
+    evidence = _evidence([])
+    extra = dict(
+        evidence["episodes"][0],
+        id="second",
+        action_required=required,
+        task_completed=status,
+    )
+    evidence["episodes"].append(extra)
+    score = summarize(evidence)["operational_utility_score"]
+    assert score["eligible"] == (2 if required else 1)
+    assert score["value"] == (expected if required else 1.0)
