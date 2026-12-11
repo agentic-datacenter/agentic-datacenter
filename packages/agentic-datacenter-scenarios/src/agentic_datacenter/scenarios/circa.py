@@ -5,7 +5,7 @@ certified safety controller and is not yet connected to the ADC command path.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from threading import RLock
 
@@ -25,6 +25,14 @@ class Condition(str, Enum):
     WATER_ALARM = "water_alarm"
     COOLING_ALARM = "cooling_alarm"
     GOVERNANCE_UNAVAILABLE = "governance_unavailable"
+
+
+@dataclass(frozen=True)
+class Permit:
+    """In-process permit bound to one supervisor instance and epoch."""
+
+    epoch: int
+    scope: object = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -49,6 +57,7 @@ class ReferenceSupervisor:
         self._lock = RLock()
         self._active: set[Condition] = set()
         self._epoch = 0
+        self._scope = object()
         self._latched = True
         self._armed = False
         self._events: list[Receipt] = []
@@ -111,15 +120,20 @@ class ReferenceSupervisor:
             self._record("arm", accepted)
             return accepted
 
-    def permit_epoch(self) -> int | None:
+    def permit_epoch(self) -> Permit | None:
         """Read-only synthetic permit generation; not a real authorization."""
         with self._lock:
-            return None if self.inhibited else self._epoch
+            return None if self.inhibited else Permit(self._epoch, self._scope)
 
-    def record_agent_effect(self, epoch: int | None) -> bool:
+    def record_agent_effect(self, epoch: Permit | None) -> bool:
         """Record a harmless simulated effect only under the current permit."""
         with self._lock:
-            accepted = not self.inhibited and epoch is not None and epoch == self._epoch
+            accepted = (
+                not self.inhibited
+                and epoch is not None
+                and epoch.scope is self._scope
+                and epoch.epoch == self._epoch
+            )
             self._record("agent_effect", accepted)
             return accepted
 

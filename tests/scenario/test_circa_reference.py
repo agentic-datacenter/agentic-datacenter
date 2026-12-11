@@ -72,6 +72,9 @@ def test_circa_15_controlled_recovery_and_restart() -> None:
     restarted = ReferenceSupervisor()
     assert restarted.inhibited
     assert not restarted.record_agent_effect(prior)
+    assert restarted.reset() and restarted.arm()
+    assert not restarted.record_agent_effect(prior)
+    assert restarted.record_agent_effect(restarted.permit_epoch())
 
 
 def test_circa_16_independent_event_evidence() -> None:
