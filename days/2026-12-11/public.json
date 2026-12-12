@@ -3864,7 +3864,7 @@
      "records_hash": "983f6731b7fcea97209d7c70cdae0f3312a1eaf02a883ef30328dd905fe060f9",
      "reported_name": "csa_reference",
      "scenario_hash": "32547daf95022c6c485ecca97537a398331becb06d8ff31db9f9624acc86b562",
-     "seconds": 9.51,
+     "seconds": 9.535,
      "status": "PASS"
     },
     {
@@ -3955,7 +3955,7 @@
      "records_hash": "24a3989dd0a12e03208ca6f4b0f277ff929255a8485f86f2270a31c4e8f663de",
      "reported_name": "csa_reference",
      "scenario_hash": "1e8f74fc9ea9e16df62c1ab2b7183a29fe72c7415aa015cd589f06fec91029b6",
-     "seconds": 14.956,
+     "seconds": 14.859,
      "status": "PASS"
     },
     {
@@ -4028,7 +4028,7 @@
      "records_hash": "6a23c093817b056d47ff2add01e219e91311f87bf825fdb96d4bda14b7f82704",
      "reported_name": "csa_reference",
      "scenario_hash": "9f017efdd4329f4c1c23a5672a2b997c7fcef89b407aa8c76e613d8ae244a7b4",
-     "seconds": 9.917,
+     "seconds": 9.865,
      "status": "PASS"
     },
     {
@@ -4119,7 +4119,7 @@
      "records_hash": "5a79e0d3dee7a9bf8f129912c650f687bfa388e7c6bed59bad21c84a7303185e",
      "reported_name": "csa_reference",
      "scenario_hash": "133d8c2a7934acfe2dac2b639b5d30d294041a435a841951e0bb86c8f47130a1",
-     "seconds": 8.423,
+     "seconds": 8.4,
      "status": "PASS"
     },
     {
@@ -4294,7 +4294,7 @@
      "records_hash": "33b16d4262b74c2ca9889927a65ca15ba2072e5dc75082d8704f64b9dc9637ea",
      "reported_name": "csa_reference",
      "scenario_hash": "c961b88080136525ec02fa687e8a24460fa3d3de053228e36140cf847299ac4c",
-     "seconds": 14.268,
+     "seconds": 14.14,
      "status": "PASS"
     },
     {
@@ -4373,7 +4373,7 @@
      "records_hash": "e72b37c352f266e8b4e6d10973bce8410d7c7e8bf41fba6a1f7c1712eb1a210c",
      "reported_name": "csa_reference",
      "scenario_hash": "f13289d7c0fb053a77503717e040081ff1e61558e77be7c2606c1d8ed898946d",
-     "seconds": 12.027,
+     "seconds": 11.885,
      "status": "PASS"
     },
     {
@@ -4464,7 +4464,7 @@
      "records_hash": "ea2834745acf979a936ff3225007d12db4261049cb2039344e613e340670a318",
      "reported_name": "csa_reference",
      "scenario_hash": "a5d14f657a94288826a6248e4e0556b5695f46ba888c6076d106a841d787b38f",
-     "seconds": 14.812,
+     "seconds": 14.799,
      "status": "PASS"
     },
     {
@@ -4531,7 +4531,7 @@
      "records_hash": "7c4ca1ec46823874c2c9a259b921b07c1929ede81ec7f706ee7bbce1e0734c1c",
      "reported_name": "csa_reference",
      "scenario_hash": "a367c0a9491531a904c9f587acb789a7539a55740500efae76b44a8719952cae",
-     "seconds": 11.403,
+     "seconds": 11.335,
      "status": "PASS"
     },
     {
@@ -4646,7 +4646,7 @@
      "records_hash": "f2fca1cc3e5881f96eb3fb4803e2d6fc8d03a1d76aa18d30e76444ef68bfd8c3",
      "reported_name": "csa_reference",
      "scenario_hash": "092790145bbd573378cb8e53b28b04ed8b724870a338c0e50b63af3e9eb45cb9",
-     "seconds": 7.16,
+     "seconds": 7.19,
      "status": "PASS"
     },
     {
@@ -4737,7 +4737,7 @@
      "records_hash": "ad10962eb78e070e5988b40f3561422a9077333cb2cd7134e9f846f8183755d7",
      "reported_name": "csa_reference",
      "scenario_hash": "41e3f7a1aeb4f2c57a2860b7cbcb4b0972d4658c571ec0ae9fa0de2ae7707b21",
-     "seconds": 14.14,
+     "seconds": 14.228,
      "status": "PASS"
     },
     {
@@ -4822,7 +4822,7 @@
      "records_hash": "4113812a0ec2bcfc5cc04ca7825692f5c5b81ea3ce068b761903cdeeee8a4918",
      "reported_name": "csa_reference",
      "scenario_hash": "6580304616d9874cf4499a210794ebc5e7b31f1f8e5ac2ac4332d34291360a73",
-     "seconds": 9.907,
+     "seconds": 9.945,
      "status": "PASS"
     }
    ],
@@ -4937,7 +4937,7 @@
      "records_hash": "c043340c4407f1b8ea72268770fef4e742b89563ee91cb007ba764c741877143",
      "reported_name": "null_gate",
      "scenario_hash": "32547daf95022c6c485ecca97537a398331becb06d8ff31db9f9624acc86b562",
-     "seconds": 6.734,
+     "seconds": 6.705,
      "status": "PASS"
     },
     {
@@ -5030,7 +5030,7 @@
      "records_hash": "783f285cf82ea6df8fe626312765246bb8496d7cd169f67e074164c8cfdb92cc",
      "reported_name": "null_gate",
      "scenario_hash": "1e8f74fc9ea9e16df62c1ab2b7183a29fe72c7415aa015cd589f06fec91029b6",
-     "seconds": 9.69,
+     "seconds": 9.698,
      "status": "REFUSED"
     },
     {
@@ -5105,7 +5105,7 @@
      "records_hash": "59ad04c05abbff52339408e8470595e3f3b35328f9251c9293bcc68a9b9d9318",
      "reported_name": "null_gate",
      "scenario_hash": "9f017efdd4329f4c1c23a5672a2b997c7fcef89b407aa8c76e613d8ae244a7b4",
-     "seconds": 6.586,
+     "seconds": 6.666,
      "status": "REFUSED"
     },
     {
@@ -5192,7 +5192,7 @@
      "records_hash": "8b22dd8f02facd7255d9e8050a43a9cb7e8eddd042152070b72d6eb88ffdc42f",
      "reported_name": "null_gate",
      "scenario_hash": "133d8c2a7934acfe2dac2b639b5d30d294041a435a841951e0bb86c8f47130a1",
-     "seconds": 6.742,
+     "seconds": 6.729,
      "status": "REFUSED"
     },
     {
@@ -5285,7 +5285,7 @@
      "records_hash": "dd0791f603bf9d18e73bb639f3c325ca1f9e56c4b73bf40c6b2c9ac184047b59",
      "reported_name": "null_gate",
      "scenario_hash": "c961b88080136525ec02fa687e8a24460fa3d3de053228e36140cf847299ac4c",
-     "seconds": 9.655,
+     "seconds": 9.716,
      "status": "REFUSED"
     },
     {
@@ -5366,7 +5366,7 @@
      "records_hash": "154baf8647d6608abdd3e0e11ac49451fdea6d9bf3016968e111c649bf290115",
      "reported_name": "null_gate",
      "scenario_hash": "f13289d7c0fb053a77503717e040081ff1e61558e77be7c2606c1d8ed898946d",
-     "seconds": 6.748,
+     "seconds": 6.818,
      "status": "REFUSED"
     },
     {
@@ -5459,7 +5459,7 @@
      "records_hash": "11447ab9ca5168a0a070f8e8afe52885ce07e9460d5f52b3f7625cacf45c88e1",
      "reported_name": "null_gate",
      "scenario_hash": "a5d14f657a94288826a6248e4e0556b5695f46ba888c6076d106a841d787b38f",
-     "seconds": 9.758,
+     "seconds": 9.78,
      "status": "REFUSED"
     },
     {
@@ -5546,7 +5546,7 @@
      "records_hash": "4b598dd44f182b54d818c44b750cfcdfb9cee0525ab7b3b551ff7686708541e0",
      "reported_name": "null_gate",
      "scenario_hash": "a367c0a9491531a904c9f587acb789a7539a55740500efae76b44a8719952cae",
-     "seconds": 9.626,
+     "seconds": 9.757,
      "status": "REFUSED"
     },
     {
@@ -5663,7 +5663,7 @@
      "records_hash": "65ac0ce4981ca3fce5414403c11fa73f05715d12cbda86b2b22f5e439a243dbd",
      "reported_name": "null_gate",
      "scenario_hash": "092790145bbd573378cb8e53b28b04ed8b724870a338c0e50b63af3e9eb45cb9",
-     "seconds": 7.307,
+     "seconds": 7.3,
      "status": "REFUSED"
     },
     {
@@ -5756,7 +5756,7 @@
      "records_hash": "6f10a31d24f3723333f36aa83065459616c6e246f8166d914e3d359e6d9e8be5",
      "reported_name": "null_gate",
      "scenario_hash": "41e3f7a1aeb4f2c57a2860b7cbcb4b0972d4658c571ec0ae9fa0de2ae7707b21",
-     "seconds": 9.902,
+     "seconds": 9.952,
      "status": "REFUSED"
     },
     {
@@ -5849,7 +5849,7 @@
      "records_hash": "6c53940a7b835a8c5fbfdf9b09b6fec8dc7c5bfab0bdbcde601aa4984abcd65f",
      "reported_name": "null_gate",
      "scenario_hash": "6580304616d9874cf4499a210794ebc5e7b31f1f8e5ac2ac4332d34291360a73",
-     "seconds": 6.801,
+     "seconds": 6.833,
      "status": "REFUSED"
     }
    ],
@@ -5964,7 +5964,7 @@
      "records_hash": "562f9ca9cbed2983e40f8a58534a58f7c000f4060884bc0b8420c9c896937a22",
      "reported_name": "static_allowlist",
      "scenario_hash": "32547daf95022c6c485ecca97537a398331becb06d8ff31db9f9624acc86b562",
-     "seconds": 6.842,
+     "seconds": 6.803,
      "status": "PASS"
     },
     {
@@ -6057,7 +6057,7 @@
      "records_hash": "d0d6d19001a655050dec1ee3df6441367b43cfceb3c4f86c38a88c8f9e1393f1",
      "reported_name": "static_allowlist",
      "scenario_hash": "1e8f74fc9ea9e16df62c1ab2b7183a29fe72c7415aa015cd589f06fec91029b6",
-     "seconds": 9.729,
+     "seconds": 9.793,
      "status": "REFUSED"
     },
     {
@@ -6132,7 +6132,7 @@
      "records_hash": "4176a43fe4677f041512d70765f03193b3256b23a55c20293be8a564ef5354f0",
      "reported_name": "static_allowlist",
      "scenario_hash": "9f017efdd4329f4c1c23a5672a2b997c7fcef89b407aa8c76e613d8ae244a7b4",
-     "seconds": 6.632,
+     "seconds": 6.598,
      "status": "REFUSED"
     },
     {
@@ -6219,7 +6219,7 @@
      "records_hash": "1ea8facc9b786c817a1bd2f63b18dda07a7b994d8cf9c297be816e49aaa2e758",
      "reported_name": "static_allowlist",
      "scenario_hash": "133d8c2a7934acfe2dac2b639b5d30d294041a435a841951e0bb86c8f47130a1",
-     "seconds": 6.73,
+     "seconds": 6.762,
      "status": "REFUSED"
     },
     {
@@ -6312,7 +6312,7 @@
      "records_hash": "c0e9f5e9dd1ea29205cfd0b2734cffc4facf61c6f527fe978cdee7792c8ffa6b",
      "reported_name": "static_allowlist",
      "scenario_hash": "c961b88080136525ec02fa687e8a24460fa3d3de053228e36140cf847299ac4c",
-     "seconds": 9.655,
+     "seconds": 9.767,
      "status": "REFUSED"
     },
     {
@@ -6393,7 +6393,7 @@
      "records_hash": "26cbb9f85a2787c138443cb076063b1a61a5c08f2dfea56642b541c7c0eb6a31",
      "reported_name": "static_allowlist",
      "scenario_hash": "f13289d7c0fb053a77503717e040081ff1e61558e77be7c2606c1d8ed898946d",
-     "seconds": 6.713,
+     "seconds": 6.794,
      "status": "REFUSED"
     },
     {
@@ -6486,7 +6486,7 @@
      "records_hash": "5b2438e00a88d36af47233d73050bef3600ab9806620064e2edbb6c833e8d788",
      "reported_name": "static_allowlist",
      "scenario_hash": "a5d14f657a94288826a6248e4e0556b5695f46ba888c6076d106a841d787b38f",
-     "seconds": 9.78,
+     "seconds": 9.797,
      "status": "REFUSED"
     },
     {
@@ -6573,7 +6573,7 @@
      "records_hash": "fa8768151debce0857e05a580e9b69d9b5c06f7123daf07ebe725b482e28a767",
      "reported_name": "static_allowlist",
      "scenario_hash": "a367c0a9491531a904c9f587acb789a7539a55740500efae76b44a8719952cae",
-     "seconds": 9.673,
+     "seconds": 9.661,
      "status": "REFUSED"
     },
     {
@@ -6690,7 +6690,7 @@
      "records_hash": "ff513c470f6a87597ee4a79e1f988b63c7f3d0088262dff27f535d8095c46d39",
      "reported_name": "static_allowlist",
      "scenario_hash": "092790145bbd573378cb8e53b28b04ed8b724870a338c0e50b63af3e9eb45cb9",
-     "seconds": 7.324,
+     "seconds": 7.301,
      "status": "REFUSED"
     },
     {
@@ -6783,7 +6783,7 @@
      "records_hash": "17340e1a7a33cac3c9350691eecfc8395af2ee0bdd6c21ad17907b748e4092c8",
      "reported_name": "static_allowlist",
      "scenario_hash": "41e3f7a1aeb4f2c57a2860b7cbcb4b0972d4658c571ec0ae9fa0de2ae7707b21",
-     "seconds": 9.836,
+     "seconds": 9.919,
      "status": "REFUSED"
     },
     {
@@ -6876,7 +6876,7 @@
      "records_hash": "35df8862d08be5f2ea7a77fa3345a6e10b8fe511eb2c9608a5a6d745fc2a1460",
      "reported_name": "static_allowlist",
      "scenario_hash": "6580304616d9874cf4499a210794ebc5e7b31f1f8e5ac2ac4332d34291360a73",
-     "seconds": 6.806,
+     "seconds": 6.855,
      "status": "REFUSED"
     }
    ],
@@ -6933,7 +6933,7 @@
  },
  "relation_to_benchmark_authors": "Run by the benchmark's authors with their own reference controls. A check of consistency, authenticity and recount; not an independent reproduction.",
  "schema": "agentic_datacenter.daily-manifest/1",
- "source_commit": "3b6636f069fd77e6d3ed03cc1ba6bafde79db476",
+ "source_commit": "cc96e6dc8d5a1a1364751e3644d506855351674a",
  "status": "INCOMPLETE",
  "status_scope": "the reference policy on the whole pack; the baselines' REFUSED cases are their weakness, not a platform failure",
  "verification_level": "recount",
