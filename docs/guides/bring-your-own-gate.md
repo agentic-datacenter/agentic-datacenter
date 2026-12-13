@@ -86,6 +86,20 @@ uv run agentic-datacenter gate check my_gate
 
 A result card is a simulation result. It is not a claim about a facility.
 
+## Cite a benchmark result in TRACE
+
+On 13 December 2026, AgenTrust merged [integration #438](https://github.com/agentrust-io/integrations/pull/438), maintained by `darklordVirtual`, in commit [`54dc930850e5a36a0a4dc1554ac3f310c7bb003a`](https://github.com/agentrust-io/integrations/commit/54dc930850e5a36a0a4dc1554ac3f310c7bb003a). The [integration and its instructions](https://github.com/agentrust-io/integrations/tree/54dc930850e5a36a0a4dc1554ac3f310c7bb003a/integrations/agentic-datacenter-benchmark) are listed as community tier, with the role `external-evidence-source`, tested against `agentrust-trace` 0.11.0 at merge. It is available to any gate, not just REMORA.
+
+A TRACE Trust Record may reference a published ADC benchmark by a `references` entry with `rel: "benchmark-result"`, a commit-pinned raw URL of `provenance.json` as `id`, its repository as `resolver`, and the record's SHA-256 as `digest`. The provenance record binds the result files, including `result_card.json`, to their hashes and records the benchmark and code version. The relation value is not registered in the TRACE specification.
+
+1. Run the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) on your repository's default branch to obtain an eligible frozen benchmark result and its GitHub artifact attestation.
+2. Publish the attested provenance record and result files unchanged at a fixed commit. Verify the attestation cryptographically with `gh attestation verify` as described in the upstream integration.
+3. Use the upstream `adc_reference.py make` command to construct the reference and include it in the Trust Record. Use `check` to resolve the digest and optionally check a listed file and the attestation metadata.
+
+The integration checks the cited bytes and their schema. Its optional attestation lookup checks the reported subject and workflow identity, not the cryptographic signature itself; use the separate signature verification step. For a concrete example, the upstream online test uses the [published REMORA benchmark provenance](https://raw.githubusercontent.com/agentic-datacenter/agentic-datacenter/d00a805e7f661ff083e29060a7198d0853bf4075/results/remora/benchmark-v1.7-statements-only/provenance.json). The upstream [review](https://github.com/agentrust-io/integrations/pull/438#pullrequestreview-6171937654) reports six passing hosted jobs across Python 3.11–3.13, including the published-record check.
+
+This is an optional way to cite evidence, not a TRACE conformance level, a Trust Record issuer, an ADC verifier-track enrollment, an endorsement of a particular gate, or independent validation of its behavior. A resolved reference does not change the validity of the Trust Record itself. ADC remains a simulation and its benchmark, scoring and enrollment rules do not change.
+
 ## Licence
 
 Whose a gate is, and what you may do with what is here. This is how the licences are meant; it is not legal advice.
