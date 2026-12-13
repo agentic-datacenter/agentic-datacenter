@@ -65,6 +65,10 @@ Results on your own facility are never ranked ([fairness](docs/bench/FAIRNESS.md
 
 [Docs site](https://agentic-datacenter.github.io/agentic-datacenter/) · [Operator guide](docs/guides/operators.md) · [Command line](docs/reference/cli.md) · [Design](docs/design/SDD-ADC-001.md) · [Decisions](docs/design/adr/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
+## External evidence integration: TRACE
+
+Agentic-Datacenter is listed in the AgenTrust integrations catalog as a [TRACE external evidence source](https://github.com/agentrust-io/integrations/tree/54dc930850e5a36a0a4dc1554ac3f310c7bb003a/integrations/agentic-datacenter-benchmark) (community tier, merged [13 December 2026](https://github.com/agentrust-io/integrations/pull/438)). A TRACE Trust Record can cite a published ADC benchmark result by its commit-pinned provenance record and SHA-256 digest. Any governance gate with an eligible published ADC result can use the integration. See [how to cite a result in TRACE](docs/guides/bring-your-own-gate.md#cite-a-benchmark-result-in-trace). The listing is not TRACE certification or independent validation of benchmark outcomes.
+
 ## Trust and licensing
 
 For research use, see [FORCE11 citation guidance](CONTRIBUTING.md#research-citation-and-attribution) and [CITATION.cff](CITATION.cff).
