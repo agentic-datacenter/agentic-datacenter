@@ -36,6 +36,8 @@ Running it to develop, test, evaluate or benchmark your system is free under the
 - **[Propose a scenario](guides/propose-a-scenario.md):** say in words what should be tested, or write the file and try it.
 - **[Bring your governance](guides/bring-your-own-gate.md):** test your own safety control, then enter the [public test](bench/PUBLIC_TEST.md) ([how the benchmark works](bench/HOW-IT-WORKS.md)). Maintainers: [what you get](guides/for-governance-maintainers.md), and a workflow that keeps testing your system as this project grows.
 
+**External evidence:** ADC is listed as a [community TRACE external evidence source](https://github.com/agentrust-io/integrations/tree/54dc930850e5a36a0a4dc1554ac3f310c7bb003a/integrations/agentic-datacenter-benchmark). [Cite a published benchmark result in a TRACE Trust Record](guides/bring-your-own-gate.md#cite-a-benchmark-result-in-trace).
+
 Agentic-Datacenter never connects to real equipment, and makes no claim of IEC 62443 certification.
 
 ## What else is here
