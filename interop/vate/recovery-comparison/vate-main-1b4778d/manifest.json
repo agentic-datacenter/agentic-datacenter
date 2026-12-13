@@ -1,0 +1,45 @@
+{
+  "schema": "adc-vate-expectations-v1",
+  "subject": "recovery-comparison",
+  "subject_repository": "https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope",
+  "subject_commit": "1b4778d3752c56dc0e4ef4e1bc8f1b5877f40c09",
+  "subject_path": "reference/runtime-key-recovery/fixtures/recovery-comparison",
+  "capability_condition": "a reader that verifies both ES256 and ML-DSA-65",
+  "contains_results": false,
+  "sources": {
+    "corpus_manifest": {
+      "path": "reference/runtime-key-recovery/fixtures/recovery-comparison/manifest.json",
+      "sha256": "0f7b71190bf3d1ce53895abd6ec2e6771f3de7d490c33e4e3a42a6f5135bca92"
+    },
+    "corpus_mapping": {
+      "path": "reference/runtime-key-recovery/fixtures/recovery-comparison/mapping.json",
+      "sha256": "511ab678d8c422493b0f93d8014dc37be8cb10f0151476b34f7213a77b67420e"
+    },
+    "corpus_readme": {
+      "path": "reference/runtime-key-recovery/fixtures/recovery-comparison/README.md",
+      "sha256": "22d205eed6c4e76bd76e76d38877153bca082e0bc1f0eab32967685ec7c5302e"
+    },
+    "producer_tool": {
+      "path": "tools/vate_expectations.py",
+      "sha256": "bbd0a5f1576ebc65c61722acdd98d3294c09f105cf30528d473f4821e48b5b97"
+    },
+    "expectations": {
+      "path": "interop/vate/recovery-comparison/vate-main-1b4778d/expectations.json",
+      "sha256": "f2d66a3f65a8b911aabee858995c2fcb80f225a2253cd0c05d301bae74c78cc7"
+    }
+  },
+  "per_file_digests": "each case input was checked against the corpus manifest before it was read",
+  "producer_base_commit": "cc96e6dc8d5a1a1364751e3644d506855351674a",
+  "regenerate": "python tools/vate_expectations.py derive <corpus> --out interop/vate/recovery-comparison/vate-main-1b4778d/expectations.json --compare",
+  "non_claims": [
+    "No signature was verified. These are expectations, not a verification result.",
+    "Nothing here is a verdict on VATE, on PR #178, or on any implementation.",
+    "Agreement with the corpus's own mapping.json is reported, never assumed.",
+    "No result is published here; a result belongs in a later commit, never this one."
+  ],
+  "independence": {
+    "derived_from": "the corpus bytes and its README, with no VATE code imported",
+    "blind": false,
+    "disclosure": "the corpus author's expected-supported.json had already been read in the session that produced this package. The derivation does not consult it, and the agreement reported below was found afterwards, but this package is not a blind derivation and is not offered as one."
+  }
+}
