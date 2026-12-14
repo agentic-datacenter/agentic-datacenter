@@ -200,13 +200,20 @@ def test_a_system_never_run_is_not_tested_and_a_verifier_is_said_to_be_left_out(
 def test_the_connection_reads_the_same_on_every_page() -> None:
     """ "connected as not yet" is not a sentence: no connection and offline verification read
     on each page as in the table, and any other connection as "connected as <it>"."""
-    for entry_id, said in (("call4agents", "`independent`, not connected yet,"),
+    for entry_id, said in (("call4agents", "`independent`, connected as package,"),
                            ("vate", "`independent`, offline verification (no live gate),"),
                            ("nti", "`independent`, connected as http gate,"),
                            ("remora", "`benchmark_authors`, connected as package,")):  # fmt: skip
         page = (REPO / f"docs/bench/participants/{entry_id}/index.md").read_text()
         assert said in page, entry_id
         assert "connected as not yet" not in page
+
+
+def test_an_unconnected_system_has_plain_wording() -> None:
+    entry = yaml.safe_load((REPO / "docs/bench/participants/call4agents.yaml").read_text())
+    entry["connection"] = "not_yet"
+    entry.pop("ci", None)
+    assert "`independent`, not connected yet," in pr.system_page(entry, [])
 
 
 def test_a_verifier_page_says_its_counted_month_and_what_it_came_to() -> None:

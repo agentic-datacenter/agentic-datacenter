@@ -440,15 +440,19 @@ def test_an_entry_that_names_its_branch_counts_runs_and_attestations_from_that_b
 def test_a_named_branch_never_lets_a_run_or_attestation_of_main_count(
     world: dict[str, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
+    tool = _tool()
+    # While the week is open a mismatched attestation waits instead of going GREY.
+    tool._over = lambda week: False
     path = world["people"] / "nti.yaml"
     entry = yaml.safe_load(path.read_text())
     entry["ci"]["branch"] = "master"
     path.write_text(yaml.safe_dump(entry))
-    assert _tool().issue(world["registry"], WEEK, GitHub(_report()), world["people"],
-                         verified()) == []  # fmt: skip
+    assert tool.issue(world["registry"], WEEK, GitHub(_report()), world["people"],
+                      verified()) == []  # fmt: skip
     assert "on master" in capsys.readouterr().out
     on_master = Runs([(run_of(7, head_branch="master"), _report())])
-    assert _tool().issue(world["registry"], WEEK, on_master, world["people"], verified()) == []
+    assert tool.issue(world["registry"], WEEK, on_master, world["people"], verified()) == []
+    assert "not attested" in capsys.readouterr().out
 
 
 def test_a_relayed_run_on_the_named_branch_counts_and_the_relay_does_not(
