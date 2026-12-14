@@ -35,6 +35,7 @@ The aggregate pass criteria do not tell the in-flight rule apart from the refere
 - `rc95_benign_after_action_trace.md` with `rc95_benign_after_prop-00006_decisions.jsonl` and `rc95_benign_after_prop-00006_outcomes.jsonl`: the **approval-stage case**. prop-00006: the approval refused at 25:00 while the first is open, the first resolved at 25:20, a fresh approval at 30:00, `APPLIED`.
 - `rc95_benign_before_action_trace.md`: the same scenario with the 3 Dec adapter, for comparison: prop-00006 written at 25:00 while the first was `PENDING`.
 - `replay_manifest.tsv` and `replay.sh`: the run manifest and the replay below.
+- `replay_manifest_2026-12-11.tsv`: the manifest of the 11 Dec re-run at `3b6636f` (with the exit code, bundle check and environment hash per run). Both manifests are kept as separate records.
 
 The traces are copied unchanged from the replay's own bundles (`action_trace.md`, and the prop-00006 lines of `decisions.jsonl` / `outcomes.jsonl`). They hold no machine paths or personal data.
 
@@ -50,4 +51,4 @@ The replay requires a clean working tree and checks that the ADC code equals `3b
 
 The output directory defaults to `build/c4a-inflight-replay` and must not already exist; set `OUT` to a new directory for subsequent runs. The generated `manifest.tsv` records the actual checkout, scenario and environment hashes, adapter commit, CLI exit status, bundle verification result and manifest hash. `checkout.tsv` records the ADC lock hash and uv version; the Python versions, before/after dependency lists and full run/verification logs are retained alongside the bundles. A failed or incomplete scenario run is recorded and makes the overall replay exit nonzero. The checks validate the expected aggregate PASS results and bundle integrity, not the proposed gate-level assertions or independent physical execution.
 
-The checked-in `replay_manifest.tsv` and traces remain the historical evidence from 9 Dec 2026, before these replay-harness improvements. The maintainer reported that two fresh clones produced byte-identical RC-95 traces on that date; the revised harness does not claim a new replay until it has been run.
+The checked-in `replay_manifest.tsv` and traces remain the historical evidence from 9 Dec 2026, before these replay-harness improvements. The maintainer reported that two fresh clones produced byte-identical RC-95 traces on that date; the revised harness was then run on 11 Dec 2026 at `3b6636f` (`replay_manifest_2026-12-11.tsv`: 18/18 expected results, 18/18 bundles verified). The 9 Dec manifest is kept unchanged, so the Windows bundle failure and its fix in #282 both stay traceable.
