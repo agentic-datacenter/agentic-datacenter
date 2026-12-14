@@ -1,0 +1,13 @@
+{
+  "standing": [
+    "not_attested"
+  ],
+  "told": [
+    {
+      "code": "not_attested",
+      "comment": "https://github.com/agentic-datacenter/agentic-datacenter/issues/147#issuecomment-7711280944",
+      "told": "2026-12-14T19:29:24.649097+00:00",
+      "week": "2026-W51"
+    }
+  ]
+}

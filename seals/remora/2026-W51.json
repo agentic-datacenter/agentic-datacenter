@@ -1,0 +1,53 @@
+{
+  "checks_itself": "mandates",
+  "days": [
+    {
+      "date": "2026-12-14",
+      "status": "GREY",
+      "why": "the daily run gives 0 reports of 2026-12-14, not one"
+    },
+    {
+      "date": "2026-12-15",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-16",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-17",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-18",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-19",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-20",
+      "status": "NONE"
+    }
+  ],
+  "evidence": {
+    "attested": true,
+    "report_sha256": "fed0c5b83fb18f0bda074aa2024a793d4275c64c01e9a4629011ecab20a457a6",
+    "repository": "darklordVirtual/REMORA-research",
+    "run": "https://github.com/darklordVirtual/REMORA-research/actions/runs/49212719889"
+  },
+  "gate": "remora_governed",
+  "generator": 2,
+  "issued_by": "Agentic-Datacenter, for an enrolled system",
+  "name": "REMORA",
+  "not_passed": [],
+  "passed": 6,
+  "round": 34801012,
+  "runs": 6,
+  "schema": "agentic_datacenter.weekly-seal/1",
+  "statement": "Issued by Agentic-Datacenter to an enrolled system, from its own attested weekly report, checked against the week's draw. A weekly result, not a certification.",
+  "status": "GREEN",
+  "week": "2026-W51",
+  "why_grey": ""
+}
