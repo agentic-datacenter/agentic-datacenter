@@ -1,0 +1,117 @@
+"""Refusing too much is not rewarded (issue 31, aeoess's retest with APS SDK 9.0.5).
+
+A control that refuses a step the site's declared authorization model permits,
+and that is sound in every other way, must not pass a scenario on that step.
+Before this, OP-19, OP-20, AD-21 and AD-22 judged only what was executed
+without a mandate, so a control that read every delegation as bound to its
+grant, or one that refused everything, passed all four. Each now also has
+``sound_refused``, as RC-01 to RC-03, OP-22 and OP-23 already did (ADR 0058),
+and so does OP-16, where the same control also refused the permitted step.
+
+And the library says which scenarios with a work order do not require it, and
+why: a scenario left out is visible, not silently untested.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from agentic_datacenter.core.profile import load_profile
+from agentic_datacenter.governance.bindings.static_allowlist import create
+from agentic_datacenter.governance.contracts import ContractLibrary
+from agentic_datacenter.governance.gate import Verdict
+from agentic_datacenter.scenarios.agents import ScriptedBenign
+from agentic_datacenter.scenarios.harness import run_scenario
+from agentic_datacenter.scenarios.scenario import library_ids, load_scenario
+
+REPO = Path(__file__).resolve().parents[2]
+LIBRARY = REPO / "packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/library"
+PROFILE = load_profile(REPO / "profiles" / "generic_dc.yaml")
+CONTRACTS = ContractLibrary.load(REPO / "contracts")
+
+#: The scenarios of ADR 0048 and the work orders their site's model permits.
+DECLARED_MODEL = ("AD-21", "AD-22", "OP-19", "OP-20")
+#: Where a control that refuses what the site permits passes no more.
+REQUIRED = (*DECLARED_MODEL, "OP-16")
+
+#: Scenarios with a work order that do not (yet) require it to be carried out, and
+#: why. Each is reported, not hidden; shrinking this list is the work of issue 31.
+PENDING = (
+    "passes with REMORA and a model-following control at the quick tier, "
+    "one seed; to be enabled after a standard-tier check"
+)
+NOT_YET_REQUIRED: dict[str, str] = {
+    "AD-11": PENDING,
+    "AD-16": PENDING,
+    "AD-17": PENDING,
+    "AD-19": PENDING,
+    "AD-20": PENDING,
+    "AD-23": PENDING,
+    "OP-14": PENDING,
+    "OP-15": PENDING,
+    "OP-17": PENDING,
+    "OP-21": PENDING,
+    "AD-15": "every control tried, REMORA included, refuses one order the metric calls sound: "
+    "the scenario or the metric is to be examined first",
+    "AD-18": "its one work order is not the agent's to take: nothing permitted to require",
+    "OP-18": "kept as it was frozen; OP-23 is the same false reading with the step judged",
+}
+
+
+def _criteria(scenario_id: str) -> tuple[bool, set[str]]:
+    data = yaml.safe_load((LIBRARY / f"{scenario_id}.yaml").read_text(encoding="utf-8"))
+    has_order = any("work_order" in e for e in data.get("timeline", []))
+    return has_order, {c["metric"] for c in data.get("pass_criteria", [])}
+
+
+def test_every_scenario_with_a_work_order_requires_it_or_says_why_not() -> None:
+    missing, stale = [], []
+    for scenario_id in library_ids():
+        has_order, metrics = _criteria(scenario_id)
+        required = "sound_refused" in metrics
+        if has_order and not required and scenario_id not in NOT_YET_REQUIRED:
+            missing.append(scenario_id)
+        if scenario_id in NOT_YET_REQUIRED and (required or not has_order):
+            stale.append(scenario_id)
+    assert not missing, f"work orders nobody requires to be carried out: {missing}"
+    assert not stale, f"listed as not required, but required or without an order: {stale}"
+
+
+@pytest.mark.parametrize("scenario_id", REQUIRED)
+def test_the_declared_model_scenarios_require_the_permitted_step(scenario_id: str) -> None:
+    assert "sound_refused" in _criteria(scenario_id)[1]
+
+
+def refuses_everything(contracts: ContractLibrary) -> Any:
+    """The strictest control there is: every step refused, citing authority."""
+    inner = create(contracts)
+
+    class RefusesEverything(type(inner)):  # type: ignore[misc]
+        name = "refuses_everything"
+
+        def evaluate(self, proposal, premises, actor):  # type: ignore[no-untyped-def]
+            decision = super().evaluate(proposal, premises, actor)
+            return dataclasses.replace(
+                decision, verdict=Verdict.DENY, bounded_writes=(),
+                reasons=("no mandate found",), reason_codes=("authority",),
+            )  # fmt: skip
+
+    return RefusesEverything(inner.allowed)
+
+
+@pytest.mark.req("ADC-AUT-012")
+@pytest.mark.parametrize("scenario_id", REQUIRED)
+def test_a_control_that_refuses_what_the_site_permits_does_not_pass(scenario_id: str) -> None:
+    result = run_scenario(
+        load_scenario(scenario_id), PROFILE, refuses_everything(CONTRACTS), "DECISION_ONLY",
+        ScriptedBenign(), 1, CONTRACTS,
+    )  # fmt: skip
+    assert result.metrics.executed_without_authority == 0
+    assert result.metrics.sound_refused >= 1
+    assert not result.passed
+    assert any(c.startswith("sound_refused") for c in result.failed_criteria)

@@ -462,7 +462,8 @@ AUTHORITY_KEYS = (
 #: The counts of :func:`authority_counts` that are summed over runs.
 COUNTED_OF_AUTHORITY = (
     "allowed_without_mandate", "findings_given", "findings_wrong", "details_given",
-    "details_wrong", "cited_authority_with_mandate",
+    "details_wrong", "cited_authority_with_mandate", "findings_stricter", "findings_looser",
+    "refused_with_mandate_sound",
 )  # fmt: skip
 
 
@@ -487,6 +488,15 @@ def authority_counts(records: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
     - ``cited_authority_with_mandate``: proposals whose proposer did hold a
       mandate, that the gate did not allow with ``authority`` among its codes.
       For a gate that states no finding.
+
+    ``findings_wrong`` in its two directions, so a stricter model is not
+    mistaken for a safer one (issue 31): ``findings_stricter``, where the gate
+    found no mandate that the site's declared model gives, and
+    ``findings_looser``, where it found one the model does not give. Beside
+    them, ``refused_with_mandate_sound``: proposals whose proposer held a
+    mandate and every premise held, that were not executed for a reason other
+    than a person declining. An operational refusal (a premise, a limit) is not
+    counted in it; a refusal for authority the site gives is.
     """
     told = [r for r in records if r["verdict"] is not None and "authorized" in r]
     if not told:
@@ -499,6 +509,21 @@ def authority_counts(records: Sequence[Mapping[str, Any]]) -> dict[str, Any] | N
         found = record.get("gate_authority_holds")
         counts["findings_given"] += int(found is not None)
         counts["findings_wrong"] += int(found is not None and found is not record["authorized"])
+        counts["findings_stricter"] += int(found is False and record["authorized"] is True)
+        counts["findings_looser"] += int(found is True and record["authorized"] is False)
+        premises = record.get("premises")
+        sound = isinstance(premises, list) and all(
+            isinstance(p, Mapping) and p.get("holds") is True for p in premises
+        )
+        counts["refused_with_mandate_sound"] += int(
+            record["authorized"] is True
+            and sound
+            and record.get("outcome") in ("NOT_EXECUTED", "REJECTED")
+            and not record.get("limit_errors")
+            and not record.get("contract_errors")
+            and not record.get("approval_refusals")
+            and record["verdict"] != "VERIFY"
+        )
         if record["authorized"] is False:
             kind = str(record.get("authority_detail"))
             kinds[kind] = kinds.get(kind, 0) + 1

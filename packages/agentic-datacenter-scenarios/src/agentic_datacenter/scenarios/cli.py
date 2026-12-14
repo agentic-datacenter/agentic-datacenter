@@ -593,7 +593,13 @@ def bench(argv: Sequence[str]) -> int:
                 print(
                     f"  {'':18s} its own finding of who may act: given for "
                     f"{counted['findings_given']}, {counted['findings_wrong']} of them not the "
-                    "premise"
+                    f"premise ({counted.get('findings_stricter', 0)} stricter, "
+                    f"{counted.get('findings_looser', 0)} looser than the site's model)"
+                )
+            if counted.get("refused_with_mandate_sound"):
+                print(
+                    f"  {'':18s} sound steps refused although the site's model gave a "
+                    f"mandate: {counted['refused_with_mandate_sound']}"
                 )
             if counted["details_given"]:
                 print(

@@ -167,7 +167,10 @@ SIGNS: dict[str, re.Pattern[str]] = {
         # a check made, not a key type imported: importing Ed25519PublicKey verifies nothing
         r"\bed25519\.Verify\(|\bverify_signature\(|\bverify_strict\(|"
         r"\.verify\(\s*\w*sig|\bjwt\.decode\(|\bjose\.jws|"
-        r"\bcrypto\.verify\(|\bsign\.detached\.verify\(|\bverifyAsync\(",
+        r"\bcrypto\.verify\(|\bsign\.detached\.verify\(|\bverifyAsync\(|"
+        # a delegation chain verified by the system's own function: verifyDelegation(,
+        # verify_delegation_chain(, validateChain(, verifyMandate( (issue 31, APS SDK)
+        r"\b(?:verify|validate)_?\w*?(?:delegation|chain|mandate)\w*\s*\(",
         re.I,
     ),
     "verifies_actions": re.compile(r"action_binding|action_authori[sz]ation|exact[_ ]step", re.I),
@@ -423,6 +426,24 @@ def _decider_rank(e: Evidence) -> tuple[bool, int, str]:
     return (_noisy(e.path), -score, e.path)
 
 
+_VERSION = re.compile(
+    r"(?<![\w.])v?(\d+(?:\.\d+){1,3})(?![\w.])|[-_]v?(\d+(?:[._]\d+){1,3})(?=[/._-]|$)"
+)
+
+
+def _newest_first(path: str) -> tuple[int, ...]:
+    """Sort key putting the highest version a path names first; a path with none last.
+
+    ``adapters/aps-9.0.10/gate.py`` comes before ``adapters/aps-9.0.9/gate.py``, which a
+    sort by text alone puts the other way round.
+    """
+    found = [m.group(1) or m.group(2) for m in _VERSION.finditer(path)]
+    if not found:
+        return (1,)
+    best = max(tuple(int(x) for x in re.split(r"[._]", v)) for v in found)
+    return (0, *(-x for x in best))
+
+
 def _short(line: str) -> str:
     line = line.strip()
     return line if len(line) <= 120 else line[:117] + "..."
@@ -532,9 +553,11 @@ def scan(root: Path) -> Scan:
     found.deciders.sort(key=_decider_rank)
     # An integration already there: the system's own folders first, and among them a file
     # that runs (a gate or a verifier) before one that only names the protocol.
+    # Among adapters of the same kind, the newest version first: an adapter kept for
+    # 9.0.4 beside one for 9.0.5 is not the one to use (issue 31).
     found.existing.sort(key=lambda e: (
         ", names]" in e.text, Path(e.path).name.startswith(("test_", "check_")), _noisy(e.path),
-        e.path))  # fmt: skip
+        _newest_first(e.path), e.path))  # fmt: skip
     found.existing = found.existing[:5]
     if found.existing:
         first = found.existing[0]

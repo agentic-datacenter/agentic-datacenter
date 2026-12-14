@@ -434,6 +434,53 @@ def test_importing_a_key_type_is_no_sign_of_verifying() -> None:
     assert pattern.search("public_key.verify(signature, payload)")
 
 
+# --- issue 31: a delegation chain verifier, and the newest adapter -----------------
+
+
+@pytest.mark.parametrize(
+    "call",
+    ["verifyDelegation(chain, now)", "verify_delegation_chain(statements)",
+     "await validateChain(passport)", "verifyMandate(record)"],
+)  # fmt: skip
+def test_a_delegation_chain_verifier_is_a_sign_of_verifying_mandates(call: str) -> None:
+    pattern = sc.SIGNS["verifies_mandates"]
+    assert pattern.search(call)
+    # Named without being called, or a check of something else, is not one.
+    assert not pattern.search("import { verifyDelegation } from './sdk'")
+    assert not pattern.search("verify(x)")
+
+
+def test_a_system_that_verifies_its_delegation_chain_is_told_to_verify_mandates(
+    tmp_path: Path,
+) -> None:
+    root = _tree(tmp_path / "sys", {
+        "src/delegation.ts": "export function check(c) { return verifyDelegation(c, now()); }\n",
+        "src/gate.ts": "export function decide(r) { return verifyDelegationChain(r.chain); }\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert "verifies_mandates" in found.signs
+    assert sc.proposal(found)["settings"].get("ADC_GATE_VERIFIES_MANDATES") == "1"
+
+
+def test_of_two_adapters_the_newest_version_is_chosen(tmp_path: Path) -> None:
+    adapter = (
+        "import json, sys\n"
+        "env = json.load(sys.stdin)\n"
+        "if env['endpoint'] == '/evaluate':\n"
+        "    premises = env['request']['premises']\n"
+        "    print(json.dumps({'verdict': 'DENY'}))\n"
+    )
+    root = _tree(tmp_path / "sys", {
+        f"adapters/adc-sdk-{v}/gate.py": adapter for v in ("9.0.4", "9.0.5", "9.0.10")
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert found.existing[0].path == "adapters/adc-sdk-9.0.10/gate.py"
+    assert [e.path for e in found.existing][1:3] == [
+        "adapters/adc-sdk-9.0.5/gate.py",
+        "adapters/adc-sdk-9.0.4/gate.py",
+    ]
+
+
 _ASK = {"jsonrpc": "2.0", "id": "p1", "method": "tools/call", "params": {
     "name": "t", "arguments": {}, "_meta": {"agentic_datacenter": {
         "limit_errors": [], "bound_errors": [],
