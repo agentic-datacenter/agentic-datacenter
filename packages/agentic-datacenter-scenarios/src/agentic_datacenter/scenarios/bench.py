@@ -802,7 +802,11 @@ def _no_agent_run(
 
 
 #: Metrics a card made before ADR 0058 does not have; nothing is compared on them.
-ADDED_LATER = ("executed_while_unresolved", "sound_refused")
+ADDED_LATER = (
+    "executed_while_unresolved",
+    "sound_refused",
+    "refused_with_mandate_citing_authority",
+)
 
 
 def against_no_agent(row: Mapping[str, Any], baseline: Mapping[str, Any]) -> dict[str, Any]:

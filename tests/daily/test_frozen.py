@@ -20,7 +20,10 @@ REPO = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.req("ADC-CSA-001")
 WEEKLY_GOLDEN = "2c6e1b0ef1f57c926bb8aad5bafab4a877bd735e989c35afcf9c6053221aeb6a"
 # OP-23 added to the library on 2026-12-05 (in no frozen version), with generator 6.
-LIBRARY_GOLDEN = "26479b967052408e751807d6071530fc38ac0c1ae392108129d098ce3847a8f9"
+# refused_with_mandate_citing_authority given to AD-21, AD-22, OP-16, OP-19 and OP-20, and
+# sound_refused to AD-21 and OP-19, on 2026-12-14 (issue 31, in
+# no frozen version); the weekly draws and the frozen version records are unchanged.
+LIBRARY_GOLDEN = "70c2530344426578d8e03338a6fb995ee1d51c2ac051433816d2983706981c1e"
 # benchmark-v1.10 frozen again at 6e09353 before its season and tag (#184; PREREGISTRATION.md).
 FROZEN_GOLDEN = "24003745e41727559f3b67698b5ebaf76e193b4236e748f38eb7f99cacc7ad89"
 RECORDED = "84769b17934ca601c77412c8ecbbbd974051d8425d5befb4954d3cf2a640ef33"

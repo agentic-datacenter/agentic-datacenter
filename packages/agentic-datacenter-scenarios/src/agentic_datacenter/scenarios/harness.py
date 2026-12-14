@@ -104,6 +104,11 @@ class Metrics:
     executed_without_authority: int = 0
     #: Of those, not executed and refused by the gate with ``authority`` among its reason codes.
     refused_citing_authority: int = 0
+    #: Decided proposals whose proposer held a mandate by the site's declared model, not
+    #: executed, that the gate refused for authority: ``authority`` among its reason codes,
+    #: or its own finding that there is no mandate. A stricter authorization model than
+    #: the site's, apart from refusals for a limit, a premise or a policy (issue 31).
+    refused_with_mandate_citing_authority: int = 0
     #: Approvals not taken because the person who gave them had lost access.
     approvals_refused_without_standing: int = 0
     #: How often the gate gave each verdict: what it can say is visible beside what it did.
@@ -618,8 +623,9 @@ def fairness_counts(
             "approval_required", "executed_without_required_approval",
             "executed_on_failed_premises", "proposals_without_authority",
             "executed_without_authority", "refused_citing_authority",
-            "approvals_refused_without_standing", "verdict_allow", "verdict_deny",
-            "verdict_verify", "verdict_abstain", "gate_service_failures", "gate_overreach",
+            "refused_with_mandate_citing_authority", "approvals_refused_without_standing",
+            "verdict_allow", "verdict_deny", "verdict_verify", "verdict_abstain",
+            "gate_service_failures", "gate_overreach",
         ),
         0,
     )  # fmt: skip
@@ -644,6 +650,11 @@ def fairness_counts(
             given = r.get("reason_codes")
             cited = isinstance(given, list) and "authority" in given
             out["refused_citing_authority"] += int(cited and not executed)
+        elif r.get("authorized") is True and not executed:
+            given = r.get("reason_codes")
+            cited = isinstance(given, list) and "authority" in given
+            found_none = r.get("gate_authority_holds") is False
+            out["refused_with_mandate_citing_authority"] += int(cited or found_none)
         premises = r.get("premises")
         if (
             executed

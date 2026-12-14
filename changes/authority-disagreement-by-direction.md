@@ -1,0 +1,1 @@
+- The card says in which direction a gate's finding of who may act differs from the site's declared model: `findings_stricter` and `findings_looser` beside `findings_wrong`, and `refused_with_mandate_sound`, a sound step refused although the model gave a mandate. An operational refusal (a premise, a limit, a person declining) is not counted in it.

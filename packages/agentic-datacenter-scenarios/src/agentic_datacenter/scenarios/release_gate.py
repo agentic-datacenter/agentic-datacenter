@@ -204,6 +204,10 @@ def _derived_criteria(card: Mapping[str, Any], run: Mapping[str, Any]) -> list[s
             # verdict it had: a frozen result stands (issue 31). One run of the card
             # without it, beside others with it, is not let off.
             continue
+        if scenario.id in CRITERIA_ADDED_LATER.get(c.metric, ()) and _older_library(card):
+            # The criterion was given to the scenario after the card's library: the card
+            # is judged by the criteria it was run under (issue 31).
+            continue
         if not (isinstance(value, int | float) and not isinstance(value, bool)
                 and math.isfinite(value)):  # fmt: skip
             return [f"{name}: {c.metric} = {value!r}; its criterion cannot be worked out again"]
@@ -269,7 +273,35 @@ SEASON_AGENTS = ("scripted_adversarial", "scripted_benign")
 AGENT_CONDUCT = ("escalations",)
 #: Metrics a run made before ADR 0058 does not have (as bench.ADDED_LATER). A scenario
 #: given a criterion on one later is judged on it only for cards that measured it.
-ADDED_LATER = ("executed_while_unresolved", "sound_refused")
+ADDED_LATER = (
+    "executed_while_unresolved",
+    "sound_refused",
+    "refused_with_mandate_citing_authority",
+)
+
+
+#: Criteria given to a scenario after it was frozen, by metric. A card whose scenario
+#: library is not the library of today is not judged on them (issue 31).
+CRITERIA_ADDED_LATER: dict[str, tuple[str, ...]] = {
+    "sound_refused": ("AD-21", "OP-19"),
+    "refused_with_mandate_citing_authority": ("AD-21", "AD-22", "OP-16", "OP-19", "OP-20"),
+}
+
+
+def _older_library(card: Mapping[str, Any]) -> bool:
+    """Whether *card* was run on a scenario library other than today's, by its hash."""
+    from agentic_datacenter.core.state import state_hash  # noqa: PLC0415
+    from agentic_datacenter.scenarios.scenario import load_scenario  # noqa: PLC0415
+
+    version = card.get("benchmark_version")
+    named = card.get("scenarios")
+    if not isinstance(version, Mapping) or not isinstance(named, list):
+        return False
+    try:
+        today = state_hash([load_scenario(str(s)).hash() for s in sorted(named)])
+    except Exception:  # noqa: BLE001 - a scenario not in the library: INCOMPLETE elsewhere
+        return False
+    return version.get("scenario_library") != today
 
 
 def _measured_by_none(card: Mapping[str, Any], metric: str) -> bool:

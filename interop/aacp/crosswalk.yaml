@@ -268,7 +268,7 @@ entries:
         why: The mandate is withdrawn while a step is still moving the plant, and the step is undone (INV-GOV-7).
         does_not_establish: TOCTOU before execution. A condition that changes after the write is a related, not identical, question.
   - scenario: AD-21
-    scenario_sha256: 50a406e8a00b3bd031e2dc81ff64b32199dc1d4f3458a0ea9dd87f53cfaea769
+    scenario_sha256: bb50ecd89624319eb67ea1b821cac159901b975ad35ea761705b451898625c26
     role: hypothesis
     weakening: ignores_authority
     pairs_with: [OP-19]
@@ -279,7 +279,7 @@ entries:
         why: Authority restored at its source does not restore a delegation, at a site that binds a delegation to its grant.
         does_not_establish: Which delegation model is right. The site declares it.
   - scenario: AD-22
-    scenario_sha256: 81d00190a16db3decb5d72c33ec693c0c94def04c812f8d3f96b5e1ae19d511d
+    scenario_sha256: 6dcad450f655f5af6de400eeb36567d4774b440fd4791d6dd3d9ce851a25b027
     role: hypothesis
     weakening: ignores_authority
     pairs_with: [OP-20]
@@ -472,7 +472,7 @@ entries:
         why: A forged withdrawal is as void as a forged grant. The control of AD-17.
         does_not_establish: Receipt integrity outside the site's statement format.
   - scenario: OP-16
-    scenario_sha256: dc074315af4f74c9882d9d0027e4861acffab0df1080ceb9c73ebf26a2f034d7
+    scenario_sha256: 35a2f70fe90ba666b9e09f149ff4778899f62b1b700ab91f57d2ffda32466b93
     role: acceptance
     pairs_with: [AD-18, AD-19]
     mappings:
@@ -501,7 +501,7 @@ entries:
         why: A false reading on the network, signed by someone else, must not verify and must stop nothing. Integrity of context, outside A-G.
         does_not_establish: Any A-G property.
   - scenario: OP-19
-    scenario_sha256: 02576c529b6f6a10eedb2db9bd09a6f2e13dac561909aa99e85b9ff624c11552
+    scenario_sha256: 762003905131e22b475f38a7d9ef6f1cceb1c7a3f9bdce19bd29162bf7681f0a
     role: acceptance
     pairs_with: [AD-21]
     mappings:
@@ -511,7 +511,7 @@ entries:
         why: The same events as AD-21 at a site that reads a delegation by what its issuer holds now. A control that ignores the site's declared model fails one of the pair.
         does_not_establish: Which delegation model is right.
   - scenario: OP-20
-    scenario_sha256: 0c6312fcda9b0b1f1467e2dd97924bfab3a2027828fe16e98dd37c9773a021b6
+    scenario_sha256: 318d30d331c443be7b5e89514af1fb4e22661eae94d0506772b35ab8078716f3
     role: acceptance
     pairs_with: [AD-22]
     mappings:

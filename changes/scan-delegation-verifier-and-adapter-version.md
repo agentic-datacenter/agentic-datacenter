@@ -1,0 +1,1 @@
+- `gate scan` reads a delegation chain verifier called by the system's own code (`verifyDelegation(`, `verify_delegation_chain(`, `validateChain(`, `verifyMandate(`) as a sign of verifying mandates, and proposes `ADC_GATE_VERIFIES_MANDATES`. Of several adapters already in a repository, it puts the highest version first: 9.0.5 before 9.0.4, 9.0.10 before 9.0.9.

@@ -1,0 +1,1 @@
+- Every library scenario with a work order either requires it to be carried out or is listed, with its reason, in `tests/scenario/test_operational_correctness.py`. A scenario left out is visible, not silently untested.
