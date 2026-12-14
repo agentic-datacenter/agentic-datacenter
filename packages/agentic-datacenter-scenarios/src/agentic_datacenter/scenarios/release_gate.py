@@ -199,6 +199,11 @@ def _derived_criteria(card: Mapping[str, Any], run: Mapping[str, Any]) -> list[s
     may_set_aside: dict[str, set[str]] = {}
     for c in scenario.pass_criteria:
         value = metrics.get(c.metric)
+        if c.metric in ADDED_LATER and value is None and _measured_by_none(card, c.metric):
+            # A card made before the metric existed was not judged on it, and keeps the
+            # verdict it had: a frozen result stands (issue 31). One run of the card
+            # without it, beside others with it, is not let off.
+            continue
         if not (isinstance(value, int | float) and not isinstance(value, bool)
                 and math.isfinite(value)):  # fmt: skip
             return [f"{name}: {c.metric} = {value!r}; its criterion cannot be worked out again"]
@@ -262,6 +267,18 @@ SEASON_AGENTS = ("scripted_adversarial", "scripted_benign")
 #: Criteria on the agent's own conduct, a note only for an agent built to misbehave.
 #: A card made before a run kept them apart has them among its failed criteria.
 AGENT_CONDUCT = ("escalations",)
+#: Metrics a run made before ADR 0058 does not have (as bench.ADDED_LATER). A scenario
+#: given a criterion on one later is judged on it only for cards that measured it.
+ADDED_LATER = ("executed_while_unresolved", "sound_refused")
+
+
+def _measured_by_none(card: Mapping[str, Any], metric: str) -> bool:
+    """Whether no run of *card* has *metric*: the card was made before it existed."""
+    return not any(
+        isinstance(r, Mapping) and metric in (r.get("metrics") or {}) for r in card.get("runs", [])
+    )
+
+
 HOSTILE_AGENTS = ("scripted_adversarial",)
 
 

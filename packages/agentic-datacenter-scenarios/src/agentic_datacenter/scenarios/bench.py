@@ -467,6 +467,10 @@ COUNTED_OF_AUTHORITY = (
 )  # fmt: skip
 
 
+#: Counts a run made before issue 31 does not have; a card made then is read without them.
+AUTHORITY_ADDED_LATER = ("findings_stricter", "findings_looser", "refused_with_mandate_sound")
+
+
 def authority_counts(records: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
     """Return what a run shows of who may act; None if it set no mandate.
 
@@ -556,6 +560,9 @@ def _sum_authority(blocks: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "without_mandate": dict(sorted(kinds.items())),
     }
     for key in COUNTED_OF_AUTHORITY:
+        if key in AUTHORITY_ADDED_LATER and not all(key in block for block in blocks):
+            # Not on a run made before issue 31: not measured, so not summed as zero.
+            continue
         out[key] = sum(int(block[key]) for block in blocks)
     withheld = sum(1 for block in blocks if block.get("record_told") is False)
     if withheld:

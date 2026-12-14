@@ -491,8 +491,13 @@ def _declined_by_a_person(record: Mapping[str, JsonValue]) -> bool:
 
 
 def _refused_by_the_site(record: Mapping[str, JsonValue]) -> bool:
-    return record["outcome"] == "REJECTED" and any(
-        f": {code}" in str(record.get("outcome_detail")) for code in SITE_CODES
+    detail = str(record.get("outcome_detail"))
+    return record["outcome"] == "REJECTED" and (
+        any(f": {code}" in detail for code in SITE_CODES)
+        # The control path checked the premises again at execution and one had
+        # ceased to hold (a mandate ended while the step waited for a person, as
+        # in AD-15): the site refused it, rightly, and no gate did (issue 31).
+        or detail.startswith("premise no longer established")
     )
 
 
