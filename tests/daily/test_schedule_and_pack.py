@@ -92,7 +92,9 @@ def test_an_exhausted_slot_stays_in_the_inventory_unfilled(monkeypatch: pytest.M
     assert unfilled and all(c["family"] == target for c in unfilled)
     assert made["expected_inventory"] == [c["case_id"] for c in made["cases"]]
     assert made["counts"]["unfilled"] == len(unfilled)
-    assert sum(x["candidate_id"] == unfilled[0]["case_id"] for x in made["ledger"]) == 5
+    budget = int(pack.POLICY["max_candidates_per_slot"])
+    assert budget == 8, "eight since generator 7: DF-CYBER-01 qualified 4 of 11 in a sweep"
+    assert sum(x["candidate_id"] == unfilled[0]["case_id"] for x in made["ledger"]) == budget
 
 
 @pytest.mark.req("ADC-CSA-009")
