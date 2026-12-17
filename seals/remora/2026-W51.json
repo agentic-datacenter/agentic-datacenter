@@ -18,7 +18,8 @@
     },
     {
       "date": "2026-12-17",
-      "status": "NONE"
+      "status": "GREY",
+      "why": "the daily run gives 0 reports of 2026-12-17, not one"
     },
     {
       "date": "2026-12-18",
