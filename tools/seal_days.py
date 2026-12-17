@@ -5,8 +5,11 @@ Used by ``tools/weekly_seals.py issue``; there is nothing to run here by hand.
 For each day of the seal's week, Monday to Sunday, UTC, the run that counts is the first
 run of the entry's workflow on its branch, scheduled or started by hand, created that
 day and named as a daily run (``weekly_seals.DAILY_TITLE``: the participant workflow
-names its daily runs so, with ``run-name``), whatever it came to. It is recorded the
-first time it is seen, and a later run of the day never replaces it. From its artifact
+names its daily runs so, with ``run-name``), whatever it came to, among the runs made
+once the day's pack was on the daily registry (its first commit there). A run made
+before then could not find the pack, so it is not the day's attempt; while the pack is
+not published, the day has no run yet. The run that counts is recorded the first time
+it is seen, and a later run of the day never replaces it. From its artifact
 ``adc-daily-report-<run id>`` only ``daily-run-<day>.json`` is read, as data. A day is:
 
 - ``GREEN`` when the report is attested by that run, is the day's, of the day's pack as
@@ -16,7 +19,8 @@ first time it is seen, and a later run of the day never replaces it. From its ar
   run, run again, gone, of another day or pack, not every case of the pack, or its
   overall status is not what its cases give; also when a run numbered before it is
   missing (a run deleted before it was seen is not passed over);
-- ``NONE`` when there is no daily run that day, or the day has not come.
+- ``NONE`` when there is no daily run that day once its pack was published, or the day
+  has not come.
 
 A day once ``GREEN``, ``ORANGE`` or ``GREY`` is kept for good. A report's statuses are
 checked against its own cases and the day's pack, not counted again from its decisions,
@@ -44,6 +48,9 @@ ARTIFACT_PREFIX = "adc-daily-report-"
 #: Where this project keeps each day's manifest, with the pack it holds (ADR 0065).
 PROJECT = "agentic-datacenter/agentic-datacenter"
 MANIFEST = "https://raw.githubusercontent.com/{project}/daily-registry/days/{day}/public.json"
+#: The registry commits that wrote a day's manifest; the first is when it was published.
+COMMITS = ("{api}/repos/{project}/commits?sha=daily-registry&path=days/{day}/public.json"
+           "&per_page=100")  # fmt: skip
 SETTLED = ("GREEN", "ORANGE", "GREY")
 
 
@@ -131,8 +138,23 @@ def _manifest(day: str, get: tool.Get) -> dict[str, Any] | None:
     return None
 
 
+def _published(day: str, get: tool.Get) -> str | None:
+    """When the day's manifest was first committed to the daily registry; None if not yet.
+
+    Raises:
+        tool.Unreadable: If the commits cannot be read now.
+    """
+    try:
+        listed = json.loads(get(COMMITS.format(api=tool.API, project=PROJECT, day=day)))
+    except ValueError as exc:
+        raise tool.Unreadable(f"the commits of {day}'s pack cannot be read") from exc
+    dates = [str(c["commit"]["committer"]["date"]) for c in listed
+             if isinstance(c, dict) and isinstance(c.get("commit"), dict)]  # fmt: skip
+    return min(dates) if dates else None
+
+
 def _counted(entry: Mapping[str, Any], day: str, runs: list[dict[str, Any]], base: int,
-             seals: Path) -> dict[str, Any] | None:  # fmt: skip
+             seals: Path, get: tool.Get) -> dict[str, Any] | None:  # fmt: skip
     """The run that counts for *day*, recorded the first time it is seen; None if none yet.
 
     Raises:
@@ -148,6 +170,12 @@ def _counted(entry: Mapping[str, Any], day: str, runs: list[dict[str, Any]], bas
     of_day = [r for r in runs if str(r.get("created_at", ""))[:10] == day]
     candidates = [r for r in of_day if r.get("head_branch") == tool.branch(entry)
                   and r.get("event") in tool.WEEKLY_EVENTS and tool.daily(r)]  # fmt: skip
+    if not candidates:
+        return None
+    published = _published(day, get)
+    if published is None:
+        return None  # the day's pack is not published: no run is its attempt yet
+    candidates = [r for r in candidates if str(r.get("created_at", "")) >= published]
     if not candidates:
         return None
     run = candidates[0]
@@ -201,7 +229,7 @@ def _day(entry: Mapping[str, Any], day: str, runs: list[dict[str, Any]], base: i
     """One day: its status, the run that counts and why it is grey, if it is."""
     repository = entry["ci"]["repository"]
     try:
-        run = _counted(entry, day, runs, base, seals)
+        run = _counted(entry, day, runs, base, seals, get)
         if run is None or run.get("status") != "completed":
             return {"status": "NONE"}
         where = {"run": f"https://github.com/{repository}/actions/runs/{run['id']}"}
