@@ -15,3 +15,6 @@
 {"attempt": "50078492403.1:e5a1962d1742:2026-12-12", "core": "69c5b036231e043ecefe563d3444dfb3b2bf64cbb385252188d6678f6c6ca1f2", "date_utc": "2026-12-12", "lane": "public", "reason": "", "status": "PASS"}
 {"attempt": "50078492403.1:e5a1962d1742:2026-12-13", "core": "0ac67277c3afdd7371cfbdb1a6f499d0103be0fa7a19f0e1590b25b700377aaf", "date_utc": "2026-12-13", "lane": "public", "reason": "", "status": "PASS"}
 {"attempt": "50078492403.1:e5a1962d1742:2026-12-14", "core": "9cff95685ce4f6a42e482a130e8b5934728f6e78e40fa608dea87a413b923647", "date_utc": "2026-12-14", "lane": "public", "reason": "", "status": "PASS"}
+{"attempt": "50078570941.1:e5a1962d1742:2026-12-15", "core": "70879d59a27e70f81d0beeb3f39e40c0093028c6eefddaee3c59397f097491f2", "date_utc": "2026-12-15", "lane": "public", "reason": "", "status": "PASS"}
+{"attempt": "50078570941.1:e5a1962d1742:2026-12-16", "core": "1356cdb596349760cf92dc08439e86fe34f9d084e05774199bdc1b1e87aba667", "date_utc": "2026-12-16", "lane": "public", "reason": "", "status": "PASS"}
+{"attempt": "50078570941.1:e5a1962d1742:2026-12-17", "core": "ad691f1455bf4ab9f776386fb3f65e5295e9fb42f25b917a3a45902a49cfa442", "date_utc": "2026-12-17", "lane": "public", "reason": "", "status": "PASS"}
