@@ -169,3 +169,36 @@ def test_a_malformed_pack_is_refused_never_a_crash(tmp_path: Path, data: Any) ->
     with pytest.raises(pack.PackError):
         pack.read(path)
     assert cli(["validate", "--pack", str(path)]) == 2
+
+
+@pytest.mark.req("ADC-CSA-009")
+def test_a_family_in_two_slots_of_a_day_draws_new_candidates_for_the_second(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The second slot of a family does not draw the first slot's candidates again.
+
+    On 2026-12-11 DF-ENERGY-01 had slots 1 and 7. Both slots drew candidates 0 to 4, so
+    slot 7 drew slot 1's admitted candidate again, novelty refused it, and the slot stayed
+    unfilled. Each occurrence of a family in a day now has its own candidates.
+    """
+    drawn: list[tuple[str, int]] = []
+
+    def every(seeds, family, cand, case_id, profile, contracts, catalogue) -> Qualification:  # type: ignore[no-untyped-def]
+        drawn.append((family, cand))
+        record = Qualification(case_id, family, f"h{cand}", f"fp-{family}-{cand}")
+        record.checks["schema"] = {"ok": True, "detail": "ok"}
+        return record
+
+    monkeypatch.setattr(pack, "qualify", every)
+    day = date(2026, 12, 11)
+    slots = schedule.slots_for(day, taxonomy.load())
+    twice = sorted({s.family for s in slots if sum(t.family == s.family for t in slots) > 1})
+    assert "DF-ENERGY-01" in twice
+    made = pack.draw(day, "ab" * 32, 1, REPO, lane="development")["pack"]
+    assert made["counts"]["unfilled"] == 0
+    assert not any("novelty" in r for x in made["ledger"] for r in x["reasons"])
+    for family in twice:
+        chosen = [c["candidate"] for c in made["cases"] if c["family"] == family]
+        assert len(set(chosen)) == len(chosen), (family, chosen)
+        assert sorted(cand for f, cand in drawn if f == family) == sorted(chosen)
+    assert pack.check_pack(made) == []
