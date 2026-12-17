@@ -130,8 +130,8 @@ def test_a_day_with_an_unfilled_slot_is_settled_once_and_the_next_day_follows(
     monkeypatch.setattr(pack, "draw", draw)
     monkeypatch.setattr(pack, "core_hash", lambda _p: "h" * 64)
     monkeypatch.setattr(tool, "reference_reports", reports)
-    monkeypatch.setattr(manifest, "verify",
-                        lambda *_a, **_k: {"level": "recount", "problems": [], "limits": []})  # fmt: skip
+    checked = {"level": "recount", "problems": [], "limits": []}
+    monkeypatch.setattr(manifest, "verify", lambda *_a, **_k: checked)
     monkeypatch.setenv("GITHUB_RUN_ID", "200")
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
     registry = tmp_path / "registry"
