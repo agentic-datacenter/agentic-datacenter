@@ -29,6 +29,8 @@ def test_the_daily_workflow_runs_every_day_and_records_by_itself() -> None:
     wf = _load(DAILY)
     # Two later tries: GitHub starts a scheduled run hours late, and the day must be
     # published before the participants' daily runs at 17:47 UTC.
+    # A backlog of eight days at about 40 minutes each fits one run (2026-12-11 to -17).
+    assert wf["jobs"]["record"]["timeout-minutes"] == 360
     assert wf["on"]["schedule"] == [
         {"cron": c} for c in ("17 2 * * *", "17 8 * * *", "17 14 * * *")
     ]
