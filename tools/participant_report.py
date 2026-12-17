@@ -65,9 +65,10 @@ RUN_KINDS: tuple[tuple[str, str, str, str, str, str], ...] = (
     (
         "Daily",
         "The day's scenario pack, every case of it, on the system's gate.",
-        "Every day, 05:47 UTC.",
+        "Every day, 17:47 UTC.",
         "The system as its workflow checks it out that day.",
-        "The first daily run of the day. Information only: it never changes the seal.",
+        "The first daily run of the day made once its pack is published. Information only:"
+        " it never changes the seal.",
         "A dot under the week's seal.",
     ),
     (

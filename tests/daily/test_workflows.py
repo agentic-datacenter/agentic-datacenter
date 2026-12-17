@@ -27,7 +27,11 @@ def _load(path: Path) -> dict:  # type: ignore[type-arg]
 @pytest.mark.req("ADC-CSA-014")
 def test_the_daily_workflow_runs_every_day_and_records_by_itself() -> None:
     wf = _load(DAILY)
-    assert wf["on"]["schedule"] == [{"cron": "17 2 * * *"}]
+    # Two later tries: GitHub starts a scheduled run hours late, and the day must be
+    # published before the participants' daily runs at 17:47 UTC.
+    assert wf["on"]["schedule"] == [
+        {"cron": c} for c in ("17 2 * * *", "17 8 * * *", "17 14 * * *")
+    ]
     steps = " ".join(str(s.get("run", "")) for s in wf["jobs"]["record"]["steps"])
     for needed in (
         "daily.py plan-check",

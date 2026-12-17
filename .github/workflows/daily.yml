@@ -4,11 +4,16 @@
 # signature verifies. Each case is qualified against independent controls before the
 # reference controls run on it. Nothing of a participant runs here: the gates are the
 # reference controls of this repository. The schedule is best effort: a day that is missed
-# is taken by the next run, oldest first, with the same plan and round.
+# is taken by the next run, oldest first, with the same plan and round. GitHub has started
+# the 02:17 run between 10:00 and 22:00 UTC; the two later tries publish the day sooner when
+# it is late, and find nothing to do when it is not. A participant's daily run counts only
+# once the day is published (ADR 0067).
 name: daily
 on:
   schedule:
     - cron: "17 2 * * *"
+    - cron: "17 8 * * *"
+    - cron: "17 14 * * *"
   workflow_dispatch:
     inputs:
       max:

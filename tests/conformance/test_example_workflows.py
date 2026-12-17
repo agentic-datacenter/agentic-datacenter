@@ -126,18 +126,18 @@ def test_the_daily_run_is_short_named_apart_and_attested_and_runs_nothing_else()
     on = flow.get("on", flow.get(True))
     crons = [c["cron"] for c in on["schedule"]]
     # Monday's schedule stays the first, and the daily one comes last.
-    assert crons[0] == "17 4 * * 1" and crons[-1] == "47 5 * * *"
+    assert crons[0] == "17 4 * * 1" and crons[-1] == "47 17 * * *"
     assert on["workflow_dispatch"]["inputs"]["daily"]["type"] == "boolean"
     seals, days = _tool("weekly_seals"), _tool("seal_days")
     # Only a daily run is named as one, and the issuer knows it by that name.
-    when = "(github.event.schedule == '47 5 * * *' || inputs.daily)"
+    when = "(github.event.schedule == '47 17 * * *' || inputs.daily)"
     otherwise = "github.event.head_commit.message || github.event.pull_request.title"
     named = f"{when} && '{seals.DAILY_TITLE}' || {otherwise} || github.workflow"
     assert flow["run-name"] == "${{ " + named + " }}"
     jobs = flow["jobs"]
-    assert jobs["gate"]["if"] == "${{ github.event.schedule != '47 5 * * *' && !inputs.daily }}"
+    assert jobs["gate"]["if"] == "${{ github.event.schedule != '47 17 * * *' && !inputs.daily }}"
     daily = jobs["daily"]
-    assert daily["if"] == "${{ github.event.schedule == '47 5 * * *' || inputs.daily }}"
+    assert daily["if"] == "${{ github.event.schedule == '47 17 * * *' || inputs.daily }}"
     assert daily["timeout-minutes"] <= 30 and daily["permissions"] == {"contents": "read"}
     script = "\n".join(str(s.get("run", "")) for s in daily["steps"])
     assert "daily run --pack ../daily/pack.json --whole-pack" in script
@@ -171,7 +171,7 @@ def test_a_season_track_d_is_made_by_itself_at_the_registered_version() -> None:
     plan, part, result = jobs["track-d-plan"], jobs["track-d"], jobs["track-d-result"]
     assert "schedule" in plan["if"] and "inputs.track_d" in plan["if"]
     # Not on the daily run, which runs the day's pack and nothing else (ADR 0067).
-    assert "github.event.schedule != '47 5 * * *'" in plan["if"] and "!inputs.daily" in plan["if"]
+    assert "github.event.schedule != '47 17 * * *'" in plan["if"] and "!inputs.daily" in plan["if"]
     assert plan["permissions"] == {"contents": "read", "actions": "read"}
     due = next(s for s in plan["steps"] if s.get("id") == "due")
     assert "tools/track_d.py due" in due["run"] and "$GITHUB_RUN_ID" in due["run"]

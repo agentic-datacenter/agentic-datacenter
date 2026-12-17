@@ -544,11 +544,25 @@ def daily_of(number: int, day: str, at: str = "05:47", **given: Any) -> dict[str
 class Week(Runs):
     """A participant's week: its weekly run, its daily runs and the day's packs published."""
 
-    def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]], **kw: Any) -> None:
+    def __init__(self, runs: list[tuple[dict[str, Any], bytes | None]],
+                 published: dict[str, str | None] | None = None, **kw: Any) -> None:  # fmt: skip
         super().__init__(runs, **kw)
         self.daily = {r["id"]: (r["created_at"][:10], b) for r, b in runs if r.get("display_title")}
+        # When each day's pack was first committed to the daily registry: by default at the
+        # first instant of the day; None for a day not published yet.
+        self.published = published or {}
 
     def __call__(self, url: str) -> bytes:
+        if url.startswith(
+            "https://api.github.com/repos/agentic-datacenter/agentic-datacenter/commits?"
+        ):
+            day = url.split("path=days/")[1].split("/")[0]
+            at = self.published.get(day, f"{day}T00:00:00Z")
+            listed = [] if at is None else [
+                {"sha": "a" * 40, "commit": {"committer": {"date": "2026-12-31T00:00:00Z"}}},
+                {"sha": "b" * 40, "commit": {"committer": {"date": at}}},
+            ]  # fmt: skip
+            return json.dumps(listed).encode()
         if url.startswith("https://raw.githubusercontent.com/agentic-datacenter/"):
             day = url.split("/days/")[1].split("/")[0]
             return json.dumps({"pack": _pack(day), "status": "PASS"}).encode()
@@ -620,6 +634,31 @@ def test_each_day_is_its_first_daily_run_and_a_daily_run_is_never_the_weeks(
     assert (world["registry"] / "seals" / "nti" / "latest-badge.svg").read_text().count(
         "<circle"
     ) == 7
+
+
+def test_a_daily_run_made_before_the_days_pack_was_published_does_not_count(
+    world: dict[str, Path], published: None
+) -> None:
+    """A run that could not find the day's pack is not the day's attempt (ADR 0067).
+
+    The first daily run made once the pack is on the daily registry counts; a day whose
+    pack is not published yet, or was published after its last run, has no run yet.
+    """
+    week = Week(
+        [
+            (run_of(7), _report()),
+            (daily_of(8, DAYS[1], "05:47"), None),           # before Tuesday's pack: no report
+            (daily_of(9, DAYS[1], "17:47"), _daily(DAYS[1])),  # the first after it
+            (daily_of(10, DAYS[2], "05:47"), None),          # Wednesday's pack came later
+            (daily_of(11, DAYS[3], "05:47"), None),          # Thursday: never published
+        ],
+        published={DAYS[1]: f"{DAYS[1]}T10:23:00Z", DAYS[2]: f"{DAYS[2]}T21:41:00Z",
+                   DAYS[3]: None},
+    )  # fmt: skip
+    seal = _tool().issue(world["registry"], WEEK, week, world["people"],
+                         attested_runs(7, 8, 9, 10, 11))[0]  # fmt: skip
+    assert [d["status"] for d in seal["days"]][1:4] == ["GREEN", "NONE", "NONE"]
+    assert seal["days"][1]["run"].endswith("/actions/runs/9")
 
 
 def test_only_daily_runs_in_a_week_give_no_seal_and_no_grey_week(
