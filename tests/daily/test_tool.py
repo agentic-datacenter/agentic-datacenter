@@ -95,6 +95,59 @@ def test_a_day_its_plan_does_not_cover_here_is_incomplete_once_and_the_next_day_
     assert (registry / "attempts.jsonl").read_text() == ledger, "recorded once, not again"
 
 
+@pytest.mark.req("ADC-CSA-016")
+def test_a_day_with_an_unfilled_slot_is_settled_once_and_the_next_day_follows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same plan and round draw the same pack: a slot no candidate filled stays unfilled.
+
+    Such a day is recorded once as INCOMPLETE with ``retry: false`` and the reason, and the
+    next run takes the next day, rather than drawing the same day again every day.
+    """
+    tool = _tool()
+    from agentic_datacenter.scenarios.daily import beacon, manifest, pack
+
+    drawn: list[str] = []
+
+    def verified(day: date, *_a: object, **_k: object) -> beacon.VerifiedRound:
+        return beacon.VerifiedRound(chain="c" * 64, round=1, signature="s" * 96,
+                                    randomness="r" * 64)  # fmt: skip
+
+    def draw(day: date, *_a: object, **_k: object) -> dict[str, object]:
+        drawn.append(day.isoformat())
+        unfilled = 1 if day == date(2026, 12, 5) else 0
+        return {"pack": {
+            "date_utc": day.isoformat(), "pack_id": f"daily-{day}-public", "lane": "public",
+            "generator": 5, "beacon": {}, "cases": [],
+            "counts": {"unfilled": unfilled, "slots": 12, "qualified": 12 - unfilled},
+        }}  # fmt: skip
+
+    def reports(made: dict[str, object]) -> dict[str, object]:
+        return {"csa_reference": {"status": "PASS"}}
+
+    monkeypatch.setattr(plan, "check", lambda *_a, **_k: [])
+    monkeypatch.setattr(beacon, "fetch_verified", verified)
+    monkeypatch.setattr(pack, "draw", draw)
+    monkeypatch.setattr(pack, "core_hash", lambda _p: "h" * 64)
+    monkeypatch.setattr(tool, "reference_reports", reports)
+    checked = {"level": "recount", "problems": [], "limits": []}
+    monkeypatch.setattr(manifest, "verify", lambda *_a, **_k: checked)
+    monkeypatch.setenv("GITHUB_RUN_ID", "200")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    registry = tmp_path / "registry"
+
+    assert tool.catch_up(registry, 1, 1, date(2026, 12, 6)) == 1, "an incomplete day shows red"
+    rec = reg.visible(registry)[("2026-12-05", "public")]
+    assert rec["status"] == "INCOMPLETE" and rec["retry"] is False
+    assert "unfilled" in rec["reason"]
+    assert reg.missing(registry, date(2026, 12, 5), date(2026, 12, 6)) == [date(2026, 12, 6)]
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "201")
+    assert tool.catch_up(registry, 1, 1, date(2026, 12, 6)) == 0
+    assert drawn == ["2026-12-05", "2026-12-06"], "the settled day is not drawn again"
+    assert reg.visible(registry)[("2026-12-06", "public")]["status"] == "PASS"
+
+
 @pytest.mark.req("ADC-CSA-021")
 def test_the_sweep_fails_only_for_a_family_with_no_qualified_candidate() -> None:
     tool = _tool()

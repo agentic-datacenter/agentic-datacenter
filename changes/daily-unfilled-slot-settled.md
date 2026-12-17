@@ -1,0 +1,1 @@
+- The daily run no longer draws the same day again and again when a slot of its pack stays unfilled: the same plan and round draw the same pack, so such a day is recorded once as INCOMPLETE with the reason and `retry: false`, and the next day follows. From 2026-12-11 to 2026-12-17 the daily run drew 2026-12-11 every day and no later day was published.
