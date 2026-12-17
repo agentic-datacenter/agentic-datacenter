@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       max:
-        description: Days to run at most in this run (about 40 minutes each on four cores)
+        description: Days to run at most in this run (about 40 minutes each on four cores; at most 8 fit)
         default: "1"
 
 permissions:
@@ -34,7 +34,8 @@ jobs:
   record:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    timeout-minutes: 150
+    # GitHub's most for a hosted job: a backlog of up to eight days fits one run.
+    timeout-minutes: 360
     # The only write: commits of records to the daily-registry branch.
     permissions:
       contents: write
