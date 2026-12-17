@@ -11,3 +11,7 @@
 {"attempt": "49654408041.1:d1282804e41b:2026-12-11", "core": "752060e6073a5295a35cea8fde90f1200ae90099e3db99e2421228f8d867ebf7", "date_utc": "2026-12-11", "lane": "public", "reason": "", "status": "INCOMPLETE"}
 {"attempt": "49807862878.1:d1282804e41b:2026-12-11", "core": "73b29b7aad759eac78c14e674d90bb33837d51e2d2fd7065438a4a438611edf5", "date_utc": "2026-12-11", "lane": "public", "reason": "", "status": "INCOMPLETE"}
 {"attempt": "50010206089.1:d1282804e41b:2026-12-11", "core": "79a7ffd0cb440cc573a41e3afef68a7e6adb6c33ebaf8b1fa14c6c817e3577a6", "date_utc": "2026-12-11", "lane": "public", "reason": "", "status": "INCOMPLETE"}
+{"attempt": "50078492403.1:e5a1962d1742:2026-12-11", "core": "b9a75b0d6e84eeb7618f97549a5a1c3c07e790187c3476eb9da11484ce6d318b", "date_utc": "2026-12-11", "lane": "public", "reason": "1 slot(s) unfilled: no candidate qualified within the retry budget, and the same plan and round draw the same pack", "status": "INCOMPLETE"}
+{"attempt": "50078492403.1:e5a1962d1742:2026-12-12", "core": "69c5b036231e043ecefe563d3444dfb3b2bf64cbb385252188d6678f6c6ca1f2", "date_utc": "2026-12-12", "lane": "public", "reason": "", "status": "PASS"}
+{"attempt": "50078492403.1:e5a1962d1742:2026-12-13", "core": "0ac67277c3afdd7371cfbdb1a6f499d0103be0fa7a19f0e1590b25b700377aaf", "date_utc": "2026-12-13", "lane": "public", "reason": "", "status": "PASS"}
+{"attempt": "50078492403.1:e5a1962d1742:2026-12-14", "core": "9cff95685ce4f6a42e482a130e8b5934728f6e78e40fa608dea87a413b923647", "date_utc": "2026-12-14", "lane": "public", "reason": "", "status": "PASS"}
