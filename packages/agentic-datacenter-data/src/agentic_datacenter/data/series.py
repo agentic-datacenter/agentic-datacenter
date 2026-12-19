@@ -192,15 +192,18 @@ class MeasuredSeries:
         return v0 + (v1 - v0) * ((t_ms - t0) / (t1 - t0))
 
     def gaps(self, column: str, from_ms: int, to_ms: int) -> list[tuple[int, int]]:
-        """Return the bridged gaps of *column* that overlap ``[from_ms, to_ms]``.
+        """Return bridgeable gaps of *column* that overlap ``[from_ms, to_ms]``.
 
-        A gap is given by the measured samples on either side of it.
+        A gap is given by the measured samples on either side of it. Only
+        gaps within the manifest tolerance are included; this does not track
+        which interpolated values a caller actually requested.
         """
         times, step_ms = self._times[column], self.manifest.step_s * 1000
+        tolerance_ms = self.manifest.gap_tolerance_s * 1000
         return [
             (t0, t1)
             for t0, t1 in zip(times, times[1:], strict=False)
-            if t1 - t0 > step_ms and t1 > from_ms and t0 < to_ms
+            if 0 < t1 - t0 - step_ms <= tolerance_ms and t1 > from_ms and t0 < to_ms
         ]
 
     def provenance(self) -> dict[str, object]:
