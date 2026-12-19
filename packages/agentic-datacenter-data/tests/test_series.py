@@ -129,6 +129,16 @@ def test_a_gap_inside_the_tolerance_is_bridged_and_reported(tmp_path: Path) -> N
     assert series.provenance()["bridged_gaps"]["dry_bulb"] == {"count": 1, "longest_s": 3600}
 
 
+@pytest.mark.req("ADC-EVD-001")
+def test_provenance_counts_only_gaps_that_can_be_bridged(tmp_path: Path) -> None:
+    series = load_series(write(tmp_path, ["20", "", "24", "", "", "30"], gap_tolerance_s=3600))
+    assert series.value_at("dry_bulb", T0_MS + H) == pytest.approx(22.0)
+    with pytest.raises(GapTooLong):
+        series.value_at("dry_bulb", T0_MS + 3 * H)
+    assert series.gaps("dry_bulb", T0_MS, T0_MS + 5 * H) == [(T0_MS, T0_MS + 2 * H)]
+    assert series.provenance()["bridged_gaps"]["dry_bulb"] == {"count": 1, "longest_s": 3600}
+
+
 def test_a_gap_larger_than_the_tolerance_fails(tmp_path: Path) -> None:
     series = load_series(write(tmp_path, ["20.0", "", "", "26.0"], gap_tolerance_s=3600))
     assert series.value_at("dry_bulb", T0_MS) == 20.0
