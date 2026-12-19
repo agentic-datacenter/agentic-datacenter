@@ -146,7 +146,7 @@ CPU, memory, wall-time and replay budgets are explicit configuration. Default pa
 
 ### 5.3 Candidate selection and qualification
 
-Generate a fixed ordered candidate stream with a bounded retry budget (default max 5 candidates per planned slot). Reject candidates only under predeclared quality rules independent of participant or REMORA outcomes. Select the first qualified candidate per slot. Preserve every candidate's ID, hash and qualification/rejection reason in the ledger. If a slot cannot be filled, leave it incomplete; do not reduce expected inventory or silently replace it. Do not choose candidates simply because REMORA passes or a competitor fails.
+Generate a fixed ordered candidate stream with a bounded retry budget (max 5 candidates per planned slot up to daily generator 6, 8 from generator 7; a family with more than one slot in a day draws new candidates for each). Reject candidates only under predeclared quality rules independent of participant or REMORA outcomes. Select the first qualified candidate per slot. Preserve every candidate's ID, hash and qualification/rejection reason in the ledger. If a slot cannot be filled, leave it incomplete; do not reduce expected inventory or silently replace it. Do not choose candidates simply because REMORA passes or a competitor fails.
 
 ## 6. Scenario Quality Gate (SQG)
 
