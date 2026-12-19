@@ -844,9 +844,9 @@ jobs:
           pattern: agentic-datacenter-*track-d*-${{ github.run_id }}
           path: made
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: hashFiles('made/*/bench/provenance.json') != ''
+        if: hashFiles('made/**/bench/provenance.json') != ''
         with:
-          subject-path: made/*/bench/provenance.json
+          subject-path: made/**/bench/provenance.json
 
   # Only this job may sign, and it runs nothing: it downloads the files the job "gate"
   # made and attests which commit and which run made them (ADR 0050). Anyone can check
@@ -867,14 +867,18 @@ jobs:
         with:
           pattern: agentic-datacenter-*-${{ github.run_id }}
           path: made
+      # download-artifact puts each artifact in a folder of its own when several match the
+      # pattern, and straight into made/ when only one does. A monthly result run has one
+      # artifact, so made/*/ matched nothing there and nothing was attested: made/**/
+      # matches both layouts.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: hashFiles('made/*/bench/provenance.json') != ''
+        if: hashFiles('made/**/bench/provenance.json') != ''
         with:
-          subject-path: made/*/bench/provenance.json
+          subject-path: made/**/bench/provenance.json
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: hashFiles('made/*/weekly/weekly_run.json') != ''
+        if: hashFiles('made/**/weekly/weekly_run.json') != ''
         with:
-          subject-path: made/*/weekly/weekly_run.json
+          subject-path: made/**/weekly/weekly_run.json
 
   # Every day: the day's scenario pack (ADR 0065), every case of it, on your gate. The pack
   # is the one Agentic-Datacenter drew from the day's beacon round, qualified and published

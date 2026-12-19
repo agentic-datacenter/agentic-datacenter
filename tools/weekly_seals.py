@@ -678,10 +678,10 @@ def _advice(code: str, entry: Mapping[str, Any]) -> str:
         "and a report nobody can check is not sealed.",
         "no_attest_job": "keep the job `attest` of the example workflow, with `id-token: write` "
         "and `attestations: write`, and its step that attests "
-        f"`made/*/weekly/weekly_run.json` ({EXAMPLE}).",
+        f"`made/**/weekly/weekly_run.json` ({EXAMPLE}).",
         "not_attested": "keep the job `attest` of the example workflow as it is, running after "
         "the job `gate` whatever it came to, and attesting "
-        f"`made/*/weekly/weekly_run.json` ({EXAMPLE}).",
+        f"`made/**/weekly/weekly_run.json` ({EXAMPLE}).",
         "no_report": "keep the canary track's step `This week's scenarios, on the main branch`, "
         "which runs `agentic-datacenter weekly run`, and the upload of `result/` as "
         f"`agentic-datacenter-canary-full-<run id>`, under 64 MiB ({EXAMPLE}).",
