@@ -487,3 +487,14 @@ def test_other_branches_or_months_do_not_delay_current_month(world: dict) -> Non
     entry = yaml.safe_load(world["entry"].read_text())
     [candidate] = fetch.candidates(entry)
     assert candidate["run"]["id"] == later["id"]
+
+
+def test_pending_new_month_is_reported_after_last_month_was_listed(world: dict) -> None:
+    listed = _run(RUN, 7, "2026-11-30T09:00:00Z")
+    pending = {**_run(RUN + 1, 8, "2026-12-01T09:00:00Z"), "status": "queued"}
+    entry = _entry()
+    entry["results"] = [{"run": f"https://github.com/acme/gate/actions/runs/{RUN}"}]
+    assert fetch.candidates(entry, [pending, listed]) == []
+    later = {**_run(RUN + 2, 9, "2026-12-02T09:00:00Z"), "status": "queued"}
+    reason = fetch.why_none(entry, [later, pending, listed])
+    assert "under way" in reason and f"/actions/runs/{RUN + 1}" in reason
