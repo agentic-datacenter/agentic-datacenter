@@ -1,0 +1,1 @@
+- Monthly result intake now links to a newer month's queued or running workflow when the previous month's result is already listed.

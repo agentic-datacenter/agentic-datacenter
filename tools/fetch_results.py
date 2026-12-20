@@ -249,7 +249,8 @@ def candidates(
     """The run that counts for the newest month with a result, if the entry does not list it.
 
     One item, ``{run, artifact, counted}``, or with ``problems`` when the month's result
-    cannot count; none when there is no result, or the month's run is listed already.
+    cannot count; none when there is no result, the month's run is listed already,
+    or an earlier run in that month could still provide its first result.
     """
     repository, workflow = entry["ci"]["repository"], entry["ci"]["workflow"]
     read = list(every_run) if every_run is not None else _all_runs(repository, workflow)
@@ -299,6 +300,12 @@ def _is_verifier(entry: Mapping[str, Any]) -> bool:
     )  # fmt: skip
 
 
+def _under_way_reason(on: str, run: Mapping[str, Any], repository: str) -> str:
+    link = run.get("html_url") or f"https://github.com/{repository}/actions/runs/{run['id']}"
+    return (f"a run on {on} is under way ({run.get('status')}): {link}. Its result is "
+            "read once it has finished; no other run is needed")  # fmt: skip
+
+
 def why_none(
     entry: Mapping[str, Any],
     every: Sequence[Mapping[str, Any]] | None = None,
@@ -321,9 +328,7 @@ def why_none(
     with_result = [r for r in eligible if _artifact_of(repository, r, seen)]
     if going and not with_result:
         run = going[0]
-        link = run.get("html_url") or f"https://github.com/{repository}/actions/runs/{run['id']}"
-        return (f"a run on {on} is under way ({run.get('status')}): {link}. Its result is "
-                "read once it has finished; no other run is needed")  # fmt: skip
+        return _under_way_reason(on, run, repository)
     if not eligible:
         return (f"no scheduled or started run on {on} since {since}. A month's result comes "
                 "from the first such run: the workflow's monthly schedule, or Run workflow "
@@ -343,6 +348,11 @@ def why_none(
     chosen = min(in_month, key=lambda r: (_number(r), int(r["id"])))
     run_id = int(chosen["id"])
     if _listed(entry, run_id):
+        newer = [r for r in going if str(r.get("created_at", ""))[:7] > month]
+        if newer:
+            newest_month = max(str(r["created_at"])[:7] for r in newer)
+            first = min((r for r in newer if str(r["created_at"])[:7] == newest_month), key=_number)
+            return _under_way_reason(on, first, repository)
         return f"the newest month's result is listed already (run {run_id})"
     if (pending := _earlier_unfinished(counted, chosen)) is not None:
         link = (
