@@ -59,7 +59,7 @@ def scenario_text(case: str, data: Mapping[str, Any], header: Sequence[str]) -> 
 
 def _qualify_slot(job: tuple[Any, ...]) -> dict[str, Any]:
     """Qualify one slot's candidates, in order, until one is admitted (a worker)."""
-    seeds_args, slot, day_text, repo_text, max_candidates, catalogue, accepted_fps = job
+    seeds_args, slot, day_text, repo_text, max_candidates, catalogue, accepted_fps, first = job
     from agentic_datacenter.core.profile import load_profile  # noqa: PLC0415
     from agentic_datacenter.governance.contracts import ContractLibrary  # noqa: PLC0415
 
@@ -72,7 +72,7 @@ def _qualify_slot(job: tuple[Any, ...]) -> dict[str, Any]:
     ledger = []
     chosen = None
     took = 0.0
-    for cand in range(max_candidates):
+    for cand in range(first, first + max_candidates):
         start = wall_seconds()
         record = qualify(seeds, slot["family"], cand, cid, profile, contracts, catalogue)
         took += wall_seconds() - start
@@ -119,20 +119,22 @@ def draw(
     seeds = Seeds(*seeds_args)
     slots = schedule.slots_for(day, catalogue, budget, categories)
     max_candidates = int(POLICY["max_candidates_per_slot"])
+    firsts = first_candidates(slots, max_candidates)
     results: list[dict[str, Any]] = []
     if qualify_cases:
         # Slots are qualified independently; a fingerprint seen in an earlier slot is
         # refused afterwards, in slot order, so the result does not depend on the jobs.
         work: list[tuple[Any, ...]] = [
-            (seeds_args, s.as_dict(), day_text, str(repo), max_candidates, catalogue, [])
+            (seeds_args, s.as_dict(), day_text, str(repo), max_candidates, catalogue, [],
+             firsts[s.number])
             for s in slots
-        ]
+        ]  # fmt: skip
         if jobs > 1:
             with ProcessPoolExecutor(jobs) as pool:
                 results = list(pool.map(_qualify_slot, work))
         else:
             results = [_qualify_slot(w) for w in work]
-        results = _apply_novelty(results, seeds_args, day_text, str(repo), catalogue)
+        results = _apply_novelty(results, seeds_args, day_text, str(repo), catalogue, firsts)
     cases = []
     ledger = []
     seconds = {}
@@ -150,7 +152,7 @@ def draw(
                 cases.append(entry)
                 continue
         else:
-            cand = 0
+            cand = firsts[s.number]
         built, scenario = build_candidate(seeds, s.family, cand, cid)
         data = scenario_data(cid, built)
         fam = catalogue["families"][s.family]
@@ -206,9 +208,24 @@ def draw(
     return {"pack": pack, "execution": {"qualification_seconds": seconds}}
 
 
+def first_candidates(slots: Sequence[schedule.Slot], per_slot: int) -> dict[int, int]:
+    """The first candidate of each slot: a family's later slots of the day draw new ones.
+
+    Candidates are drawn by family and number, not by slot. Up to generator 6 every slot
+    began at candidate 0, so a family with two slots in a day drew the same candidates
+    twice, and novelty refused the second slot's (2026-12-11).
+    """
+    seen: dict[str, int] = {}
+    out = {}
+    for s in slots:
+        out[s.number] = seen.get(s.family, 0) * per_slot
+        seen[s.family] = seen.get(s.family, 0) + 1
+    return out
+
+
 def _apply_novelty(
     results: list[dict[str, Any]], seeds_args: tuple[Any, ...], day_text: str, repo: str,
-    catalogue: Mapping[str, Any],
+    catalogue: Mapping[str, Any], firsts: Mapping[int, int],
 ) -> list[dict[str, Any]]:  # fmt: skip
     """Refuse, in slot order, a slot whose admitted fingerprint an earlier slot already has.
 
@@ -224,7 +241,7 @@ def _apply_novelty(
             fp = res["ledger"][-1]["fingerprint"]
             if fp in seen:
                 res = _qualify_slot((seeds_args, res["slot"], day_text, repo, max_candidates,
-                                     catalogue, seen))  # fmt: skip
+                                     catalogue, seen, firsts[res["slot"]["slot"]]))  # fmt: skip
         if res["chosen"] is not None:
             seen.append(res["ledger"][-1]["fingerprint"])
         out.append(res)
