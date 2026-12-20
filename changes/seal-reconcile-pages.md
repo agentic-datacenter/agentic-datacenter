@@ -1,0 +1,1 @@
+- ADC checks again for Monday's weekly seal reports after the participant run window and republishes the site after successful weekly registry runs.
