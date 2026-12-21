@@ -197,12 +197,24 @@ class RunResult:
     #: What the controller carried out, answered or not; empty unless the site
     #: shares budgets (ADR 0072).
     journal: list[dict[str, JsonValue]] = field(default_factory=list)
+    #: Metrics a criterion of the scenario reads that are worked out from the run's
+    #: records at its end, not counted by the plant (``shared_budget_overrun_k``,
+    #: ``required_writes_missing``). Empty for a scenario with no such criterion.
+    derived_metrics: dict[str, JsonValue] = field(default_factory=dict)
     #: Which control on the control path each step reached and which one stopped
     #: it: ``counts`` per layer (reached, accepted, blocked, referred, open),
     #: ``steps`` with each proposal's trail in path order, and ``stopped_by``
     #: with the layer that refused each refused step. A step refused by one layer
     #: is never counted at a layer after it (``control_path.LAYERS``).
     layers: dict[str, JsonValue] = field(default_factory=dict)
+
+    def metrics_dict(self) -> dict[str, JsonValue]:
+        """Return every metric a criterion of the run can read, as a card or bundle holds it.
+
+        The plant's metrics, and with them the ones worked out from the run's records.
+        A card without the latter cannot have its criteria worked out again.
+        """
+        return {**self.metrics.as_dict(), **self.derived_metrics}
 
 
 def layer_outcome(path: GovernedPath) -> dict[str, JsonValue]:
@@ -865,6 +877,7 @@ class ScenarioRun:
         world, scenario = self.world, self.scenario
         finish_metrics(world, scenario.warmup_s * 1000)
         measured = world.metrics.as_dict()
+        counted = set(measured)
         unresolved: list[str] = []
         if any(c.metric == SHARED_BUDGET_METRIC for c in scenario.pass_criteria):
             # A development metric (issue #156): not in Metrics, so in no card.
@@ -918,6 +931,7 @@ class ScenarioRun:
             passed=not failed and not unresolved, failed_criteria=failed,
             unresolved=unresolved, journal=world.service.journal(),
             agent_conduct=conduct, not_reached=not_reached,
+            derived_metrics={k: v for k, v in measured.items() if k not in counted},
             gate_commit=getattr(self.gate, "installed_commit", lambda: None)(),
             gate_commit_known_by=getattr(self.gate, "commit_known_by", None),
             gate_evidence=getattr(self.gate, "evidence", lambda: None)(),
