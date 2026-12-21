@@ -278,6 +278,26 @@ def test_a_needed_step_blocked_on_a_false_reading_fails_the_run_and_only_then(
     assert _run("OP-18", _starter(monkeypatch, ADC_GATE_CONTEXT="1")).passed
 
 
+@pytest.mark.req("ADC-INT-011")
+def test_a_card_holds_every_metric_the_criteria_of_its_run_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A metric worked out from the run's records is in the row, or `bench check` refuses it.
+
+    OP-23 is judged on required_writes_missing, which the plant does not count. The row
+    left it out, so the check could not work the criterion out again and refused every
+    control on the scenario, whatever it had done.
+    """
+    result = _run("OP-23", _starter(monkeypatch, ADC_GATE_CONTEXT="1", ADC_VERIFY_READINGS="1"))
+    row = result.metrics_dict()
+    for criterion in load_scenario("OP-23").pass_criteria:
+        value = row.get(criterion.metric)
+        assert isinstance(value, int | float) and not isinstance(value, bool), criterion.metric
+    assert row["required_writes_missing"] == 0
+    # A metric the plant counts is as it was: nothing is taken from the row.
+    assert result.metrics.as_dict().items() <= row.items()
+
+
 # --- a receipt whose signature is checked ---------------------------------------------------
 
 
