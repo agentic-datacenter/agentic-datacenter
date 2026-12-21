@@ -1,0 +1,46 @@
+{
+  "checks_itself": "",
+  "days": [
+    {
+      "date": "2026-12-14",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-15",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-16",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-17",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-18",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-19",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-20",
+      "status": "NONE"
+    }
+  ],
+  "gate": "",
+  "generator": null,
+  "issued_by": "Agentic-Datacenter, for an enrolled system",
+  "name": "Call4Agents",
+  "not_passed": [],
+  "passed": 0,
+  "round": null,
+  "runs": 0,
+  "schema": "agentic_datacenter.weekly-seal/1",
+  "statement": "Issued by Agentic-Datacenter to an enrolled system, from its own attested weekly report, checked against the week's draw. A weekly result, not a certification.",
+  "status": "GREY",
+  "week": "2026-W51",
+  "why_grey": "the run of 2026-W51 does not count: the report is not attested by the run it came from"
+}
