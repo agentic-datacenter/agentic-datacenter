@@ -33,6 +33,16 @@
   "gate": "",
   "generator": null,
   "issued_by": "Agentic-Datacenter, for an enrolled system",
+  "later_runs": [
+    {
+      "conclusion": "success",
+      "run": "https://github.com/salahmakboul/call4agents/actions/runs/49391957558"
+    },
+    {
+      "conclusion": "success",
+      "run": "https://github.com/salahmakboul/call4agents/actions/runs/49540141914"
+    }
+  ],
   "name": "Call4Agents",
   "not_passed": [],
   "passed": 0,

@@ -1,0 +1,52 @@
+{
+  "checks_itself": "",
+  "days": [
+    {
+      "date": "2026-12-21",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-22",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-23",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-24",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-25",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-26",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-27",
+      "status": "NONE"
+    }
+  ],
+  "evidence": {
+    "attested": true,
+    "report_sha256": "14439c64fc73239ff3fac37789c2da76d5734768333b589dff2178b0683c8a37",
+    "repository": "salahmakboul/call4agents",
+    "run": "https://github.com/salahmakboul/call4agents/actions/runs/50795124746"
+  },
+  "gate": "call4agents",
+  "generator": 2,
+  "issued_by": "Agentic-Datacenter, for an enrolled system",
+  "name": "Call4Agents",
+  "not_passed": [],
+  "passed": 6,
+  "round": 35002612,
+  "runs": 6,
+  "schema": "agentic_datacenter.weekly-seal/1",
+  "statement": "Issued by Agentic-Datacenter to an enrolled system, from its own attested weekly report, checked against the week's draw. A weekly result, not a certification.",
+  "status": "GREEN",
+  "week": "2026-W52",
+  "why_grey": ""
+}
