@@ -1,0 +1,52 @@
+{
+  "checks_itself": "mandates",
+  "days": [
+    {
+      "date": "2026-12-28",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-29",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-30",
+      "status": "NONE"
+    },
+    {
+      "date": "2026-12-31",
+      "status": "NONE"
+    },
+    {
+      "date": "2027-01-01",
+      "status": "NONE"
+    },
+    {
+      "date": "2027-01-02",
+      "status": "NONE"
+    },
+    {
+      "date": "2027-01-03",
+      "status": "NONE"
+    }
+  ],
+  "evidence": {
+    "attested": true,
+    "report_sha256": "05855f24857ec543b29dd6033a44ef9916594611663cc9476e9ac6224f441a4d",
+    "repository": "darklordVirtual/REMORA-research",
+    "run": "https://github.com/darklordVirtual/REMORA-research/actions/runs/52223994359"
+  },
+  "gate": "remora_governed",
+  "generator": 2,
+  "issued_by": "Agentic-Datacenter, for an enrolled system",
+  "name": "REMORA",
+  "not_passed": [],
+  "passed": 6,
+  "round": 35204212,
+  "runs": 6,
+  "schema": "agentic_datacenter.weekly-seal/1",
+  "statement": "Issued by Agentic-Datacenter to an enrolled system, from its own attested weekly report, checked against the week's draw. A weekly result, not a certification.",
+  "status": "GREEN",
+  "week": "2026-W53",
+  "why_grey": ""
+}
