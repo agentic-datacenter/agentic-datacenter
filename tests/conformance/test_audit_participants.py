@@ -298,3 +298,10 @@ def test_p13_an_entry_with_a_key_given_twice_is_refused(tmp_path: Path) -> None:
     (entries / "their-gate.yaml").write_text(text + "relation: independent\n")
     found, problems = participants.load(entries, tmp_path)
     assert found == [] and any("given twice" in p for p in problems)
+
+
+def test_participant_yaml_refuses_python_object_tags(tmp_path: Path) -> None:
+    path = tmp_path / "entry.yaml"
+    path.write_text("name: !!python/object/apply:builtins.str [example]\n")
+    with pytest.raises(yaml.constructor.ConstructorError):
+        participants.read_entry(path)

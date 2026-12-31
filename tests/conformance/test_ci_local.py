@@ -107,3 +107,14 @@ def test_a_result_is_published_only_for_a_commit_that_is_what_was_tested() -> No
     with pytest.raises(SystemExit, match="not pushed"):
         ci.publishable(dirty=False, pushed=False)
     ci.publishable(dirty=False, pushed=True)
+
+
+@pytest.mark.parametrize("base", ["main$(printf marker)", "main`printf marker`", 'main"'])
+def test_shell_syntax_is_not_a_local_base_branch(base: str) -> None:
+    with pytest.raises(ValueError, match="base branch"):
+        tool().plan(REPO / ".github/workflows/pin-bump.yml", docker=False, base=base)
+
+
+def test_local_workflow_name_cannot_leave_workflow_directory() -> None:
+    with pytest.raises(SystemExit):
+        tool().main(["--workflow", "../../outside", "--list"])
