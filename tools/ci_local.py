@@ -3,7 +3,8 @@
 The repository cannot use hosted runners. This tool reads a workflow file and
 runs the commands of its jobs here, either directly on the host or, with
 ``--docker``, inside the digest-pinned image the workflow names. It does not
-keep its own list of checks: what it runs is what the workflow says.
+keep its own list of checks: what it runs is what the workflow says. Use only
+a trusted checkout.
 
 With ``--publish`` it reports each job to GitHub as a commit status under the
 job's name, which is the name the branch ruleset requires. A status is
@@ -67,6 +68,9 @@ def plan(workflow: Path, docker: bool, base: str = "main") -> list[Job]:
     written. *base* stands in for the base branch of the pull request, which
     only GitHub knows (the pin-bump workflow compares with it).
     """
+    # The base is interpolated into shell source, including inside double quotes.
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._/-]*", base) or ".." in base:
+        raise ValueError("invalid base branch for the local workflow")
     data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
     jobs: list[Job] = []
     for context, spec in data["jobs"].items():
@@ -221,7 +225,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    jobs = plan(REPO / ".github/workflows" / f"{args.workflow}.yml", args.docker, args.base)
+    workflows = (REPO / ".github/workflows").resolve()
+    workflow = workflows / f"{args.workflow}.yml"
+    if workflow.parent != workflows or workflow.resolve().parent != workflows:
+        parser.error("workflow must name a file in .github/workflows")
+    try:
+        jobs = plan(workflow, args.docker, args.base)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.job:
         unknown = set(args.job) - {j.context for j in jobs}
         if unknown:
