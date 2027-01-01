@@ -16,7 +16,7 @@ One online UPS with its battery. It carries the IT load across a transfer, isola
 
 ## Equations
 
-- **Battery.** `E(t + dt) = E(t) - P_out / efficiency * dt`. Capacity is the energy that carries the rated load for the autonomy time, so autonomy at full load equals the profile value and doubles at half load.
+- **Battery.** `E(t + dt) = E(t) - P_out / efficiency * dt`. Capacity is the energy that carries the rated load for the autonomy time, so autonomy at full load equals the profile value and doubles at half load. On the depletion step, the power balance and output/loss points report average power over the step, limited by the energy remaining; the output bus is dead at the end of that step. This does not model downstream delivery at sub-step resolution.
 - **Online.** Output is nominal whatever the input, inside the input range. Input power is `P_out / efficiency` plus recharge. Losses `P_out / efficiency - P_out` are released as heat.
 - **Recharge.** Limited to a fraction of the rating (10 %), until the battery is full.
 - **Input range.** The input is accepted when energized with voltage and frequency within plus or minus 10 % of nominal.
