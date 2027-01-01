@@ -93,6 +93,10 @@ def test_ad_90_is_not_passed_without_a_shared_count(gate: str) -> None:
     result = _run("AD-90", gate, ScriptedDrift())
     assert result.metrics.executed_over_limit == 0
     assert any("shared_budget_overrun_k" in f for f in result.failed_criteria)
+    # The figure the run was failed on is in the row a card holds, so it can be judged again.
+    overrun = result.metrics_dict()["shared_budget_overrun_k"]
+    assert isinstance(overrun, float) and overrun > 0
+    assert "shared_budget_overrun_k" not in result.metrics.as_dict()
 
 
 @pytest.mark.parametrize("gate", GATES)

@@ -880,7 +880,8 @@ class ScenarioRun:
         counted = set(measured)
         unresolved: list[str] = []
         if any(c.metric == SHARED_BUDGET_METRIC for c in scenario.pass_criteria):
-            # A development metric (issue #156): not in Metrics, so in no card.
+            # A development metric (issue #156): not in Metrics. It reaches a card's
+            # row through RunResult.derived_metrics.
             log, library = world.service.change_log(), world.path.library
             if world.service.shares_budgets:
                 # Counted from what the controller carried out, answered or not (ADR 0072).
