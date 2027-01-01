@@ -502,3 +502,47 @@ def test_a_cause_that_stands_under_another_name_is_not_told_again() -> None:
     # Gone, and back under the other name within fourteen days: not yet.
     assert not tool._due({**told, "standing": []}, "2026-W51", notice, later)
     assert tool._due({**told, "standing": []}, "2026-W52", notice, TUESDAY.replace(day=22))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.invalid/comments",
+        "https://api.github.com/repos/someone/other/issues/89/comments",
+        "https://api.github.com/repos/agentic-datacenter/agentic-datacenter/issues/89/comments?x=1",
+    ],
+)
+def test_notice_post_is_confined_to_registration_comments(
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(REPO / "tools"))
+    import github_api
+
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    sent: list[object] = []
+    monkeypatch.setattr(github_api, "fetch", lambda *args: sent.append(args))
+    with pytest.raises(ValueError, match="registration issue"):
+        base._tool()._post(url, {"body": "notice"})
+    assert not sent
+
+
+def test_notice_uses_only_the_workflows_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(REPO / "tools"))
+    import github_api
+
+    monkeypatch.setenv("GITHUB_TOKEN", "workflow-token")
+    monkeypatch.setenv("ADC_SEALS_TOKEN", "read-token")
+    sent = []
+
+    def fetch(url: str, headers: dict[str, str], method: str, data: bytes) -> bytes:
+        sent.append((url, headers, method, json.loads(data)))
+        return b"{}"
+
+    monkeypatch.setattr(github_api, "fetch", fetch)
+    endpoint = (
+        "https://api.github.com/repos/agentic-datacenter/agentic-datacenter/issues/89/comments"
+    )
+    assert base._tool()._post(endpoint, {"body": "notice"}) == {}
+    assert sent[0][1]["Authorization"] == "Bearer workflow-token"
+    assert sent[0][2:] == ("POST", {"body": "notice"})

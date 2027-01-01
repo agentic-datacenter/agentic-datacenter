@@ -1100,6 +1100,10 @@ def body_of(entry: Mapping[str, Any], week: str, notice: Notice, login: str, whe
 
 def _post(url: str, body: Mapping[str, Any]) -> Any:
     """Comment with the workflow's own token, ``GITHUB_TOKEN``, and no other."""
+    if not re.fullmatch(
+        rf"{re.escape(API)}/repos/{re.escape(PROJECT)}/issues/[0-9]+/comments", url
+    ):
+        raise ValueError("a notice can only be posted to a registration issue of this project")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import github_api  # noqa: PLC0415
 

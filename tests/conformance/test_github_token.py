@@ -98,3 +98,41 @@ def test_the_token_never_reaches_the_host_a_redirect_names(
     with pytest.raises(urllib.error.URLError):
         github_api._OPENER.open(ours, timeout=10)
     assert seen == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.invalid/artifact",
+        "https://api.github.com.example.invalid/artifact",
+        "https://api.github.com@example.invalid/artifact",
+        "https://api.github.com:444/artifact",
+    ],
+)
+def test_the_first_request_cannot_send_a_github_token_elsewhere(
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    sent: list[object] = []
+    monkeypatch.setattr(github_api._OPENER, "open", lambda *a, **k: sent.append(a))
+    with pytest.raises(urllib.error.URLError):
+        github_api.request("GET", url)
+    assert sent == []
+
+
+def test_the_github_api_still_receives_its_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    from io import BytesIO
+
+    monkeypatch.delenv("ADC_SEALS_TOKEN", raising=False)
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    sent = []
+
+    def open_request(req: urllib.request.Request, **kwargs: object) -> BytesIO:
+        sent.append(req)
+        return BytesIO(b"{}")
+
+    monkeypatch.setattr(github_api._OPENER, "open", open_request)
+    assert github_api.request("GET", "/repos/x/y") == b"{}"
+    assert sent[0].full_url == "https://api.github.com/repos/x/y"
+    assert sent[0].get_header("Authorization") == "Bearer test-token"

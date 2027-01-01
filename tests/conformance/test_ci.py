@@ -690,3 +690,17 @@ def test_every_commit_of_main_runs_and_a_pull_request_keeps_only_its_newest_run(
     for event in ("push", "workflow_dispatch", "merge_group"):
         assert group(event).startswith("pr-"), event
     assert group("pull_request", ref="refs/pull/7/merge").startswith("pr-")
+
+
+@pytest.mark.parametrize("base", ["--help", "main", "a" * 39, "a" * 40 + ";echo marker"])
+def test_ci_select_never_passes_an_unvalidated_base_to_git(
+    monkeypatch: pytest.MonkeyPatch,
+    base: str,
+) -> None:
+    tool = _ci_select()
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        pytest.fail("invalid base reached git")
+
+    monkeypatch.setattr(tool.subprocess, "run", unexpected)
+    assert tool.main(["--event", "pull_request", f"--base={base}"]) == 0
