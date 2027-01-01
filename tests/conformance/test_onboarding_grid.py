@@ -13,6 +13,7 @@ import importlib.util
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -300,17 +301,28 @@ def test_two_authorities_in_one_country_do_not_share_an_id(tmp_path: Path) -> No
     assert one.profile["id"] != two.profile["id"]
 
 
+@pytest.mark.parametrize(
+    ("today", "cid"),
+    [
+        (dt.date(2026, 12, 31), "GR-2026-0001"),
+        (dt.date(2027, 1, 1), "GR-2027-0001"),
+    ],
+)
 def test_the_command_line_makes_a_grid_file_from_what_the_document_states(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    today: dt.date,
+    cid: str,
 ) -> None:
+    # Freeze only the intake clock, not the process-wide datetime module.
+    monkeypatch.setattr(intake, "dt", SimpleNamespace(date=SimpleNamespace(today=lambda: today)))
     sheet = REPO / "examples/onboarding/grid/a-public-document/requirements.csv"
     base = ["--dir", str(tmp_path)]
     fields = [x for k, v in DOCUMENT.items() if k != "where"
               for x in (f"--{k.replace('_', '-')}", v)]  # fmt: skip
     assert intake.main([*base, "new", "grid", "--where", "Example Land", *fields,
                         "--document", str(sheet)]) == 0  # fmt: skip
-    cid = f"GR-{TODAY.year}-0001"
     assert intake.main([*base, "rights", cid, "--inspect", "granted",
                         "--extract-values", "granted"]) == 0  # fmt: skip
     assert intake.main([*base, "extract", cid]) == 0
