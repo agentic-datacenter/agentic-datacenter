@@ -13,6 +13,7 @@ import io
 import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -424,13 +425,26 @@ def test_receiving_into_the_repository_is_refused() -> None:
         intake.receive("equipment", {"maker": "M"}, [], "email", "x", REPO / "build/x", TODAY)
 
 
-def test_the_command_line_takes_a_contribution_through_its_life(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("today", "cid"),
+    [
+        (dt.date(2026, 12, 31), "EQ-2026-0001"),
+        (dt.date(2027, 1, 1), "EQ-2027-0001"),
+    ],
+)
+def test_the_command_line_takes_a_contribution_through_its_life(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    today: dt.date,
+    cid: str,
+) -> None:
+    # Freeze only the intake clock, not the process-wide datetime module.
+    monkeypatch.setattr(intake, "dt", SimpleNamespace(date=SimpleNamespace(today=lambda: today)))
     sheet = REPO / "examples/onboarding/equipment/a-simple/datasheet.csv"
     run = intake.main
     base = ["--dir", str(tmp_path)]
     assert run([*base, "new", "equipment", "--maker", "M", "--product", "P",
                 "--document", str(sheet)]) == 0  # fmt: skip
-    cid = "EQ-" + str(TODAY.year) + "-0001"
     assert run([*base, "extract", cid]) == 1, "not read without permission"
     assert run([*base, "rights", cid, "--inspect", "granted", "--extract-values", "granted",
                 "--publish-values", "granted", "--commercial-use", "granted",

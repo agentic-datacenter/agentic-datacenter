@@ -677,3 +677,184 @@ def test_declared_adapter_works_with_powershell_settings(tmp_path: Path, monkeyp
     )
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["verdict"] == "DENY"
+
+
+# Issue 299, reported by aeoess (APS): the scan of the APS adapter for ADC took the copy
+# kept for SDK 9.0.4 instead of 9.0.5, and did not see the delegation chain verifier that
+# the adapter reaches through an import. The trees below have the shape of
+# agent-passport-system/aps-adc-adapter at a8188df, with the code cut to what is read.
+_ADAPTER = (
+    '// one JSON envelope on standard input, {"endpoint": "/evaluate"}; answers a verdict\n'
+    'import { fromRequest as mandateFromStatements } from "./aps-mandates.mjs";\n'
+    "const chunks = []; for await (const c of process.stdin) chunks.push(c);\n"
+    "const request = JSON.parse(Buffer.concat(chunks));\n"
+    "function decide(request) { return mandateFromStatements(request) ?? 'ALLOW' }\n"
+    "const premises = request.premises; const verdict = decide(request);\n"
+)
+_MANDATES = (
+    'import * as AD from "agent-passport-system";\n'
+    "export function fromRequest(request) {\n"
+    "  const v = AD.verifyAuthorityDelegationChain(chain, { now });\n"
+    "  return v.valid ? null : 'DENY'\n}\n"
+)
+
+
+def _copy(version: str, spec: str, lock: str | None) -> dict[str, str]:
+    files = {"aps-adapter.mjs": _ADAPTER, "aps-mandates.mjs": _MANDATES,
+             "package.json": json.dumps({"dependencies": {"agent-passport-system": spec,
+                                                          "tsx": "^4.23.15"}})}  # fmt: skip
+    if lock:
+        files["package-lock.json"] = json.dumps({"lockfileVersion": 3, "packages": {
+            "": {}, "node_modules/agent-passport-system": {"version": lock},
+            "node_modules/tsx": {"version": "4.23.15"}}})  # fmt: skip
+    return files
+
+
+def _aps(tmp_path: Path, copies: dict[str, dict[str, str]]) -> Path:
+    return _tree(tmp_path / "aps-adc-adapter", {
+        f"{folder}/{name}": text for folder, files in copies.items() for name, text in files.items()
+    })  # fmt: skip
+
+
+def test_of_copies_of_one_adapter_the_newest_sdk_is_chosen_not_the_first_path(
+    tmp_path: Path,
+) -> None:
+    # The 9.0.4 copy sorts first by path, as in the APS adapter's evidence/ folder.
+    root = _aps(tmp_path, {
+        "evidence/2026-11-29/adapter": _copy("9.0.4", "^9.0.4", "9.0.4"),
+        "evidence/2026-12-12-reproduction/sdk-9.0.5/adapter": _copy("9.0.5", "9.0.5", "9.0.5"),
+    })  # fmt: skip
+    found = sc.scan(root)
+    newest = "evidence/2026-12-12-reproduction/sdk-9.0.5/adapter/aps-adapter.mjs"
+    assert found.chosen == "existing_command" and found.existing[0].path == newest
+    choice = found.adapter_choice
+    assert choice["chosen"] == newest and choice["differ_in"] == ["agent-passport-system"]
+    assert "agent-passport-system 9.0.5" in choice["why"] and "package-lock.json" in choice["why"]
+    versions = {c["path"]: c["dependencies"]["agent-passport-system"]["version"]
+                for c in choice["candidates"]}  # fmt: skip
+    assert versions == {"evidence/2026-11-29/adapter/aps-adapter.mjs": "9.0.4", newest: "9.0.5"}
+    said = sc.proposal(found)
+    assert shlex.split(said["settings"]["ADC_GATE_COMMAND"]) == ["node", str(root / newest)]
+    text = sc.report(found)
+    assert "chosen: " + newest in text and "also: evidence/2026-11-29" in text
+
+
+@pytest.mark.parametrize(
+    ("older", "newer", "why"),
+    [
+        (("^9.0.4", None), ("9.0.5", None), "not fixed"),  # a range with no lockfile
+        (("9.0.5", "9.0.5"), ("9.0.5", "9.0.5"), "same dependencies"),
+    ],
+)  # fmt: skip
+def test_copies_nothing_read_tells_apart_are_ambiguous_and_the_settings_name_none(
+    tmp_path: Path, older: tuple[str, str | None], newer: tuple[str, str | None], why: str
+) -> None:
+    root = _aps(tmp_path, {"a/adapter": _copy("x", *older), "b/adapter": _copy("y", *newer)})
+    found = sc.scan(root)
+    assert found.adapter_choice["chosen"] is None and why in found.adapter_choice["ambiguous"]
+    said = sc.proposal(found)
+    assert said["settings"]["ADC_GATE_COMMAND"].startswith("<choose one of the adapters")
+    assert "a/adapter/aps-adapter.mjs" in said["settings"]["ADC_GATE_COMMAND"]
+    assert "Ambiguous: " in sc.report(found)
+
+
+def test_copies_newer_in_different_dependencies_are_ambiguous(tmp_path: Path) -> None:
+    one, two = _copy("x", "9.0.5", "9.0.5"), _copy("y", "9.0.4", "9.0.4")
+    two["package.json"] = json.dumps({"dependencies": {"agent-passport-system": "9.0.4",
+                                                       "tsx": "4.24.0"}})  # fmt: skip
+    two.pop("package-lock.json")
+    one["package.json"] = json.dumps({"dependencies": {"agent-passport-system": "9.0.5",
+                                                       "tsx": "4.23.15"}})  # fmt: skip
+    one.pop("package-lock.json")
+    found = sc.scan(_aps(tmp_path, {"a/adapter": one, "b/adapter": two}))
+    assert found.adapter_choice["chosen"] is None
+    assert "newer in different dependencies" in found.adapter_choice["ambiguous"]
+
+
+def test_one_adapter_alone_and_different_adapters_are_chosen_as_before(tmp_path: Path) -> None:
+    root = _aps(tmp_path, {"adapter": _copy("9.0.5", "9.0.5", "9.0.5")})
+    assert sc.scan(root).adapter_choice is None
+    other = _tree(tmp_path / "two", {
+        "a/gate.py": "import sys\nreq = sys.stdin.read()\n# /evaluate premises verdict\n",
+        "b/other.py": "import sys\nreq = sys.stdin.read()\n# /evaluate premises verdict\n",
+    })  # fmt: skip
+    found = sc.scan(other)
+    assert found.adapter_choice is None and found.existing[0].path == "a/gate.py"
+
+
+def test_a_delegation_chain_verifier_reached_through_an_import_is_found(tmp_path: Path) -> None:
+    root = _aps(tmp_path, {"adapter": _copy("9.0.5", "9.0.5", "9.0.5")})
+    found = sc.scan(root)
+    check, step = found.delegation_verifier
+    assert (check.path, check.line) == ("adapter/aps-mandates.mjs", 3)
+    assert "verifyAuthorityDelegationChain" in check.text
+    assert (step.path, step.line) == ("adapter/aps-adapter.mjs", 2)
+    # One file, but on the adapter's own path: it counts, proposed and never declared.
+    assert found.signs["verifies_mandates"][0] == check
+    said = sc.proposal(found)
+    assert said["settings"]["ADC_GATE_VERIFIES_MANDATES"] == "1"
+    assert said["verifies_delegation_in"][0].startswith("adapter/aps-mandates.mjs:3:")
+    assert "proposed, not declared" in sc.report(found)
+
+
+def test_a_verifier_two_imports_away_in_python_is_found_and_never_run(tmp_path: Path) -> None:
+    sentinel = tmp_path / "ran"
+    root = _tree(tmp_path / "pygate", {
+        "gate/adapter.py": "import sys, json\nfrom .authority import check\n"
+                           "req = json.load(sys.stdin)  # /evaluate premises verdict\n",
+        "gate/__init__.py": "",
+        "gate/authority.py": f"open({str(sentinel)!r}, 'w')\nfrom gate.chain import walk\n"
+                             "def check(r):\n    return walk(r)\n",
+        "gate/chain.py": f"open({str(sentinel)!r}, 'w')\n"
+                         "def walk(r):\n    return lib.verify_delegation_chain(r['chain'])\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert [e.path for e in found.delegation_verifier] == [
+        "gate/chain.py", "gate/authority.py", "gate/adapter.py"]  # fmt: skip
+    assert not sentinel.exists(), "the scan read the files; it ran none"
+
+
+def test_a_delegation_check_only_in_a_comment_or_off_the_path_is_no_verifier(
+    tmp_path: Path,
+) -> None:
+    root = _tree(tmp_path / "c", {
+        "adapter.mjs": "// later: verifyAuthorityDelegationChain(chain)\n"
+                       "const r = JSON.parse(process.stdin)  // /evaluate premises verdict\n",
+        "unused/other.mjs": "AD.verifyAuthorityDelegationChain(chain)\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert found.delegation_verifier == []
+    assert "verifies_mandates" not in found.signs, "one file off the path is not enough"
+
+
+def test_a_delegation_chain_check_is_a_sign_of_verifying_mandates() -> None:
+    pattern = sc.SIGNS["verifies_mandates"]
+    for call in ("AD.verifyAuthorityDelegationChain(chain, opts)", "verify_delegation_chain(c)",
+                 "verifyMandate(m)", "verifyDelegation(parent, revocation)"):  # fmt: skip
+        assert pattern.search(call), call
+    assert not pattern.search("verifyReceiptChain(r)") and not pattern.search("delegationVerified")
+
+
+def test_a_pinned_python_requirement_chooses_among_copies(tmp_path: Path) -> None:
+    gate = "import sys\nreq = sys.stdin.read()\n# /evaluate premises verdict\n"
+    root = _tree(tmp_path / "py", {
+        "v1/gate.py": gate, "v1/requirements.txt": "aps-sdk==1.4.0\n",
+        "v2/gate.py": gate, "v2/requirements.txt": "aps-sdk==1.10.0  # newer\n",
+    })  # fmt: skip
+    found = sc.scan(root)
+    assert found.adapter_choice["chosen"] == "v2/gate.py", "1.10 is newer than 1.4, not older"
+
+
+def test_written_files_record_the_choice_and_where_versions_were_read(tmp_path: Path) -> None:
+    root = _aps(tmp_path, {
+        "old/adapter": _copy("9.0.4", "^9.0.4", "9.0.4"),
+        "new/adapter": _copy("9.0.5", "9.0.5", "9.0.5"),
+    })  # fmt: skip
+    out = tmp_path / "out"
+    sc.write(sc.scan(root), out, REPO / "examples")
+    record = json.loads((out / "scan-provenance.json").read_text(encoding="utf-8"))
+    assert record["adapter_choice"]["chosen"] == "new/adapter/aps-adapter.mjs"
+    assert {"new/adapter/package-lock.json", "old/adapter/package-lock.json",
+            "new/adapter/aps-mandates.mjs"} <= set(record["evidence_files"])  # fmt: skip
+    guide = (out / "ADAPTER.md").read_text(encoding="utf-8")
+    assert "Delegation chain verified" in guide and "chosen: new/adapter" in guide

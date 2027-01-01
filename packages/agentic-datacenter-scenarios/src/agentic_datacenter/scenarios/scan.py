@@ -167,7 +167,10 @@ SIGNS: dict[str, re.Pattern[str]] = {
         # a check made, not a key type imported: importing Ed25519PublicKey verifies nothing
         r"\bed25519\.Verify\(|\bverify_signature\(|\bverify_strict\(|"
         r"\.verify\(\s*\w*sig|\bjwt\.decode\(|\bjose\.jws|"
-        r"\bcrypto\.verify\(|\bsign\.detached\.verify\(|\bverifyAsync\(",
+        r"\bcrypto\.verify\(|\bsign\.detached\.verify\(|\bverifyAsync\(|"
+        # a delegation or mandate chain verified by a library's call
+        # (verifyAuthorityDelegationChain, verify_delegation_chain, verifyMandate)
+        r"\bverify\w*?(?:delegation|mandate)\w*\s*\(",
         re.I,
     ),
     "verifies_actions": re.compile(r"action_binding|action_authori[sz]ation|exact[_ ]step", re.I),
@@ -303,6 +306,12 @@ class Scan:
     truncated: bool = False
     #: The system's own source files per language, outside tests and samples.
     sources: dict[str, int] = field(default_factory=dict)
+    #: Where the adapter's code verifies a delegation or mandate chain: the call, then
+    #: each local import that leads to it from the adapter's entry file.
+    delegation_verifier: list[Evidence] = field(default_factory=list)
+    #: Copies of one adapter in several folders: the dependency versions each resolves,
+    #: the one chosen and why, or why none could be (``ambiguous``).
+    adapter_choice: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """The scan as JSON."""
@@ -444,6 +453,194 @@ def _declared_callable(root: Path) -> str | None:
     return target if re.fullmatch(pattern, target) else None
 
 
+def _read_json(path: Path) -> Any:
+    """A small JSON file of the project, read as data; None if it is not one."""
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 8 * MAX_BYTES:
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
+#: An exact version, as a manifest pins it (``9.0.5``, ``==9.0.5``, ``v1.2``).
+_EXACT = re.compile(r"\s*(?:==|=|v)?\s*(\d+(?:\.\d+){0,3})\s*")
+#: A pinned requirement on one line of requirements.txt or a pyproject dependency.
+_PY_PIN = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*(\d+(?:\.\d+){0,3})\s*$")
+
+
+def _version(text: str) -> tuple[int, ...] | None:
+    match = _EXACT.fullmatch(text)
+    return tuple(int(n) for n in match.group(1).split(".")) if match else None
+
+
+def _dependencies(root: Path, rel: str) -> tuple[str | None, dict[str, dict[str, str]]]:
+    """The versions the folder of *rel* depends on, as its nearest manifest resolves them.
+
+    For each dependency: the version, and the file that fixes it. A version is taken only
+    where it is fixed: from a lockfile, or an exact pin. A range (``^9.0.4``) without a
+    lockfile fixes nothing, so it is kept as written and marked ``resolved: no``.
+    """
+    here = (root / rel).parent
+    while True:
+        manifest = here / "package.json"
+        data = _read_json(manifest)
+        if isinstance(data, dict):
+            lock = _read_json(here / "package-lock.json")
+            locked = lock.get("packages", {}) if isinstance(lock, dict) else {}
+            out: dict[str, dict[str, str]] = {}
+            for name, spec in {**data.get("devDependencies", {}),
+                               **data.get("dependencies", {})}.items():  # fmt: skip
+                entry = locked.get(f"node_modules/{name}", {})
+                if isinstance(entry, dict) and isinstance(entry.get("version"), str):
+                    source = (here / "package-lock.json").relative_to(root).as_posix()
+                    out[name] = {"version": entry["version"], "from": source, "resolved": "yes"}
+                elif isinstance(spec, str):
+                    out[name] = {"version": spec, "from": manifest.relative_to(root).as_posix(),
+                                 "resolved": "yes" if _version(spec) else "no"}  # fmt: skip
+            return manifest.relative_to(root).as_posix(), out
+        requirements = here / "requirements.txt"
+        if requirements.is_file() and not requirements.is_symlink():
+            source = requirements.relative_to(root).as_posix()
+            out = {}
+            for line in _lines(requirements):
+                pin = _PY_PIN.match(line.split("#", 1)[0])
+                if pin:
+                    out[pin.group(1).lower()] = {"version": pin.group(2), "from": source,
+                                                 "resolved": "yes"}  # fmt: skip
+            return source, out
+        if here == root or root not in here.parents:
+            return None, {}
+        here = here.parent
+
+
+def _choose_adapter(root: Path, candidates: list[Evidence]) -> dict[str, Any]:
+    """Among copies of one adapter, the one whose dependencies are newest, or none.
+
+    A copy is chosen only when what its folder fixes says so: for every dependency the
+    copies differ in, its version is the newest, and for one of them newer than the rest.
+    Where a version is not fixed, or the copies differ the other way round in another
+    dependency, or in nothing read, the choice is left to the maintainers (``ambiguous``).
+    """
+    read: list[dict[str, Any]] = []
+    for e in candidates:
+        manifest, deps = _dependencies(root, e.path)
+        read.append({"path": e.path, "line": e.line, "manifest": manifest, "dependencies": deps})
+    names = sorted({n for r in read for n in r["dependencies"]})
+    differ = [n for n in names
+              if len({r["dependencies"].get(n, {}).get("version") for r in read}) > 1]  # fmt: skip
+    choice: dict[str, Any] = {"candidates": read, "differ_in": differ, "chosen": None}
+    if not differ:
+        choice["ambiguous"] = ("the copies' folders fix the same dependencies, so nothing "
+                               "read tells which one applies")  # fmt: skip
+        return choice
+    unfixed = [f"{r['path']} ({n} {r['dependencies'].get(n, {}).get('version', 'absent')})"
+               for r in read for n in differ
+               if r["dependencies"].get(n, {}).get("resolved") != "yes"]  # fmt: skip
+    if unfixed:
+        choice["ambiguous"] = "a version is not fixed for " + ", ".join(unfixed)
+        return choice
+    versions = [[_version(r["dependencies"][n]["version"]) or () for n in differ] for r in read]
+    best = [i for i, mine in enumerate(versions)
+            if all(all(a >= b for a, b in zip(mine, other, strict=True)) for other in versions)
+            and any(mine != other for other in versions)]  # fmt: skip
+    if len(best) != 1:
+        choice["ambiguous"] = ("the copies are newer in different dependencies ("
+                               + ", ".join(differ) + ")")  # fmt: skip
+        return choice
+    chosen = read[best[0]]
+    choice["chosen"] = chosen["path"]
+    choice["why"] = "newest " + ", ".join(
+        f"{n} {chosen['dependencies'][n]['version']} ({chosen['dependencies'][n]['from']})"
+        for n in differ
+    )
+    return choice
+
+
+#: A local import, by the path or module it names: JavaScript or TypeScript, and Python.
+_JS_IMPORT = re.compile(
+    r"""(?:\bimport\s[^;'"]*?\bfrom\s*|\bimport\s*\(\s*|\brequire\(\s*|^\s*import\s*)"""
+    r"""["'](\.{1,2}/[^"']+)["']""",
+    re.M,
+)
+_PY_IMPORT = re.compile(r"^\s*(?:from\s+(\.*[\w.]*)\s+import\b|import\s+([\w.]+))", re.M)
+#: A delegation or mandate chain verified: the call the verifier sign reads for.
+_DELEGATION_CHECK = re.compile(r"\bverify\w*?(?:delegation|mandate)\w*\s*\(", re.I)
+
+
+def _local_imports(root: Path, rel: str) -> list[tuple[str, int]]:
+    """The project files *rel* imports, with the line of each import; read, never run."""
+    path = root / rel
+    text = _code_only_keeping_imports(path)
+    found: list[tuple[Path, int]] = []
+    if path.suffix in (".js", ".mjs", ".cjs", ".ts", ".tsx"):
+        for match in _JS_IMPORT.finditer(text):
+            base = path.parent / match.group(1)
+            suffixed = [base.with_name(base.name + s) for s in (".mjs", ".js", ".ts", ".cjs")]
+            options = [base, *suffixed, base / "index.js", base / "index.ts"]
+            if base.suffix == ".js":  # TypeScript imports its .ts file as .js
+                options.append(base.with_suffix(".ts"))
+            target = next((p for p in options if p.is_file() and not p.is_symlink()), None)
+            if target is not None:
+                found.append((target, text.count("\n", 0, match.start()) + 1))
+    elif path.suffix == ".py":
+        for match in _PY_IMPORT.finditer(text):
+            name = match.group(1) or match.group(2)
+            dots = len(name) - len(name.lstrip("."))
+            parts = [p for p in name.lstrip(".").split(".") if p]
+            if dots:
+                bases = [path.parents[dots - 1] if dots <= len(path.parents) else root]
+            else:
+                bases = [path.parent, root, root / "src"]
+            for base in bases:
+                stem = base.joinpath(*parts) if parts else base
+                target = next((p for p in (stem.with_suffix(".py"), stem / "__init__.py")
+                               if parts and p.is_file() and not p.is_symlink()), None)  # fmt: skip
+                if target is not None:
+                    found.append((target, text.count("\n", 0, match.start()) + 1))
+                    break
+    out: list[tuple[str, int]] = []
+    for file, line in found:
+        resolved = file.resolve()
+        if resolved == path.resolve() or root not in resolved.parents:
+            continue  # only the project's own files, never one outside it
+        out.append((resolved.relative_to(root).as_posix(), line))
+    return out
+
+
+def _code_only_keeping_imports(path: Path) -> str:
+    """The code of *path*, comments blanked; strings kept, since an import names a path."""
+    lines = _lines(path)
+    return "\n".join("" if _COMMENT.match(line) else line for line in lines)
+
+
+def _trace_verifier(root: Path, entry: str, depth: int = 3) -> list[Evidence]:
+    """From *entry*, through the project's own imports, the first delegation check made.
+
+    The evidence is the check, then each import that leads to it back to the entry, so a
+    verifier reached only indirectly (an adapter that imports a module that calls the
+    library) is found and its path shown. Files are read as text; none is imported.
+    """
+    seen = {entry}
+    frontier: list[tuple[str, list[Evidence]]] = [(entry, [])]
+    for _ in range(depth + 1):
+        following: list[tuple[str, list[Evidence]]] = []
+        for rel, path in frontier:
+            lines = _lines(root / rel)
+            code = _code_only("\n".join(lines))
+            hit = _DELEGATION_CHECK.search(code)
+            if hit:
+                line = code.count("\n", 0, hit.start()) + 1
+                return [Evidence(rel, line, _short(lines[line - 1])), *reversed(path)]
+            for target, line in _local_imports(root, rel):
+                if target not in seen:
+                    seen.add(target)
+                    step = Evidence(rel, line, _short(lines[line - 1]))
+                    following.append((target, [*path, step]))
+        frontier = following
+    return []
+
+
 def scan(root: Path) -> Scan:
     """Read the files under *root*, without running any, and say what they show."""
     root = root.resolve()
@@ -535,7 +732,25 @@ def scan(root: Path) -> Scan:
     found.existing.sort(key=lambda e: (
         ", names]" in e.text, Path(e.path).name.startswith(("test_", "check_")), _noisy(e.path),
         e.path))  # fmt: skip
+    if found.existing:
+        _pick_among_copies(root, found)
     found.existing = found.existing[:5]
+    # A delegation or mandate chain verified on the adapter's own path counts even in one
+    # file: the adapter decides by it (an indirect entry point: it imports the verifier).
+    entry = (found.existing[0].path if found.existing
+             else next((e.path for e in found.deciders if not _noisy(e.path)), None))  # fmt: skip
+    if entry:
+        found.delegation_verifier = _trace_verifier(root, entry)
+        if found.delegation_verifier:
+            check = found.delegation_verifier[0]
+            listed = found.signs.setdefault("verifies_mandates", [])
+            others = [e for e in listed if (e.path, e.line) != (check.path, check.line)]
+            listed[:] = [check, *others]
+    if found.adapter_choice and found.adapter_choice["chosen"]:
+        # Each sign's evidence from the copy chosen first, not from the one passed over.
+        home = Path(found.adapter_choice["chosen"]).parent
+        for listing in found.signs.values():
+            listing.sort(key=lambda e: home not in Path(e.path).parents)
     if found.existing:
         first = found.existing[0]
         found.chosen = (
@@ -564,6 +779,28 @@ def scan(root: Path) -> Scan:
                                                          PREFERENCE.index(lang)))  # fmt: skip
     found.chosen = service or (languages[0] if languages else "unknown")
     return found
+
+
+def _pick_among_copies(root: Path, found: Scan) -> None:
+    """Where the adapter found first has copies (one file name, several folders), choose.
+
+    Copies of one adapter kept for each version of what it depends on (an SDK 9.0.4 and a
+    9.0.5 folder) differ in what their folders fix, not in their path; the order of paths
+    chose the oldest. The copy chosen goes first; where none can be, the choice is
+    reported as ambiguous and the settings name none (``proposal``).
+    """
+    first = found.existing[0]
+    kind = first.text.split("]", 1)[0]
+    name = Path(first.path).name
+    copies = [e for e in found.existing
+              if Path(e.path).name == name and e.text.split("]", 1)[0] == kind
+              and ", runs]" in e.text and not _noisy(e.path)]  # fmt: skip
+    if ", runs]" not in first.text or _noisy(first.path) or len(copies) < 2:
+        return
+    found.adapter_choice = _choose_adapter(root, copies)
+    chosen = found.adapter_choice["chosen"]
+    if chosen:
+        found.existing.sort(key=lambda e: e.path != chosen)
 
 
 def _command(argv: Sequence[str]) -> str:
@@ -712,9 +949,16 @@ def _write_provenance(found: Scan, p: dict[str, Any], out: Path, scanned: str | 
     """
     from importlib import metadata
 
-    cited = {e.path for e in found.deciders[:5]} | {
-        e.path for ev in (*found.ways.values(), *found.signs.values()) for e in ev[:3]
-    }
+    cited = (
+        {e.path for e in found.deciders[:5]}
+        | {e.path for ev in (*found.ways.values(), *found.signs.values()) for e in ev[:3]}
+        | {e.path for e in found.delegation_verifier}
+        | {
+            d["from"]
+            for c in (found.adapter_choice or {}).get("candidates", [])
+            for d in c["dependencies"].values()
+        }
+    )
     files = {}
     for rel in sorted(cited):
         path = Path(found.root) / rel
@@ -732,6 +976,7 @@ def _write_provenance(found: Scan, p: dict[str, Any], out: Path, scanned: str | 
         "way_in": p["way_in"],
         "decides_in": p["decides_in"],
         "evidence_files": files,
+        "adapter_choice": found.adapter_choice,
     }
     target = out / "scan-provenance.json"
     target.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -790,6 +1035,14 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
             settings["START_YOUR_SERVICE"] = run
         else:
             settings["ADC_GATE_COMMAND"] = run
+        if found.adapter_choice and not found.adapter_choice["chosen"]:
+            # Copies of one adapter, and nothing read says which applies: name none.
+            key = {"existing_verifier": "ADC_VERIFIER", "existing_http": "START_YOUR_SERVICE"}.get(
+                found.chosen, "ADC_GATE_COMMAND"
+            )
+            settings[key] = ("<choose one of the adapters listed under adapter_choice: "
+                             + ", ".join(c["path"] for c in found.adapter_choice["candidates"])
+                             + ">")  # fmt: skip
     elif starter["binding"] == "http":
         settings["ADC_GATE"] = f"http://127.0.0.1:{found.port or 8080}"
     elif starter["binding"] == "package":
@@ -831,6 +1084,8 @@ def proposal(found: Scan, out: str = "adc-adapter") -> dict[str, Any]:
         "settings": settings,
         "decides_in": [str(e) for e in found.deciders[:5]],
         "already_integrated": [str(e) for e in found.existing[:5]],
+        "adapter_choice": found.adapter_choice,
+        "verifies_delegation_in": [str(e) for e in found.delegation_verifier],
         "register": registration(found),
         "capabilities": {k: [str(e) for e in v] for k, v in sorted(found.signs.items())},
     }
@@ -922,6 +1177,12 @@ def report(found: Scan) -> str:
     if found.existing:
         lines += ["", "It already speaks to Agentic-Datacenter here; start from that, not a "
                   "new adapter:"] + [f"  {e}" for e in found.existing[:3]]  # fmt: skip
+    lines += _choice_lines(found.adapter_choice)
+    if found.delegation_verifier:
+        check, *path = found.delegation_verifier
+        lines += ["", f"Verifies a delegation or mandate chain at {check} (proposed, not "
+                  "declared: a scenario run measures it)."]  # fmt: skip
+        lines += [f"  reached from {e}" for e in path]
     lines += ["", f"Way in: {p['way_in']}, since {p['why']}."]
     if p["starter"]:
         lines.append(f"Start from: {', '.join('examples/' + c for c in p['starter'])}")
@@ -955,6 +1216,30 @@ def report(found: Scan) -> str:
         "agentic-datacenter gate check command_gate (or http_gate) with the settings above.",
     ]
     return "\n".join(lines) + "\n"
+
+
+def _choice_lines(choice: dict[str, Any] | None) -> list[str]:
+    """The copies of one adapter, what each folder fixes, and which was chosen or why none."""
+    if not choice:
+        return []
+    out = ["", "Copies of this adapter, and the versions their folders fix:"]
+    for c in choice["candidates"]:
+        fixed = (
+            ", ".join(
+                f"{n} {c['dependencies'][n]['version']}"
+                + ("" if c["dependencies"][n]["resolved"] == "yes" else " (not fixed)")
+                for n in choice["differ_in"]
+                if n in c["dependencies"]
+            )
+            or "nothing read"
+        )
+        mark = "chosen" if c["path"] == choice["chosen"] else "also"
+        out.append(f"  {mark}: {c['path']} ({fixed}; from {c['manifest'] or 'no manifest'})")
+    if choice["chosen"]:
+        out.append(f"  Chosen for its {choice['why']}.")
+    else:
+        out.append(f"  Ambiguous: {choice['ambiguous']}. The settings name none; choose one.")
+    return out
 
 
 def write(found: Scan, out: Path, examples: Path) -> list[Path]:
@@ -1029,7 +1314,20 @@ def write(found: Scan, out: Path, examples: Path) -> list[Path]:
         f"**Way in:** {p['way_in']}, since {p['why']}. Started from "
         f"{', '.join('`examples/' + c + '`' for c in p['starter'])}.\n\n"
         f"**Where your system decides**, by the names in its code:\n\n{decides}\n\n"
-        f"{instruction}"
+        + (
+            "\n".join(_choice_lines(found.adapter_choice)).strip() + "\n\n"
+            if found.adapter_choice
+            else ""
+        )
+        + (
+            f"**Delegation chain verified** (proposed, not declared) at "
+            f"`{found.delegation_verifier[0]}`"
+            + "".join(f", reached from `{e}`" for e in found.delegation_verifier[1:])
+            + ".\n\n"
+            if found.delegation_verifier
+            else ""
+        )
+        + f"{instruction}"
         "**Settings** are in `adc.env`:\n\n```sh\n"
         f"set -a; . {shlex.quote(str(out / 'adc.env'))}; set +a\n"
         f"uv run agentic-datacenter gate check {binding}\n"
