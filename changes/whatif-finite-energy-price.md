@@ -1,0 +1,1 @@
+- What-if requests now reject non-finite energy prices during validation, before the request hash is calculated. Finite positive prices are unchanged.

@@ -87,3 +87,9 @@ def test_wf01_is_normal_operation_at_20_degrees_for_a_day() -> None:
 def test_an_unknown_what_if_scenario_is_refused() -> None:
     with pytest.raises(SpecError, match="WF-99"):
         load_whatif_scenario("WF-99")
+
+
+@pytest.mark.parametrize("price", [float("inf"), float("-inf"), float("nan")])
+def test_a_nonfinite_price_is_refused_at_validation(price: float) -> None:
+    with pytest.raises(SpecError, match=r"energy_price\.per_kwh"):
+        parse_spec({**GOOD, "energy_price": {"per_kwh": price, "currency": "NOK"}})
