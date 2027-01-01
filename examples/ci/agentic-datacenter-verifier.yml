@@ -179,6 +179,6 @@ jobs:
           pattern: agentic-datacenter-verification-result-${{ github.run_id }}
           path: made
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: hashFiles('made/*/verify/provenance.json') != ''
+        if: hashFiles('made/**/verify/provenance.json') != ''
         with:
-          subject-path: made/*/verify/provenance.json
+          subject-path: made/**/verify/provenance.json

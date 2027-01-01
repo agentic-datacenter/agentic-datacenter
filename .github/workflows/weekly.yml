@@ -8,6 +8,7 @@ name: weekly
 on:
   schedule:
     - cron: "17 3 * * *"
+    - cron: "47 6 * * 1" # Monday, after participant weekly runs; the first-run rule still applies.
   workflow_dispatch:
     inputs:
       max:

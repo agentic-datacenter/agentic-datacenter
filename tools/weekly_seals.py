@@ -678,10 +678,10 @@ def _advice(code: str, entry: Mapping[str, Any]) -> str:
         "and a report nobody can check is not sealed.",
         "no_attest_job": "keep the job `attest` of the example workflow, with `id-token: write` "
         "and `attestations: write`, and its step that attests "
-        f"`made/*/weekly/weekly_run.json` ({EXAMPLE}).",
+        f"`made/**/weekly/weekly_run.json` ({EXAMPLE}).",
         "not_attested": "keep the job `attest` of the example workflow as it is, running after "
         "the job `gate` whatever it came to, and attesting "
-        f"`made/*/weekly/weekly_run.json` ({EXAMPLE}).",
+        f"`made/**/weekly/weekly_run.json` ({EXAMPLE}).",
         "no_report": "keep the canary track's step `This week's scenarios, on the main branch`, "
         "which runs `agentic-datacenter weekly run`, and the upload of `result/` as "
         f"`agentic-datacenter-canary-full-<run id>`, under 64 MiB ({EXAMPLE}).",
@@ -1100,6 +1100,10 @@ def body_of(entry: Mapping[str, Any], week: str, notice: Notice, login: str, whe
 
 def _post(url: str, body: Mapping[str, Any]) -> Any:
     """Comment with the workflow's own token, ``GITHUB_TOKEN``, and no other."""
+    if not re.fullmatch(
+        rf"{re.escape(API)}/repos/{re.escape(PROJECT)}/issues/[0-9]+/comments", url
+    ):
+        raise ValueError("a notice can only be posted to a registration issue of this project")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import github_api  # noqa: PLC0415
 

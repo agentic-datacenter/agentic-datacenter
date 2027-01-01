@@ -1,0 +1,1 @@
+- Harden the local CI and first-run tools' command inputs, and confine authenticated GitHub API requests and weekly notices to their intended destinations. The benchmark, seal rules and participant data format are unchanged.

@@ -2,7 +2,7 @@
 
     python tools/first_run.py [--repo <url or path>] [--ref <branch>] [--out build/first-run-times]
 
-Clones the repository into an empty directory and runs, in order, the commands
+Clones a trusted repository into an empty directory and runs, in order, the commands
 the README and the role guides give. Each is timed, and none needs a
 credential, an API key, privileged access or a network connection beyond the
 clone and the package download (ADC-UX-013):
@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import platform
+import shlex
 import socket
 import subprocess
 import sys
@@ -58,7 +59,7 @@ def _free_port() -> int:
 def run(repo: str, ref: str | None, out: Path) -> dict[str, object]:
     """Clone *repo* and time every step; return the record."""
     work = Path(tempfile.mkdtemp(prefix="adc-first-run-"))
-    clone = ["git", "clone", "--quiet", *(["--branch", ref] if ref else []), repo, str(work)]
+    clone = ["git", "clone", "--quiet", *(["--branch", ref] if ref else []), "--", repo, str(work)]
     started = time.monotonic()
     subprocess.run(clone, check=True)
     record: dict[str, object] = {
@@ -88,12 +89,12 @@ def run(repo: str, ref: str | None, out: Path) -> dict[str, object]:
             if name == "Governance path":
                 server = subprocess.Popen(
                     [sys.executable, "examples/http-gate/server.py", "--port", str(port)],
-                    cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    cwd=work, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )  # fmt: skip
                 time.sleep(1.0)
             began = time.monotonic()
             done = subprocess.run(
-                command, shell=True, cwd=work, env=env, capture_output=True, text=True
+                shlex.split(command), cwd=work, env=env, capture_output=True, text=True
             )
             steps.append({
                 "step": name, "command": command, "exit": done.returncode,

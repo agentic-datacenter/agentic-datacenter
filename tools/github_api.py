@@ -83,8 +83,15 @@ def fetch(url: str, headers: dict[str, str], method: str = "GET", data: bytes | 
     Raises:
         TooLarge: If the answer is longer than *limit*; nothing of it is returned.
     """
-    if urllib.parse.urlsplit(url).scheme != "https":
+    target = urllib.parse.urlsplit(url)
+    if target.scheme != "https":
         raise urllib.error.URLError(f"{url!r} is not https: no token is sent over it")
+    # An initial URL is not necessarily made here (e.g. an artifact's download URL).
+    # The redirect guard alone cannot stop a token going to the wrong first host.
+    if any(key.lower() == "authorization" for key in headers) and (
+        target.netloc.lower() != "api.github.com"
+    ):
+        raise urllib.error.URLError("authorization is only allowed to https://api.github.com")
     call = urllib.request.Request(url, data=data, headers=headers, method=method)
     with _OPENER.open(call, timeout=60) as response:
         body = bytes(response.read(limit + 1))

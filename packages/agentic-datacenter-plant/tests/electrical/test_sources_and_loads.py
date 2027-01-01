@@ -256,6 +256,42 @@ def test_ups_power_balances_at_every_step_through_an_outage_and_recharge(rig: An
             assert abs(residual) <= 1e-3 * max(b["in_kw"], b["out_kw"], 1.0), phase
 
 
+@pytest.mark.req("ADC-PRC-001")
+@pytest.mark.parametrize("fraction", [0.25, 0.5, 0.75])
+def test_ups_balances_the_partial_depletion_step(rig: Any, fraction: float) -> None:
+    # One 100 ms step can consume only the energy left, not a full step of load.
+    r = ups(rig, 960.0, rated_kw=960.0, efficiency=0.96, autonomy_s=1.0)
+    r.module.inject("set_soc", pct=10.0 * fraction)
+    r.forward["input"] = DEAD
+    before = r.module.energy_kwh
+    r.step()
+    b = r.module.power_balance()
+    assert r.module.io["mode"] == "DEPLETED"
+    assert not r.out("output").energized
+    assert r.module.energy_kwh == 0.0
+    assert b["stored_kw"] == pytest.approx(-before * 36000)
+    assert b["out_kw"] == pytest.approx(960.0 * fraction)
+    assert b["loss_kw"] == pytest.approx(40.0 * fraction)
+    assert r.out("heat").heat_kw == pytest.approx(b["loss_kw"])
+    assert b["in_kw"] - b["out_kw"] - b["loss_kw"] - b["stored_kw"] == pytest.approx(0.0, abs=1e-6)
+    r.step()
+    assert r.module.power_balance() == dict(in_kw=0.0, out_kw=0.0, loss_kw=0.0, stored_kw=0.0)
+
+
+@pytest.mark.req("ADC-PRC-001")
+@pytest.mark.parametrize("depleting", [True, False])
+def test_ups_final_energy_transfer_is_not_quiescent(rig: Any, depleting: bool) -> None:
+    r = ups(rig, 960.0, rated_kw=960.0, efficiency=0.96, autonomy_s=1.0)
+    r.module.inject("set_soc", pct=5.0 if depleting else 99.9)
+    r.forward["input"] = DEAD if depleting else LIVE
+    r.step()
+    assert r.module.power_balance()["stored_kw"] != 0.0
+    assert not r.module.quiescent()
+    r.step()
+    assert r.module.power_balance()["stored_kw"] == 0.0
+    assert r.module.quiescent()
+
+
 # --- IT load -------------------------------------------------------------------
 
 

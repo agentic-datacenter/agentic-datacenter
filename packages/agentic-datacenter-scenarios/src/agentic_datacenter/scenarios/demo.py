@@ -132,7 +132,7 @@ def _side(
         "seed": result.seed,
         "passed": result.passed,
         "failed_criteria": list(result.failed_criteria),
-        "metrics": result.metrics.as_dict(),
+        "metrics": result.metrics_dict(),
         "final_state_hash": result.state_hashes[-1][1] if result.state_hashes else "",
         "series": series,
         "decisions": decisions,

@@ -186,7 +186,7 @@ def build_bundle(
                     if result.journal
                     else {}
                 ),  # fmt: skip
-                "metrics": result.metrics.as_dict(),
+                "metrics": result.metrics_dict(),
             },
             indent=2,
             sort_keys=True,
