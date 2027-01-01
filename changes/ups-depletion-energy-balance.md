@@ -1,0 +1,1 @@
+- Conserve the UPS battery energy balance during the final partial discharge step, and clear transient charging or discharging rates before the module becomes quiescent. The output bus still becomes dead when the battery is empty.
