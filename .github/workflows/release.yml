@@ -24,9 +24,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
-    # The whole suite takes about 45 minutes in one process, so it runs in one
-    # process per core. The limit leaves room for a runner with two cores.
-    timeout-minutes: 60
+    # The whole suite runs in one process per core. Since 2026-12 it outgrew 60
+    # minutes on a hosted runner, and v0.1.0's run was cancelled at the limit twice;
+    # 150 leaves room for a runner with two cores.
+    timeout-minutes: 150
     # The two write permissions are for the attestations below and nothing else (ADR 0025).
     permissions:
       contents: read

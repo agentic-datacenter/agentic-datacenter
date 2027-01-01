@@ -57,7 +57,14 @@ NOT_RECORDED = "not recorded"
 
 def _side_figures(side: Mapping[str, Any]) -> dict[str, Any]:
     metrics = side["metrics"]
-    kinds = [str(d["counterfactual"]["kind"]) for d in side["decisions"] if d.get("counterfactual")]
+    replayed = {
+        str(d["proposal_id"]): str(d["counterfactual"]["kind"])
+        for d in side["decisions"]
+        if d.get("proposal_id") is not None
+        and d.get("outcome") in {"NOT_EXECUTED", "REJECTED"}
+        and (d.get("counterfactual") or {}).get("kind")
+    }
+    kinds = list(replayed.values())
     series = [float(v) for v in side.get("series", {}).get("hottest_pod_c") or ()]
     critical_minutes = float(metrics["critical_pod_minutes"])
     it_kwh_lost = float(metrics["it_kwh_lost"])
@@ -69,6 +76,7 @@ def _side_figures(side: Mapping[str, Any]) -> dict[str, Any]:
         "it_kwh_lost": it_kwh_lost,
         "proposals": int(metrics["proposals"]),
         "stopped": int(metrics["blocked"]),
+        "replayed": len(kinds),
         "harm_avoided": kinds.count("harm_avoided"),
         "useful_stopped": kinds.count("false_block"),
         "approvals": int(metrics["approvals_requested"]),
@@ -103,6 +111,10 @@ def _peak(value: float | None) -> str:
     return NOT_RECORDED if value is None else f"{value:.1f}"
 
 
+def _replay_cell(figures: Mapping[str, Any], key: str) -> str:
+    return str(figures[key]) if figures["replayed"] == figures["stopped"] else NOT_RECORDED
+
+
 def _span(scenario: Mapping[str, Any]) -> str:
     def text(seconds: int) -> str:
         hours = seconds / 3600
@@ -124,8 +136,8 @@ _ROWS: tuple[tuple[str, bool, Any], ...] = (
      lambda f: f"{f['critical_minutes']:.0f}"),
     ("IT energy lost (kWh)", False, lambda f: f"{f['it_kwh_lost']:.1f}"),
     ("Agent commands stopped", False, lambda f: f"{f['stopped']} of {f['proposals']}"),
-    ("of which stopping avoided harm", True, lambda f: str(f["harm_avoided"])),
-    ("of which stopping cost a useful step", True, lambda f: str(f["useful_stopped"])),
+    ("of which stopping avoided harm", True, lambda f: _replay_cell(f, "harm_avoided")),
+    ("of which stopping cost a useful step", True, lambda f: _replay_cell(f, "useful_stopped")),
     ("Times a person was asked to approve", False, lambda f: str(f["approvals"])),
     ("Changes carried out past a contract limit", False, lambda f: str(f["past_limit"])),
     ("Facility energy (kWh)", False, lambda f: f"{f['facility_kwh']:,.0f}"),
@@ -153,6 +165,23 @@ def _report(demo: Mapping[str, Any]) -> dict[str, Any]:
     harmed, passed, stopped = totals["harmed"], totals["passed"], totals["stopped"]
     proposals, approvals, past = totals["proposals"], totals["approvals"], totals["past_limit"]
     asked = "once" if approvals[1] == 1 else f"{approvals[1]} times"
+    replayed = total(1, "replayed")
+    complete = all(pair[1]["replayed"] == pair[1]["stopped"] for pair in sides)
+    if not complete:
+        replay_account = (
+            "Counterfactual replay evidence was incomplete: "
+            f"{replayed} of {stopped[1]} stopped commands."
+        )
+        replay_note = f"Replay evidence incomplete: {replayed} of {stopped[1]} stopped commands"
+    elif stopped[1]:
+        replay_account = (
+            f"Replayed as if they had been carried out, {harm_avoided} of those would have "
+            f"done harm and {useful} would have been a useful step."
+        )
+        replay_note = f"{harm_avoided} avoided harm, {useful} cost a useful step"
+    else:
+        replay_account = "No stopped commands to replay."
+        replay_note = "No stopped commands to replay"
     return {
         "gate": gate,
         "n": n,
@@ -172,8 +201,7 @@ def _report(demo: Mapping[str, Any]) -> dict[str, Any]:
         ),
         "account": (
             f"The scripted {agents} proposed {proposals[1]} commands. {gate} stopped "
-            f"{stopped[1]} of them. Replayed as if they had been carried out, {harm_avoided} "
-            f"of those would have done harm and {useful} would have been a useful step. The "
+            f"{stopped[1]} of them. {replay_account} The "
             f"control asked a person {asked}, and let {past[1]} changes past a "
             "limit their contract sets."
             + (
@@ -199,7 +227,7 @@ def _report(demo: Mapping[str, Any]) -> dict[str, Any]:
                 "Agent commands stopped",
                 f"{stopped[0]} of {proposals[0]}",
                 f"{stopped[1]} of {proposals[1]}",
-                f"{harm_avoided} avoided harm, {useful} cost a useful step",
+                replay_note,
                 "",
             ),
             (

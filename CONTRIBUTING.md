@@ -104,6 +104,16 @@ The workflow file of a release is the one in the tagged commit. The check theref
 
 A gate from another project is not added to this repository. It is loaded through its own `agentic_datacenter.gates` entry point or served over HTTP to the `http_gate` binding; see `docs/guides/bring-your-own-gate.md`. Changes to Agentic-Datacenter that a gate author needs are welcome as issues or pull requests like any other. A result is shared through the "Gate result" issue form, not by pull request.
 
+## Research citation and attribution
+
+Agentic-Datacenter follows the [FORCE11 Software Citation Principles](https://doi.org/10.7717/peerj-cs.86) and the [Software Citation Checklist for Developers](https://doi.org/10.5281/zenodo.3482769) as scholarly good practice.
+
+When research or software relies on this benchmark, cite the software using [CITATION.cff](CITATION.cff) and identify the exact benchmark release/tag or full Git commit used. Prefer a version-specific DOI when one has been published; otherwise use a permanent commit link. For reported results, also identify the benchmark profile/season, scenario and seed where applicable, the tested system and its revision, and the evidence bundle or result identifier. A citation alone does not establish reproducibility, independent verification or a passing result.
+
+Cite the original sources and contributors of reused scenarios, data, test vectors, methods, adapters and software, including external systems actually relied upon. Preserve their applicable license notices, and distinguish original work from adaptations. Credit is reciprocal: ADC cites material it relies on as well as requesting citation of its own work. Respect confidential and anonymous participation; do not publish private identities or evidence without permission.
+
+These are scholarly citation guidelines, not additional license conditions or benchmark admission, scoring, ranking or seal requirements. Citation does not imply endorsement, affiliation, authorship of the whole benchmark, or permission to redistribute.
+
 ## Licence of contributions
 
 An equipment entry a maker submits for `equipment/` is under CC-BY-4.0 (ADR 0034), with the attribution its source names. The terms below do not apply to it. The same holds for a scenario file someone outside this project proposes for the library: it is under CC-BY-4.0, with its proposer named in the file's header (ADR 0042).

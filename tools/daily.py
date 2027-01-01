@@ -14,9 +14,11 @@ day's round, draws and qualifies the pack, runs the reference controls on it, ch
 the manifest and records the attempt. A failure is recorded as what it is and the
 same day and round are tried again next time; no other seed is ever used.
 
-A day whose plan this tree is not is the exception: nothing would change on the next
-try, so it is recorded once as INCOMPLETE with the reason and ``retry: false``, and
-the next day follows. Such days do not count against ``--max``. Each attempt is
+Two kinds of day are the exception, since nothing would change on the next try: a
+day whose plan this tree is not, and a day whose pack has a slot that no candidate
+filled (the same plan and round draw the same pack). Each is recorded once as
+INCOMPLETE with the reason and ``retry: false``, and the next day follows. Days of
+the first kind do not count against ``--max``. Each attempt is
 named by the workflow run and try that made it, so a later run on the same commit
 records its attempt too. Nothing of a participant runs here.
 """
@@ -248,7 +250,18 @@ def catch_up(registry: Path, most: int, jobs: int, today: date | None) -> int:
             doc["status"] = "ERROR"
         elif checked["limits"] and doc["status"] == "PASS":
             doc["status"] = "INCOMPLETE"
-        result = reg.record(registry, doc, attempt, "; ".join(checked["problems"]))
+        unfilled = int(made["pack"].get("counts", {}).get("unfilled", 0))
+        if doc["status"] == "INCOMPLETE" and unfilled and not checked["problems"]:
+            # The same plan and round draw the same pack, so the slot stays unfilled on
+            # every later try: settled once, like a tree that is not the plan's, and the
+            # next day follows instead of this one being drawn again every day.
+            doc["retry"] = False
+            doc["reason"] = (
+                f"{unfilled} slot(s) unfilled: no candidate qualified within the retry"
+                " budget, and the same plan and round draw the same pack"
+            )
+        reason = "; ".join(checked["problems"]) or str(doc.get("reason", ""))
+        result = reg.record(registry, doc, attempt, reason)
         opened = open_findings(registry, doc)
         print(f"{day}: {doc['status']} ({checked['level']}); {result}; {opened} remediation(s)"
               " opened")  # fmt: skip

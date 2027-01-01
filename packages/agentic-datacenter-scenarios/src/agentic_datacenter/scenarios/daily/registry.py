@@ -14,7 +14,8 @@ Layout of a registry directory (kept on its own branch, as the weekly one):
 
 The same delivery twice changes nothing. A day with no committed plan stays missing;
 nothing is picked for it after the fact. A record with ``retry: false`` is an
-INCOMPLETE that the same inputs would give again (the tree is not the plan's): the
+INCOMPLETE that the same inputs would give again (the tree is not the plan's, or a
+slot of the pack stays unfilled under the same plan and round): the
 day is settled as INCOMPLETE and not missing, and a later completion still
 supersedes it.
 """

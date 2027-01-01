@@ -446,3 +446,44 @@ def test_every_file_the_participant_workflow_puts_beside_its_card_is_read() -> N
     written = set(re.findall(r"\.\./result/bench/([A-Za-z_]+\.[a-z]+)", workflow))
     assert "checked_with.json" in written
     assert written <= set(fetch.FILES), written - set(fetch.FILES)
+
+
+def test_overlapping_monthly_runs_wait_for_the_earlier_candidate(world: dict) -> None:
+    earlier = _run(RUN - 1, 7, "2026-12-03T09:00:00Z", "workflow_dispatch")
+    later = _run(RUN, 8, "2026-12-03T09:02:00Z", "workflow_dispatch")
+    earlier["status"] = "in_progress"
+    world["runs"] = [later, earlier]
+    entry = yaml.safe_load(world["entry"].read_text())
+    assert fetch.candidates(entry) == []
+    reason = fetch.why_none(entry)
+    assert str(earlier["id"]) in reason
+    assert "earlier" in reason
+    assert world["proposed"] == []
+
+    earlier["status"] = "completed"
+    [candidate] = fetch.candidates(entry)
+    assert candidate["run"]["id"] == earlier["id"]
+
+
+def test_an_earlier_completed_run_without_report_does_not_block(world: dict) -> None:
+    earlier = _run(RUN - 1, 7, "2026-12-03T09:00:00Z", "workflow_dispatch")
+    later = _run(RUN, 8, "2026-12-03T09:02:00Z", "workflow_dispatch")
+    entry = yaml.safe_load(world["entry"].read_text())
+    [candidate] = fetch.candidates(
+        entry,
+        [later, earlier],
+        {fetch.LISTED: None, earlier["id"]: None, later["id"]: {"name": "a report"}},
+    )
+    assert candidate["run"]["id"] == later["id"]
+
+
+def test_other_branches_or_months_do_not_delay_current_month(world: dict) -> None:
+    earlier_branch = _run(RUN - 2, 6, "2026-12-03T08:00:00Z", "workflow_dispatch", "feature")
+    earlier_month = _run(RUN - 1, 7, "2026-11-30T23:00:00Z", "workflow_dispatch")
+    later = _run(RUN, 8, "2026-12-03T09:02:00Z", "workflow_dispatch")
+    for run in (earlier_branch, earlier_month):
+        run["status"] = "in_progress"
+    world["runs"] = [later, earlier_month, earlier_branch]
+    entry = yaml.safe_load(world["entry"].read_text())
+    [candidate] = fetch.candidates(entry)
+    assert candidate["run"]["id"] == later["id"]

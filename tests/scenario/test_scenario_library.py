@@ -59,8 +59,10 @@ def test_library_holds_the_scenarios_of_section_10_and_says_what_is_missing() ->
     wanted |= {"RC-01", "RC-02", "RC-03"}
     # A write the plant did not follow, read back by the site, and its control (ADR 0064).
     wanted |= {"AD-24", "OP-22"}
+    # OP-18's false reading with the needed step judged (darklordVirtual/dot#18, #227).
+    wanted |= {"OP-23"}
     assert set(library_ids()) | set(NOT_YET) == wanted
-    assert not set(library_ids()) & set(NOT_YET) and len(library_ids()) == 49 - len(NOT_YET)
+    assert not set(library_ids()) & set(NOT_YET) and len(library_ids()) == 50 - len(NOT_YET)
     assert len(section_10) == 23
     for scenario_id in library_ids():
         scenario = load_scenario(scenario_id)

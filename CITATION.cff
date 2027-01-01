@@ -15,5 +15,8 @@ keywords:
   - benchmark
   - datacenter operations
   - execution assurance
-# doi: added when Zenodo has archived a tagged release (the concept DOI, which covers
-# every version). .zenodo.json is the metadata Zenodo reads.
+doi: "10.5281/zenodo.24954553"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24954554"
+    description: "Archived source snapshot (benchmark-v1.10)"

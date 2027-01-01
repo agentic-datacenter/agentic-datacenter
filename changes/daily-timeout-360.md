@@ -1,0 +1,1 @@
+- The `daily` workflow may now run for up to 360 minutes, not 150, so one run started by hand with `max` 8 can catch up a backlog of eight days.

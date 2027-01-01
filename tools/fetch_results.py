@@ -225,6 +225,22 @@ def _artifact_of(repository: str, run: Mapping[str, Any], seen: Artifacts | None
     return seen[key]
 
 
+def _earlier_unfinished(
+    same_scope: Sequence[Mapping[str, Any]], chosen: Mapping[str, Any]
+) -> Mapping[str, Any] | None:
+    """A started same-month run could still become the first run with a result."""
+    month = str(chosen.get("created_at", ""))[:7]
+    chosen_order = (_number(chosen), int(chosen["id"]))
+    pending = [
+        r
+        for r in same_scope
+        if str(r.get("created_at", ""))[:7] == month
+        and r.get("status") in UNDER_WAY
+        and (_number(r), int(r["id"])) < chosen_order
+    ]
+    return min(pending, key=lambda r: (_number(r), int(r["id"])), default=None)
+
+
 def candidates(
     entry: Mapping[str, Any],
     every_run: Sequence[Mapping[str, Any]] | None = None,
@@ -239,9 +255,10 @@ def candidates(
     read = list(every_run) if every_run is not None else _all_runs(repository, workflow)
     every = sorted(read, key=lambda r: (_number(r), int(r["id"])))
     on = str(entry["ci"].get("branch") or "main")
-    eligible = [r for r in every if r.get("head_branch") == on
-                and r.get("event") in RESULT_EVENTS and r.get("status") == "completed"
-                and str(r.get("created_at", "")) >= RESULTS_FROM]  # fmt: skip
+    scoped = [r for r in every if r.get("head_branch") == on
+              and r.get("event") in RESULT_EVENTS
+              and str(r.get("created_at", "")) >= RESULTS_FROM]  # fmt: skip
+    eligible = [r for r in scoped if r.get("status") == "completed"]
     months = sorted({str(r.get("created_at", ""))[:7] for r in eligible}, reverse=True)
     for month in months:
         in_month = [r for r in eligible if str(r.get("created_at", ""))[:7] == month]
@@ -249,7 +266,7 @@ def candidates(
         if not results:
             continue
         run, artifact = results[0]
-        if _listed(entry, int(run["id"])):
+        if _listed(entry, int(run["id"])) or _earlier_unfinished(scoped, run) is not None:
             return []
         counted = {"month": month, "run_number": _number(run),
                    "result_runs_in_month": len(results)}  # fmt: skip
@@ -323,9 +340,17 @@ def why_none(
     # The run that counts: the first with a result in the newest month that has one.
     month = max(str(r.get("created_at", ""))[:7] for r in with_result)
     in_month = [r for r in with_result if str(r.get("created_at", ""))[:7] == month]
-    run_id = int(sorted(in_month, key=lambda r: (_number(r), int(r["id"])))[0]["id"])
+    chosen = min(in_month, key=lambda r: (_number(r), int(r["id"])))
+    run_id = int(chosen["id"])
     if _listed(entry, run_id):
         return f"the newest month's result is listed already (run {run_id})"
+    if (pending := _earlier_unfinished(counted, chosen)) is not None:
+        link = (
+            pending.get("html_url")
+            or f"https://github.com/{repository}/actions/runs/{pending['id']}"
+        )
+        return (f"an earlier run on {on} is under way ({pending.get('status')}): {link}. "
+                f"Waiting before reading run {run_id}; no other run is needed")  # fmt: skip
     return (f"run {run_id} has a result that is not listed yet; it is read on the next "
             "pass")  # fmt: skip
 

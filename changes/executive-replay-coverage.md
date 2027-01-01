@@ -1,0 +1,1 @@
+- Executive reports now mark incomplete counterfactual replay evidence instead of presenting missing results as measured zeros.

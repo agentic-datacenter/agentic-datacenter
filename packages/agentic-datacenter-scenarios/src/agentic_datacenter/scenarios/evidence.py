@@ -331,7 +331,7 @@ def write_bundle(bundle: Mapping[str, str], out_dir: Path) -> Path:
     """Write the files of *bundle* to *out_dir* and return it."""
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, text in bundle.items():
-        (out_dir / name).write_text(text, encoding="utf-8")
+        (out_dir / name).write_bytes(text.encode("utf-8"))
     if CORRELATION_FILE in bundle and "manifest.json" in bundle:
         # What differs between two executions of a run is outside the manifest, so
         # that the manifest is the same bytes each time. This record ties it to the
@@ -342,7 +342,7 @@ def write_bundle(bundle: Mapping[str, str], out_dir: Path) -> Path:
             "files": {CORRELATION_FILE: _sha256(bundle[CORRELATION_FILE])},
         }
         text = json.dumps(record, indent=2, sort_keys=True) + "\n"
-        (out_dir / EXECUTION_FILE).write_text(text, encoding="utf-8")
+        (out_dir / EXECUTION_FILE).write_bytes(text.encode("utf-8"))
     return out_dir
 
 

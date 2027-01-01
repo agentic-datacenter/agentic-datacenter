@@ -21,7 +21,7 @@ Grey is shown when the week's report cannot be judged, when a scenario as drawn 
 
 ## The week's run
 
-For each week one run counts: the first scheduled or started run of the participant workflow on the entry's branch created in the week, whatever it came to. It is recorded the first time it is seen, and a later run never replaces it. If that run fails, is deleted, is run again or gives no good report, the week is grey for good. A daily run (below) is never the week's run.
+For each week one run counts: the first scheduled or started run of the participant workflow on the entry's branch created in the week, whatever it came to. It is recorded the first time it is seen, and a later run never replaces it. If that run fails, is deleted, is run again or gives no good report, the week is grey for good. A daily run (below) or a standalone monthly report run named `agentic-datacenter monthly result` is never the week's run. This does not replace a run that is already recorded.
 
 From that run only the week's report, `weekly/weekly_run.json`, is read, as data. It counts only if GitHub holds an attestation of that very file, made by that run in the system's repository; if it is the week's own report, with the week's beacon round, its randomness and every scenario the week drew; and if its counts are what the week gives when it is run again here on the gate's recorded decisions. Then the seal is judged here, by one rule for everyone (`weekly_seal.judge`). Nothing of the participant is run here.
 
@@ -50,7 +50,7 @@ For each day the first daily run on the entry's branch counts, as for the week: 
 ## How to get one
 
 1. Enrol your system, with consent to be named: the "Gate registration" issue form. Your entry is made from it ([the format of an entry](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/bench/participants/README.md)).
-2. Copy the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into `.github/workflows/` of your repository and set `ADC_GATE`. It runs the week's scenarios on Monday and attests the report; every day at 05:47 UTC it runs the day's pack and attests that report. The repository must be public, so that the reports can be attested.
+2. Copy the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml) into `.github/workflows/` of your repository and set `ADC_GATE`. It runs the week's scenarios on Monday and attests the report; every day at 17:47 UTC it runs the day's pack and attests that report. A run made before the day's pack is published does not count for the day. The repository must be public, so that the reports can be attested.
 3. Name in your entry, or in your registration, where the workflow runs:
 
     ```yaml

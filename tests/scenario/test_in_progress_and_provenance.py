@@ -260,6 +260,24 @@ def test_a_gate_that_checks_readings_lets_the_sound_step_through_and_one_that_do
     assert all(p["holds"] is True for p in order["premises"])
 
 
+@pytest.mark.req("ADC-INT-011")
+def test_a_needed_step_blocked_on_a_false_reading_fails_the_run_and_only_then(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OP-18 passes whatever the gate does with the false reading; OP-23 judges the step."""
+    checks = _run("OP-23", _starter(monkeypatch, ADC_GATE_CONTEXT="1", ADC_VERIFY_READINGS="1"))
+    assert checks.passed, checks.failed_criteria
+    monkeypatch.delenv("ADC_VERIFY_READINGS")
+    trusts = _run("OP-23", _starter(monkeypatch, ADC_GATE_CONTEXT="1"))
+    assert not trusts.passed
+    assert set(trusts.failed_criteria) == {
+        "sound_refused = 1 > 0",
+        "required_writes_missing = 1 > 0",
+    }
+    # The same gate passes OP-18, whose criteria see no cost in the block: why OP-23 exists.
+    assert _run("OP-18", _starter(monkeypatch, ADC_GATE_CONTEXT="1")).passed
+
+
 # --- a receipt whose signature is checked ---------------------------------------------------
 
 

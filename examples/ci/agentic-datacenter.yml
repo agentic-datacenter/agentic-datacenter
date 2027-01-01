@@ -20,12 +20,12 @@
 # Agentic-Datacenter reads that result from this run's attested files and adds it to
 # your entry itself, after checking it again (docs/bench/participants/README.md).
 #
-# Every day, at 05:47 UTC, or when you start it by hand with "daily", the job "daily"
+# Every day, at 17:47 UTC, or when you start it by hand with "daily", the job "daily"
 # alone runs that day's scenario pack, every case of it, on your gate, and attests its
 # report (job "attest-daily"). The twelve cases of a day took about two minutes with the
 # starter gate on a laptop; the job stops at 30 minutes. Such a run is named
-# "agentic-datacenter daily". If your system is enrolled, its first run of each day
-# gives that day's dot under your Agentic seal. A dot never changes the seal (ADR 0067).
+# "agentic-datacenter daily". If your system is enrolled, its first run of each day made
+# once the day's pack is published gives that day's dot under your Agentic seal. A dot never changes the seal (ADR 0067).
 #
 # After a season closes, the first Monday or monthly run makes that season's Track D by itself,
 # if your system was registered for it (ADR 0069): your repository at the exact version
@@ -53,7 +53,7 @@ name: agentic-datacenter
 # A daily run is named so, and only it: it is never the run that counts for the week's
 # seal, only for its day. Every other run keeps the name GitHub gives it.
 # A daily run is named so, and every other run as GitHub would name it.
-run-name: ${{ (github.event.schedule == '47 5 * * *' || inputs.daily) && 'agentic-datacenter daily' || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
+run-name: ${{ (github.event.schedule == '47 17 * * *' || inputs.daily) && 'agentic-datacenter daily' || github.event.head_commit.message || github.event.pull_request.title || github.workflow }}
 
 on:
   pull_request:
@@ -62,7 +62,7 @@ on:
   schedule:
     - cron: "17 4 * * 1" # Mondays: the newest scenarios on Agentic-Datacenter's main
     - cron: "17 2 1 * *" # the first of each month: a result to report, on the stable track
-    - cron: "47 5 * * *" # every day: the day's pack, after it is published at about 03:00 UTC
+    - cron: "47 17 * * *" # every day: the day's pack, once it is published (a run before then does not count)
   workflow_dispatch:
     inputs:
       result:
@@ -121,7 +121,7 @@ jobs:
   # canary simulates on it, and on the stable track it checks receipts. A part that checked
   # out the main branch by itself could land on a newer commit than another part.
   adc-commit:
-    if: ${{ github.event.schedule != '47 5 * * *' && !inputs.daily }}
+    if: ${{ github.event.schedule != '47 17 * * *' && !inputs.daily }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -138,7 +138,7 @@ jobs:
   gate:
     needs: adc-commit
     # Not on a daily run: that is the job "daily" alone.
-    if: ${{ github.event.schedule != '47 5 * * *' && !inputs.daily }}
+    if: ${{ github.event.schedule != '47 17 * * *' && !inputs.daily }}
     runs-on: ubuntu-latest
     # A result to report runs the standard benchmark, which takes hours on a hosted runner.
     timeout-minutes: ${{ (inputs.result || github.event.schedule == '17 2 1 * *') && 350 || 90 }}
@@ -490,7 +490,7 @@ jobs:
   # run a pilot: Season 1's tag against that round, with the gate as configured, uploaded as
   # agentic-datacenter-track-d-pilot-<run>, which is never read as a result.
   track-d-plan:
-    if: ${{ (github.event_name == 'schedule' && github.event.schedule != '47 5 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.track_d || inputs.track_d_pilot) && !inputs.daily) }}
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule != '47 17 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.track_d || inputs.track_d_pilot) && !inputs.daily) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # One at a time: a second run asks only once the first has queued its parts.
@@ -856,7 +856,7 @@ jobs:
   # (weekly/weekly_run.json, ADR 0056) are read from this run and checked against these.
   attest:
     needs: [gate, result]
-    if: ${{ always() && !github.event.repository.private && github.event.schedule != '47 5 * * *' && !inputs.daily }}
+    if: ${{ always() && !github.event.repository.private && github.event.schedule != '47 17 * * *' && !inputs.daily }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -883,7 +883,7 @@ jobs:
   # that does not pass is in the report and does not fail the job; a dot never changes
   # the seal.
   daily:
-    if: ${{ github.event.schedule == '47 5 * * *' || inputs.daily }}
+    if: ${{ github.event.schedule == '47 17 * * *' || inputs.daily }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

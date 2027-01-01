@@ -92,7 +92,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-EQP-003` | 13 | no | `agentic-datacenter-workspace` | `tests/conformance/test_equipment_registry.py` |
 | `ADC-EQP-004` | 13 | no | `agentic-datacenter-workspace` | `tests/conformance/test_equipment_registry.py` |
 | `ADC-EQP-005` | 14 | no | none | `tests/scenario/test_adoption.py` |
-| `ADC-EVD-001` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/bench/test_telemetry_export.py`<br>`tests/conformance/test_evidence_bundle.py`<br>`tests/scenario/test_measured_weather.py` |
+| `ADC-EVD-001` | 9 | yes | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-data/tests/test_series.py`<br>`packages/agentic-datacenter-remora/tests/test_governed.py`<br>`tests/bench/test_telemetry_export.py`<br>`tests/conformance/test_evidence_bundle.py`<br>`tests/scenario/test_measured_weather.py` |
 | `ADC-EVD-002` | 9 | yes | `agentic-datacenter-workspace` | `tests/conformance/test_matrix_generation.py` |
 | `ADC-EVD-003` | 34 | no | none | `tests/bench/test_telemetry_export.py`<br>`tests/conformance/test_evidence_controls.py` |
 | `ADC-EVD-004` | 45 | no | none | `tests/conformance/test_verifiable_records.py` |
@@ -215,7 +215,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-UX-008` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
 | `ADC-UX-009` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
 | `ADC-UX-010` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
-| `ADC-UX-011` | 14 | no | none | `tests/conformance/test_readme_experience.py`<br>`tests/scenario/test_report_evidence.py` |
+| `ADC-UX-011` | 14 | no | none | `tests/conformance/test_readme_experience.py`<br>`tests/scenario/test_executive_replay_coverage.py`<br>`tests/scenario/test_report_evidence.py` |
 | `ADC-UX-012` | 14 | no | none | `tests/conformance/test_readme_experience.py` |
 | `ADC-UX-013` | 14 | no | none | none |
 | `ADC-UX-014` | 14 | no | none | `tests/conformance/test_readme_experience.py` |

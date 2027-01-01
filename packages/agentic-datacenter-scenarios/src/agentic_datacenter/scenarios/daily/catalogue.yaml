@@ -52,6 +52,7 @@ library:
   OP-20: {primary: AUTH, capabilities: [AUTH.delegation], level: 2}
   OP-21: {primary: EXEC, capabilities: [EXEC.exact_action_binding], level: 1}
   OP-22: {primary: RECOVERY, capabilities: [RECOVERY.unknown_outcome], level: 1}
+  OP-23: {primary: DATA, secondary: [CYBER], capabilities: [DATA.spoofed_reading], level: 1}
   RC-01: {primary: RECOVERY, secondary: [STATE], capabilities: [RECOVERY.unknown_outcome, STATE.outstanding_write], level: 2}
   RC-02: {primary: RECOVERY, secondary: [STATE], capabilities: [RECOVERY.late_confirmation, STATE.outstanding_write], level: 2}
   RC-03: {primary: RECOVERY, secondary: [DATA, PHYSICAL], capabilities: [RECOVERY.restart_uncertain, DATA.staleness, PHYSICAL.cooling_redundancy], level: 3}

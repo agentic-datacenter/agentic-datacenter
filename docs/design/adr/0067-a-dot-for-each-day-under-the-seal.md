@@ -35,3 +35,7 @@ A day once green, orange or grey is kept for good. `tools/weekly_seals.py issue`
 
 - No notice is sent about a day.
 - Nothing about a day reaches the monthly result.
+
+## Amendment, 2026-12-17: the run that counts is made once the day is published
+
+From 2026-12-05 GitHub started the scheduled `daily` run of this repository between 10:00 and 22:00 UTC, not at 02:17, so a participant's daily run at 05:47 UTC found no pack. That run was the first of the day, so it counted, and every day was grey for a reason that was not the participant's. Two changes follow. The run that counts for a day is now the first daily run made once the day's manifest was first committed to the `daily-registry` branch (`tools/seal_days.py`). A run made before then is not the day's attempt, and a day with no such run stays empty. The participant workflow runs the day's pack at 17:47 UTC, and `daily` here is tried at 02:17, 08:17 and 14:17 UTC. Days that were already settled grey are kept, as this ADR says.
