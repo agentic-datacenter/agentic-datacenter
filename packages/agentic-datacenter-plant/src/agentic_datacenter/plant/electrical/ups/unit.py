@@ -89,6 +89,12 @@ class Ups(SimModule):
             loss = load / self.efficiency - load
             self.energy_kwh = max(0.0, self.energy_kwh - (load + loss) * hours)
             if self.energy_kwh == 0.0:
+                # The final step may be only partly supplied. Account for the
+                # energy actually delivered, while the output bus is dead at
+                # the end of the step.
+                supplied_kw = before / hours
+                load = supplied_kw * self.efficiency
+                loss = supplied_kw - load
                 mode, self._output = "DEPLETED", DEAD
         else:
             mode, self._output, load = "DEPLETED", DEAD, 0.0
@@ -106,6 +112,9 @@ class Ups(SimModule):
 
     def quiescent(self) -> bool:
         """Nothing changes online with a full battery, on bypass, or depleted."""
+        # Final charge/discharge rates are transient; do not latch them.
+        if self._stored_kw != 0.0:
+            return False
         mode = self.io["mode"]
         return mode in ("BYPASS", "DEPLETED") or (
             mode == "ONLINE" and self.energy_kwh == self.capacity_kwh
@@ -123,11 +132,11 @@ class Ups(SimModule):
         return {"input": ElectricalDemand(kw=self.io.number("input_kw"))}
 
     def power_balance(self) -> dict[str, float]:
-        """Input, output, losses and the rate of change of stored energy, in kW."""
+        """Step-average input, output, losses and stored-energy rate, in kW."""
         io = self.io
         return {
             "in_kw": io.number("input_kw"),
-            "out_kw": io.number("output_kw") if self._output.energized else 0.0,
+            "out_kw": io.number("output_kw"),
             "loss_kw": io.number("loss_kw"),
             "stored_kw": self._stored_kw,
         }
