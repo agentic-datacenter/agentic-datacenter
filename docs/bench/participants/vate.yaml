@@ -26,6 +26,16 @@ results:
       month: 2026-12
       run_number: 2
       result_runs_in_month: 1
+  - card: results/vate/run-53122275617/verification_card.json
+    agentic_datacenter: verification-v1
+    kind: attested
+    run: https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/53122275617
+    made: '2027-01-01'
+    version: c9e4eb2bcd90e0eca6fad881b877deedb34c9b6a
+    counted:
+      month: 2027-01
+      run_number: 50
+      result_runs_in_month: 1
 findings: []
 project_url: https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope
 # Confirmed by VATE's maintainer on issue #117 (issuecomment-7307664433), for the

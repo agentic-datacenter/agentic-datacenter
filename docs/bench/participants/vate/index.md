@@ -4,12 +4,12 @@
 
 Enrolled 2026-11-30 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/117)), `independent`, offline verification (no live gate), registered version `7cd43f0e0591`, [project](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope). [Every enrolled system](../../participants.md).
 
-**Level L3**, attested (result of 2026-12 checks out; no independent verification checked by Agentic-Datacenter), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+**Level L3**, attested (result of 2027-01 checks out; no independent verification checked by Agentic-Datacenter), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
 
 - L0: offline verification (no live gate), as its entry says
-- L1: result kept, 2026-12-03
+- L1: result kept, 2027-01-01
 - L2: no weekly seal for a system that checks evidence (ADR 0062)
-- L3: result of 2026-12 checks out; attested by the run that made it, which says who made the files, not that someone independent checked them
+- L3: result of 2027-01 checks out; attested by the run that made it, which says who made the files, not that someone independent checked them
 - L4: no independent verification checked by Agentic-Datacenter
 
 Last run against `verification-v1`, wire format `adc-native-outcomes/1`. Only what its run recorded itself; the rest is unknown.
@@ -22,7 +22,7 @@ Four kinds of run, the same for every system. Only the monthly result and the se
 | --- | --- | --- | --- | --- | --- | --- |
 | **Daily** | The day's scenario pack, every case of it, on the system's gate. | Every day, 17:47 UTC. | The system as its workflow checks it out that day. | The first daily run of the day made once its pack is published. Information only: it never changes the seal. | A dot under the week's seal. | No seal: it checks evidence, and is not a gate (ADR 0062). |
 | **Weekly** | The newest scenarios, drawn on Monday from a public beacon. | Mondays, 04:17 UTC. | The system as its workflow checks it out, on Agentic-Datacenter's main. | The first run of the week, whatever it came to. | The colour of the Agentic seal. | No seal: it checks evidence, and is not a gate (ADR 0062). |
-| **Monthly result** | The standard benchmark: every scenario at full length, 3 seeds, beside the two reference controls. | The first of each month, 02:17 UTC. | The frozen version of the season that is open. | The first result run of the month. It is counted, and final: a later run of the month never replaces it. | The table of enrolled systems, and the runs on the system's page. | 2026-12: **PASS**, 21 of 21 cases correct, 0 called consistent wrongly, on `verification-v1`, the verification track, not the standard benchmark. [Report](../../results/vate-run-47035128468.md) |
+| **Monthly result** | The standard benchmark: every scenario at full length, 3 seeds, beside the two reference controls. | The first of each month, 02:17 UTC. | The frozen version of the season that is open. | The first result run of the month. It is counted, and final: a later run of the month never replaces it. | The table of enrolled systems, and the runs on the system's page. | 2027-01: **PASS**, 21 of 21 cases correct, 0 called consistent wrongly, on `verification-v1`, the verification track, not the standard benchmark. [Report](../../results/vate-run-53122275617.md) |
 | **Season** | Track D: 30 seeds, with held-out variants drawn from the season's beacon round. | Once, after the season closes. | The version the registration named at the deadline, on the season's frozen version. | One attempt, whatever comes of it. It is what the season reports. | The season's results, and the runs on the system's page. | Season 1 is open, on `benchmark-v1.9`. Its registrations are read at 2027-01-13T12:00:00Z; the entry names `7cd43f0e0591` now. |
 
 ## Runs
@@ -31,4 +31,5 @@ Newest first. Each has a report of its own.
 
 | Made | Kind | Benchmark | Status | What it came to | Report |
 | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | Monthly result, 2027-01, verification | `verification-v1` | PASS | 21 of 21 cases correct, 0 called consistent wrongly | [report](../../results/vate-run-53122275617.md) |
 | 2026-12-03 | Monthly result, 2026-12, verification | `verification-v1` | PASS | 21 of 21 cases correct, 0 called consistent wrongly | [report](../../results/vate-run-47035128468.md) |

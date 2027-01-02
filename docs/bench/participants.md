@@ -39,6 +39,7 @@ For systems that check evidence rather than decide (ADR 0062). Each case is an e
 | System | Registered version | Tested version | Pack | Made | Cases | Correct | Consistent wrongly | Inconsistent wrongly | Undecided | No answer | Status |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | `7cd43f0e05916d58622298825c78b7035ae4ed72` | `2b3b22fa680181da7d2710095a48e9d73bfcbc9b` | `verification-v1` | [attested](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/47035128468), 2026-12-03 · [report](results/vate-run-47035128468.md) | 21 | 21 | 0 | 0 | 0 | 0 | PASS |
+| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) | `7cd43f0e05916d58622298825c78b7035ae4ed72` | `c9e4eb2bcd90e0eca6fad881b877deedb34c9b6a` | `verification-v1` | [attested](https://github.com/Poke-nushi/Verifiable-Agent-Trust-Envelope/actions/runs/53122275617), 2027-01-01 · [report](results/vate-run-53122275617.md) | 21 | 21 | 0 | 0 | 0 | 0 | PASS |
 
 ## What each system brings
 
@@ -115,7 +116,7 @@ How far along each system is, from evidence this project keeps, never from what 
 | [Call4Agents](https://github.com/agentic-datacenter/agentic-datacenter/issues/147) · [its page](participants/call4agents/index.md) | L0 | connected as package, as its entry says; no run kept yet | from main | not run yet |
 | [NTI TrustEngine](https://github.com/agentic-datacenter/agentic-datacenter/issues/89) · [its page](participants/nti/index.md) | L1 | first run kept, 2026-12-01; weekly seals not read here | from main | `benchmark-v1.9`, wire format unknown |
 | [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) · [its page](participants/remora/index.md) | L1 | result kept, 2026-11-29; weekly seals not read here | from main | `benchmark-v1.7`, wire format unknown |
-| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) | L3, attested | result of 2026-12 checks out; no independent verification checked by Agentic-Datacenter | from main | `verification-v1`, wire format `adc-native-outcomes/1` |
+| [VATE](https://github.com/agentic-datacenter/agentic-datacenter/issues/117) · [its page](participants/vate/index.md) | L3, attested | result of 2027-01 checks out; no independent verification checked by Agentic-Datacenter | from main | `verification-v1`, wire format `adc-native-outcomes/1` |
 
 ## Findings
 
