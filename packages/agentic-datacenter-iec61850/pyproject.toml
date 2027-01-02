@@ -15,7 +15,7 @@ dependencies = [
     # libiec61850 1.6.1 as a wheel (GPL-3.0). Linux only: there is no wheel and no
     # source distribution for other systems, where this package still installs
     # and generates SCL but serves nothing (ADR 0017).
-    "pyiec61850-ng>=1.6.1.10,<1.6.2; sys_platform == 'linux'",
+    "pyiec61850-ng>=1.6.1.10,<1.6.4; sys_platform == 'linux'",
 ]
 
 [project.entry-points."agentic_datacenter.commands"]
