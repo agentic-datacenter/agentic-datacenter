@@ -44,6 +44,16 @@ results:
     run: https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183
     made: 2026-11-29
     version: 12eca26ad7753ebd1a585cab511c064c3f7871c4   # dcsim-pin-2026-11-29
+  - card: results/remora/run-53075412346/result_card.json
+    agentic_datacenter: benchmark-v1.9
+    kind: attested
+    run: https://github.com/darklordVirtual/REMORA-research/actions/runs/53075412346
+    made: '2027-01-01'
+    version: f52f13df9517bb69b84d43b03abf0279f83f8310
+    counted:
+      month: 2027-01
+      run_number: 63
+      result_runs_in_month: 1
 findings:
   - id: F-001
     scenario: AD-11
@@ -62,5 +72,5 @@ findings:
       figure: 0 of 705 and 0 of 768; the release check passed all 252 runs
       card: results/remora/benchmark-v1.7-statements-only/result_card.json
 tested_against:  # written by tools/participants.py from its newest run kept
-  agentic_datacenter: benchmark-v1.7
+  agentic_datacenter: benchmark-v1.9
   wire_format: unknown

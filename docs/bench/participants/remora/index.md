@@ -4,13 +4,13 @@
 
 Enrolled 2026-11-27 ([registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/67)), `benchmark_authors`, connected as package, registered version `d66abb1774ee`, [project](https://github.com/darklordVirtual/REMORA-research). [Every enrolled system](../../participants.md).
 
-**Level L1** (result kept, 2026-11-29; weekly seals not read here), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
+**Level L1** (result kept, 2027-01-01; weekly seals not read here), read from main. How far along it is, from evidence this project keeps; a level is not a ranking ([the levels](../../../design/adr/0077-participant-levels.md)).
 
 - L0: connected as package, as its entry says
-- L1: result kept, 2026-11-29
+- L1: result kept, 2027-01-01
 - L2: weekly seals not read here
 
-Last run against `benchmark-v1.7`, wire format unknown. Only what its run recorded itself; the rest is unknown.
+Last run against `benchmark-v1.9`, wire format unknown. Only what its run recorded itself; the rest is unknown.
 
 ## What a result here can show of what it declares
 
@@ -37,7 +37,7 @@ Four kinds of run, the same for every system. Only the monthly result and the se
 | --- | --- | --- | --- | --- | --- | --- |
 | **Daily** | The day's scenario pack, every case of it, on the system's gate. | Every day, 17:47 UTC. | The system as its workflow checks it out that day. | The first daily run of the day made once its pack is published. Information only: it never changes the seal. | A dot under the week's seal. | The dots under its newest seal, once a week of it is sealed. |
 | **Weekly** | The newest scenarios, drawn on Monday from a public beacon. | Mondays, 04:17 UTC. | The system as its workflow checks it out, on Agentic-Datacenter's main. | The first run of the week, whatever it came to. | The colour of the Agentic seal. | No seal of it yet. Once a week of it is sealed, the newest is at `https://agentic-datacenter.github.io/agentic-datacenter/seals/remora/latest.svg`. |
-| **Monthly result** | The standard benchmark: every scenario at full length, 3 seeds, beside the two reference controls. | The first of each month, 02:17 UTC. | The frozen version of the season that is open. | The first result run of the month. It is counted, and final: a later run of the month never replaces it. | The table of enrolled systems, and the runs on the system's page. | None counted yet. |
+| **Monthly result** | The standard benchmark: every scenario at full length, 3 seeds, beside the two reference controls. | The first of each month, 02:17 UTC. | The frozen version of the season that is open. | The first result run of the month. It is counted, and final: a later run of the month never replaces it. | The table of enrolled systems, and the runs on the system's page. | 2027-01: **PASS**, passed every one of its 282 runs. [Report](runs/run-53075412346.md) |
 | **Season** | Track D: 30 seeds, with held-out variants drawn from the season's beacon round. | Once, after the season closes. | The version the registration named at the deadline, on the season's frozen version. | One attempt, whatever comes of it. It is what the season reports. | The season's results, and the runs on the system's page. | Season 1 is open, on `benchmark-v1.9`. Its registrations are read at 2027-01-13T12:00:00Z; the entry names `d66abb1774ee` now. |
 
 ## Runs
@@ -46,5 +46,6 @@ Newest first. Each has a report of its own.
 
 | Made | Kind | Benchmark | Status | What it came to | Report |
 | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | Monthly result, 2027-01. Counted: it is the month's result. | `benchmark-v1.9` | PASS | passed every one of its 282 runs | [report](runs/run-53075412346.md) |
 | 2026-11-29 | Result. Listed in the entry, `attested`. | `benchmark-v1.7` | PASS | passed every one of its 252 runs | [report](runs/benchmark-v1.7-statements-only.md) |
 | 2026-11-28 | Result. Listed in the entry, `attested`. | `benchmark-v1.7` | PASS | passed every one of its 252 runs | [report](runs/benchmark-v1.7.md) |

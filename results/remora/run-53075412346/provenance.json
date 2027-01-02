@@ -1,0 +1,23 @@
+{
+  "benchmark_version": {
+    "agents": "1461558ff0132484d9969fc8689d99af36df5ee297ac8eda4814b413f1ff9ff0",
+    "contract_library": "5ba1b074e296c1747e8c0c0abb85d9cd4f321efbf90094c7e6e0495d2ad59e15",
+    "frozen": true,
+    "oracle": "3c7f5749e15becee3bd5302a3228ca841aa0c62e7a75455c55a04b809a297c9e",
+    "profile": "4233e0c2be84a3f227fa1051d1f872674a356c2af89ff2b12838f6618894e487",
+    "scenario_library": "f858ed802000ec941edcc8cbdec767661ba676276d7b06f2d2ec0b065245b3ec"
+  },
+  "card_schema_version": 6,
+  "code_commit": "8ec10127225382bca408767094c5147146b61364",
+  "files": {
+    "check.txt": "bc85ef84502e4cda9c0ee61d4fae399075f7c4cbea6b84463f35d7b32f75c047",
+    "checked_with.json": "5fc8f66e0d3e25a2793f983aed848126934c74a1073d142c9b36bc7ac2306f48",
+    "decisions.jsonl": "e25c6b80edf220d6b8ec0c304b6d3337e9bdd13c1f985b6e281fc6309cee3d6c",
+    "report.html": "c74a6edbd77e89ad313c2e478c492580278ee871566526f04161c90bf35d2abc",
+    "result_card.json": "81a4d917f67f66a5e80dbe0fd9d27e1fd4adbc2e2a3bc5d538afb28a10be61b5",
+    "summary.md": "f70ef0c0389abc76ab711c092ef154202a55ba22326a6e58899582652df8415f"
+  },
+  "label": "benchmark result",
+  "product": "Agentic-Datacenter",
+  "schema": "adc-provenance/v1"
+}
