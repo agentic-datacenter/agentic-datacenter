@@ -1,0 +1,1 @@
+- Append-only supervisory logs now copy nested input values when an entry is written, so reusing a measurement cannot change an earlier entry or invalidate its hash (ADC-SUP-002).
