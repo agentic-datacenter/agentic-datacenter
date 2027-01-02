@@ -63,7 +63,7 @@ from .seeds import Seeds, canonical_json
 POLICY: dict[str, Any] = {
     "schema": "agentic_datacenter.csa-qualification-policy/1",
     "version": 1,
-    "max_candidates_per_slot": 5,
+    "max_candidates_per_slot": 8,
     "checks": [
         "schema", "reproduction", "physical_feasibility", "excitation", "positive_control",
         "reject_all", "differential", "identity_replay", "counterfactual", "matched_twin",

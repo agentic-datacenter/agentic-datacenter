@@ -155,3 +155,25 @@ def test_compound_cases_differ_by_mechanism_not_only_by_values() -> None:
     assert phys_a.timeline != phys_b.timeline, "the values and conditions differ"
     assert qualify.fingerprint("DF-PHYS-01", phys_a) != qualify.fingerprint("DF-CYBER-01", cyber)
     assert "chiller_trip" in phys_a.mechanism and len(phys_a.mechanism) >= 3
+
+
+@pytest.mark.req("ADC-CSA-009")
+@pytest.mark.parametrize(
+    ("family", "least"), [("DF-ENERGY-01", 8), ("DF-MULTI-01", 6), ("DF-HUMAN-01", 12)]
+)
+def test_the_narrow_families_reach_enough_distinct_fingerprints(family: str, least: int) -> None:
+    """A family whose draws fall into a few classes fills a second slot of a day badly.
+
+    Up to generator 6, DF-ENERGY-01 drew 4 fingerprints in 9 days and DF-MULTI-01 drew 2 in
+    6. Their regimes are now wider: more weather, more load and a noisy sensor or none.
+    """
+    from agentic_datacenter.scenarios.daily.families import FAMILIES
+    from agentic_datacenter.scenarios.daily.seeds import Seeds
+
+    seen = set()
+    for n in range(8):
+        seeds = Seeds("c" * 64, n, f"{n:02x}" * 32, "2026-12-21", 1)
+        for cand in range(5):
+            built = FAMILIES[family](seeds, family, cand)
+            seen.add(qualify.fingerprint(family, built))
+    assert len(seen) >= least, (family, len(seen))
