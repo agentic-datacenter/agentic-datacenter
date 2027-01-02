@@ -51,7 +51,7 @@ class AppendOnlyLog:
             "seq": len(self._entries),
             "time_ms": self._kernel.clock.now_ms,
             "kind": kind,
-            **fields,
+            **copy.deepcopy(fields),
             "prev": self._entries[-1]["hash"] if self._entries else GENESIS,
         }
         entry["hash"] = state_hash(entry)

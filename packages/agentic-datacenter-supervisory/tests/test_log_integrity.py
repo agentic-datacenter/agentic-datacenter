@@ -3,6 +3,7 @@
 import pytest
 
 from agentic_datacenter.core.scheduler import Kernel
+from agentic_datacenter.core.state import JsonValue
 from agentic_datacenter.supervisory.logs import AppendOnlyLog, LogIntegrityError
 
 
@@ -52,6 +53,23 @@ def test_what_the_log_returns_is_a_copy() -> None:
     got[0]["actor"] = "nobody"
     got.clear()
     assert audit.entries()[0]["actor"] == "ola"
+
+
+@pytest.mark.req("ADC-SUP-002")
+def test_log_keeps_the_original_values_when_input_is_reused() -> None:
+    _, audit = log()
+    readings: list[JsonValue] = [22.0]
+    measurement: dict[str, JsonValue] = {"readings": readings}
+    first = audit.append("measurement", measurement=measurement)
+
+    readings[0] = 24.0
+    second = audit.append("measurement", measurement=measurement)
+
+    assert audit.entries() == [first, second]
+    assert first["measurement"] == {"readings": [22.0]}
+    assert second["measurement"] == {"readings": [24.0]}
+    assert second["prev"] == first["hash"]
+    assert audit.verify()
 
 
 @pytest.mark.req("ADC-SUP-002")
