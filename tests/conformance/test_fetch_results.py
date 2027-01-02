@@ -8,6 +8,7 @@ proposed and the registration is told why.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -487,3 +488,34 @@ def test_other_branches_or_months_do_not_delay_current_month(world: dict) -> Non
     entry = yaml.safe_load(world["entry"].read_text())
     [candidate] = fetch.candidates(entry)
     assert candidate["run"]["id"] == later["id"]
+
+
+@pytest.mark.parametrize("include_sidecar", [True, False])
+def test_intake_preserves_the_attested_checked_with_sidecar(
+    world: dict, include_sidecar: bool
+) -> None:
+    """Exercise the ZIP-to-proposal path, not only its configured filenames."""
+    record = json.loads((SOURCE / "provenance.json").read_bytes())
+    sidecar = json.dumps(
+        {
+            "schema": "adc-checked-with/1",
+            "simulator": "fixture",
+            "simulator_commit": record["code_commit"],
+            "receipts_checked_by": SHA,
+        }
+    ).encode()
+    record["files"]["checked_with.json"] = hashlib.sha256(sidecar).hexdigest()
+    incoming = {"bench/provenance.json": json.dumps(record).encode()}
+    if include_sidecar:
+        incoming["bench/checked_with.json"] = sidecar
+    world["zip"] = _zip(incoming, drop="provenance.json")
+
+    (said,) = fetch.sync(world["root"], dry_run=True)
+    folder = world["root"] / f"results/acme/run-{RUN}"
+    assert world["told"] == []
+    if include_sidecar:
+        assert "proposed" in said and world["proposed"] == [f"results/acme-{RUN}"]
+        assert (folder / "checked_with.json").read_bytes() == sidecar
+    else:
+        assert "not taken" in said and "checked_with.json is missing" in said
+        assert world["proposed"] == [] and not folder.exists()
