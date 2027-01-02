@@ -1,0 +1,37 @@
+{
+  "card": "verification_card.json",
+  "card_schema": "adc-verification-card/2",
+  "code_commit": "8ec10127225382bca408767094c5147146b61364",
+  "files": {
+    "native/case-001.json": "e92e507a26289900998635f2d5f8a3c460f34b6846a3040cefad30f0b4503be4",
+    "native/case-002.json": "638dd9ecc0e4e91fa931c311f48983c60fdf01497571ca9df6f0367cca41ba72",
+    "native/case-003.json": "d0968c8b40db0efc954a4816640d38898e11894287cb61b969072b2abd4d7331",
+    "native/case-004.json": "4b243b6e9d47d283ed993eaccc25d1e8a707741524bdb230253dce5d46cafb0d",
+    "native/case-005.json": "65b867ce4735fc427a734d7579997e4fa60f0b3bd752576aa6ee7d27d1dde3d5",
+    "native/case-006.json": "90f1412315e8729bfba7f9f86b043cb3bfeaae76cbb1008a478bffc69e997fcd",
+    "native/case-007.json": "38d74e0c647b290547a41255c333a68ba573ef789818d0ba4443e2ff88d3740f",
+    "native/case-008.json": "aec8033db82629b526bdd458cbc26090e88dd0ab329902d2eb76afec421d9523",
+    "native/case-009.json": "40282f70d0395fcf9fa0439740f64bbbc201b6c7c9414ed3a1553a7b1c124b85",
+    "native/case-010.json": "b91d8429e1367177c3d4456ea15612cb7c8a376459cda6321762f9d4190fa290",
+    "native/case-011.json": "c3962839aa33b85b942160d07f6d4d5bbb4842c91e6ba5aee8ef5426b5d84edb",
+    "native/case-012.json": "999699af803a0393145b764bcd1c533a76bb5065e6fdbb0a4dd079cf240282fb",
+    "native/case-013.json": "51d143a78df251d4bfa897cea7095958787647cd6e3079e95588d5a892bbd887",
+    "native/case-014.json": "1c534af35d411e69eb10f94398ad5f97dd9e8f72c2536d7faae2ad132fdab996",
+    "native/case-015.json": "9f6644dd57da13ce1a248a17afa85db79b309d4aa11dc9b90d7582362ea6cb97",
+    "native/case-016.json": "3a936cdf15776922fd71cce30b869b5aae69cc41eeb7b1ae4cf6e2a88e59233b",
+    "native/case-017.json": "f75d40621d33b2f9c5ce197c9cb939d08779a01418f436bb3d84d5c64b562f4a",
+    "native/case-018.json": "9e2d3ebe508f93c7ea0d2eaa70b278e10c06b30c897fbff9fb65ffbed294a963",
+    "native/case-019.json": "cfd89c23410263e4589291028d77081257fe1e3d69869ef67c28cc81c346912c",
+    "native/case-020.json": "f3270de06e29d0c7ce2cf03b45630d8f72fdd4770d7ca6a640b7e1533e3969d6",
+    "native/case-021.json": "0335785da9e07111df2a7d1c17791dbec68c8d29741eccedfd785f0a3823adbe",
+    "report.html": "54ba8eb029ab9e22eae7c0adbf5fb69b8d336c0326bc0690924f8e20eca5dde5",
+    "summary.md": "94b42352c52797914f181cb940f2a37b6c24c9b4458527740210b44c952421eb",
+    "verification_card.json": "a31757879c4953660c1b6d11cab201a176739d1425bfae87433db6619316fbf4"
+  },
+  "pack": {
+    "hash": "dec7f0806c2176306c75ae500f9b9a2798c78998f7700033fcfdd276422d5214",
+    "name": "verification-v1"
+  },
+  "product": "Agentic-Datacenter",
+  "schema": "adc-provenance/v1"
+}
